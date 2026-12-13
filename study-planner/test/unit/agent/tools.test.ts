@@ -12,8 +12,9 @@ beforeEach(() => resetIds())
 describe('registry and declarations', () => {
   it('has the closed tool list', () => {
     expect(TOOLS.map((t) => t.name)).toEqual([
-      'get_schedule', 'get_exams', 'get_overdue', 'find_free_slots',
-      'propose_exam_plan', 'propose_reshuffle', 'propose_item', 'propose_lighten_day', 'show_widget'
+      'get_schedule', 'get_exams', 'get_exam_scope', 'get_subject_details', 'get_progress', 'get_item_notes', 'get_overdue', 'find_free_slots',
+      'propose_exam_plan', 'propose_reshuffle', 'propose_item', 'propose_lighten_day', 'propose_update_subjects', 'propose_changes',
+      'save_memory', 'forget_memory', 'report_issue', 'show_widget', 'load_skill'
     ])
   })
 
@@ -128,7 +129,7 @@ describe('propose_exam_plan', () => {
 
   it('trims and de-duplicates topics', () => {
     const r = run('propose_exam_plan', { subject: ' Bio ', title: 'T', exam_date: '2026-12-21', topics: [' cells ', 'cells', 'dna'] })
-    expect(r.proposal!.payload!.syllabusDraft!.items).toHaveLength(2)
+    expect(r.proposal!.payload!.syllabusDraft!.items).toHaveLength(3) // 2 topics + the revision task
     expect(r.proposal!.payload!.syllabusDraft!.subject).toBe('Bio')
   })
 })
@@ -243,9 +244,162 @@ describe('propose_lighten_day', () => {
   })
 })
 
+describe('propose_update_subjects', () => {
+  it('adds, removes, and replaces subjects with deduplication', () => {
+    const added = run('propose_update_subjects', { add: ['Art', 'maths'] })
+    expect(added.ok).toBe(true)
+    expect(added.proposal?.intent).toBe('update_subjects')
+    expect(added.proposal?.proposedSubjects).toContain('Art')
+
+    const removed = executeTool(
+      'propose_update_subjects',
+      { remove: ['biology'] },
+      { snapshot: snap(), profile: { ...profile, subjects: ['History', 'Biology', 'Maths'] } }
+    )
+    expect(removed.proposal?.proposedSubjects).toEqual(['History', 'Maths'])
+
+    const replaced = run('propose_update_subjects', { replace_all: ['Dutch', 'English', 'dutch'] })
+    expect(replaced.proposal?.proposedSubjects).toEqual(['Dutch', 'English'])
+  })
+
+  it('fails when nothing is requested or list would become empty', () => {
+    expect(run('propose_update_subjects', {}).result).toMatchObject({ error: 'nothing_requested' })
+    const emptied = executeTool(
+      'propose_update_subjects',
+      { remove: ['Maths'] },
+      { snapshot: snap(), profile: { ...profile, subjects: ['Maths'] } }
+    )
+    expect(emptied.result).toMatchObject({ error: 'empty_subjects' })
+  })
+})
+
 describe('show_widget', () => {
   it('only accepts the agent modes', () => {
     expect(run('show_widget', { mode: 'behind_schedule' }).widgetMode).toBe('behind_schedule')
     expect(run('show_widget', { mode: 'day_complete' }).result).toMatchObject({ error: 'invalid_arguments' })
   })
 })
+
+describe('propose_changes', () => {
+  const base = () => {
+    resetIds()
+    return snap({
+      exams: [exam({ id: 1, subject: 'Maths', examDate: '2026-12-21' })],
+      items: [
+        item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-15', topicOrSection: 'Fractions', notes: 'hard' }),
+        item({ category: 'homework', topicOrSection: 'Ex 4' })
+      ]
+    })
+  }
+
+  it('proposes a validated edit_plan with locale summaries', () => {
+    const r = run('propose_changes', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-17' }, { op: 'delete_item', item_id: 2 }] }, base())
+    expect(r.ok).toBe(true)
+    expect(r.proposal?.intent).toBe('edit_plan')
+    expect(r.proposal?.proposedChanges).toEqual([
+      { op: 'update_item', summary: 'Change "Fractions": move to 2026-12-17', itemId: 1, patch: { scheduledDate: '2026-12-17' } },
+      { op: 'delete_item', summary: 'Remove "Ex 4"', itemId: 2 }
+    ])
+    const nl = executeTool('propose_changes', { changes: [{ op: 'delete_item', item_id: 2 }] }, { snapshot: base(), profile: { ...profile, locale: 'nl' } })
+    expect(nl.proposal?.proposedChanges?.[0]?.summary).toBe('Verwijder "Ex 4"')
+  })
+
+  it('returns the failing op, reason and alternative, and no proposal', () => {
+    const full = base()
+    full.items.push(item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }), item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }), item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }))
+    const r = run('propose_changes', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-16' }] }, full)
+    expect(r.proposal).toBeUndefined()
+    expect(r.result).toMatchObject({ ok: false, error: 'day_full', op_index: 0, next_possible_date: '2026-12-17' })
+    expect(run('propose_changes', { changes: [{ op: 'update_item', item_id: 2, date: '2026-12-15' }] }, base()).result).toMatchObject({ error: 'homework_fixed' })
+    expect(run('propose_changes', { changes: [{ op: 'delete_item' }] }, base()).result).toMatchObject({ error: 'missing_field', op_index: 0 })
+    expect(run('propose_changes', { changes: [{ op: 'delete_item', item_id: 99 }] }, base()).result).toMatchObject({ error: 'not_found' })
+  })
+
+  it('maps rename, exam, day and add ops; exam_prep add finds the exam by subject', () => {
+    const r = run('propose_changes', {
+      changes: [
+        { op: 'rename_subject', from: 'Maths', to: 'Math' },
+        { op: 'update_exam', exam_id: 1, exam_date: '2026-12-22', title: 'Big test' },
+        { op: 'set_day', start_date: '2026-12-24', day_type: 'vacation' },
+        { op: 'add_item', date: '2026-12-16', subject: 'Math', category: 'exam_prep', topic: 'Decimals' },
+        { op: 'update_item', item_id: 1, clear_exam: true, category: 'next_day_prep' }
+      ]
+    }, base())
+    expect(r.ok).toBe(true)
+    const ch = r.proposal!.proposedChanges!
+    expect(ch.map((c) => c.op)).toEqual(['rename_subject', 'update_exam', 'set_day', 'add_item', 'update_item'])
+    expect(ch[2]).toMatchObject({ startDate: '2026-12-24', endDate: '2026-12-24', dayType: 'vacation' })
+    expect(ch[3]).toMatchObject({ item: { examId: 1, subject: 'Math', category: 'exam_prep' } })
+    expect(ch[4]).toMatchObject({ patch: { examId: null, category: 'next_day_prep' } })
+  })
+
+  it('add_exam_topics expands to add_item changes with code-assigned dates and reports what does not fit', () => {
+    const s = snap({
+      exams: [exam({ id: 1, subject: 'Maths', examDate: '2026-12-16' })],
+      items: [item({ category: 'exam_prep', examId: 1, topicOrSection: 'Old', scheduledDate: TODAY, status: 'done' })]
+    })
+    const r = run('propose_changes', { changes: [{ op: 'add_exam_topics', exam_id: 1, topics: ['a', 'old', 'b', 'c', 'd', 'e', 'f', 'g'] }] }, s)
+    const ch = r.proposal!.proposedChanges!
+    expect(ch.every((c) => c.op === 'add_item' && c.item.examId === 1 && c.item.date < '2026-12-16' && c.item.date >= TODAY)).toBe(true)
+    // today has 3 slots, tomorrow (the 15th) 3: but the done item uses one slot today
+    expect(ch).toHaveLength(5)
+    expect((r.result as any).unplaced_topics.map((u: any) => u.topic)).toEqual(['f', 'g'])
+    expect((r.result as any).already_in_scope).toEqual([{ exam_id: 1, topic: 'old' }])
+  })
+
+  it('add_exam_topics with no room at all is an error, never silently dropped', () => {
+    const s = snap({ exams: [exam({ id: 1, examDate: '2026-12-15' })], items: [item(), item(), item({ category: 'exam_prep', examId: 1 })] })
+    expect(run('propose_changes', { changes: [{ op: 'add_exam_topics', exam_id: 1, topics: ['a'] }] }, s).result).toMatchObject({ ok: false, error: 'nothing_placeable' })
+  })
+
+  it('exposes ids, notes and exam scope in the read tools', () => {
+    const s = base()
+    const sched: any = run('get_schedule', { from: '2026-12-14', to: '2026-12-15' }, s).result
+    expect(sched.days[1].items[0]).toMatchObject({ id: 1, notes: 'hard', exam_id: 1 })
+    const ex: any = run('get_exams', {}, s).result
+    expect(ex.exams[0].items).toEqual([{ id: 1, date: '2026-12-15', topic: 'Fractions', status: 'pending' }])
+  })
+})
+
+describe('memory and dynamic ui tools', () => {
+  it('save_memory and forget_memory validate ids and emit memoryOp', () => {
+    const withMem: StudentProfile = {
+      ...profile,
+      memories: [{ id: 7, category: 'difficulty', content: 'Finds fractions hard' }]
+    }
+    const saved = executeTool(
+      'save_memory',
+      { category: 'preference', content: '1.5h weekdays, 3h weekends', default_slots: { school: 2, weekend: 4 } },
+      { snapshot: snap(), profile: withMem }
+    )
+    expect(saved.ok).toBe(true)
+    expect(saved.memoryOp).toEqual({
+      kind: 'save',
+      category: 'preference',
+      content: '1.5h weekdays, 3h weekends',
+      defaultSlots: { school: 2, weekend: 4 }
+    })
+
+    const badReplace = executeTool(
+      'save_memory',
+      { category: 'difficulty', content: 'Updated', replaces_id: 99 },
+      { snapshot: snap(), profile: withMem }
+    )
+    expect(badReplace.ok).toBe(false)
+    expect(badReplace.result).toMatchObject({ error: 'unknown_memory' })
+
+    const forgotten = executeTool('forget_memory', { id: 7 }, { snapshot: snap(), profile: withMem })
+    expect(forgotten.ok).toBe(true)
+    expect(forgotten.memoryOp).toEqual({ kind: 'forget', id: 7 })
+    expect(executeTool('forget_memory', { id: 99 }, { snapshot: snap(), profile: withMem }).ok).toBe(false)
+  })
+
+  it('show_widget supports spotlighting an exam or subject on the calendar', () => {
+    const s = snap({ exams: [exam({ id: 5, subject: 'Biology', examDate: '2026-12-22' })] })
+    const out = run('show_widget', { view: 'calendar', exam_id: 5, subject: 'Biology', focus_date: '2026-12-16' }, s)
+    expect(out.ok).toBe(true)
+    expect(out.uiAction).toEqual({ view: 'calendar', examId: 5, subject: 'Biology', focusDate: '2026-12-16' })
+    expect(run('show_widget', { exam_id: 999 }, s).ok).toBe(false)
+  })
+})
+

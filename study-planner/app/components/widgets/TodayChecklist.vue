@@ -1,25 +1,51 @@
 <script setup lang="ts">
-import type { ItemCategory, StudyItem } from '#shared/types/planner'
+import type { IsoDate, ItemCategory, StudyItem } from '#shared/types/planner'
 import { notePreviewText } from '#shared/utils/notes'
-import { colorForSubject } from '#shared/utils/palette'
+import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { checkPlacement, effectiveDayType, isCategoryAllowed, visibleItemsOn } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
+import { filterItemsByScope, hasActiveScopeFilter } from '#shared/utils/surface'
+
+const props = defineProps<{
+  date?: IsoDate
+  subject?: string
+  examId?: number
+}>()
 
 const { t } = useI18n()
-const { snapshot, surface, profile, today, toggleDone, parkItem, moveItem, removeItem, addItem, openTaskBook, dispatch } = usePlanner()
+const { snapshot, surface, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, dispatch } = usePlanner()
 const { tt, relativeDate, formatDate } = useUiText()
 
-const focusDate = computed(() => surface.value?.focusDate ?? '')
+const focusDate = computed(() => props.date ?? surface.value?.focusDate ?? '')
+const activeScope = computed(() => ({
+  subject: props.subject ?? surface.value?.scope?.subject,
+  examId: props.examId ?? surface.value?.scope?.examId
+}))
+const isScoped = computed(() => hasActiveScopeFilter(activeScope.value))
+const scopeLabel = computed(() => {
+  if (activeScope.value.examId != null) {
+    const ex = snapshot.value?.exams.find((e) => e.id === activeScope.value.examId)
+    return ex ? `${ex.subject}: ${ex.title}` : t('ui.scope.exam')
+  }
+  return activeScope.value.subject ?? ''
+})
+
 const dayType = computed(() => (snapshot.value ? effectiveDayType(focusDate.value, snapshot.value.overrides) : 'school'))
 const targetIds = computed(() => new Set(surface.value?.activePayload?.targetItemIds ?? []))
 
 const CATEGORIES: ItemCategory[] = ['homework', 'next_day_prep', 'exam_prep']
-const items = computed(() => (snapshot.value ? visibleItemsOn(focusDate.value, snapshot.value).filter((i) => i.status !== 'spillover') : []))
+const allDayItems = computed(() => (snapshot.value ? visibleItemsOn(focusDate.value, snapshot.value).filter((i) => i.status !== 'spillover') : []))
+const items = computed(() => filterItemsByScope(allDayItems.value, activeScope.value))
 const groups = computed(() =>
-  CATEGORIES.map((c) => ({ category: c, items: items.value.filter((i) => i.category === c) })).filter((g) => g.items.length > 0)
+  CATEGORIES.map((c) => ({
+    category: c,
+    items: items.value.filter((i) => i.category === c),
+    allowed: isCategoryAllowed(c, dayType.value)
+  }))
 )
+const allEmpty = computed(() => groups.value.every((g) => g.items.length === 0))
 const catchUp = computed(() => snapshot.value?.items.filter((i) => i.status === 'spillover') ?? [])
-const hasPending = computed(() => focusDate.value === today.value && items.value.some((i) => i.status === 'pending'))
+const hasPending = computed(() => focusDate.value === today.value && allDayItems.value.some((i) => i.status === 'pending'))
 
 function colorOf(item: StudyItem) {
   return snapshot.value?.exams.find((e) => e.id === item.examId)?.color ?? colorForSubject(item.subject)
@@ -48,12 +74,51 @@ function suggestion(item: StudyItem) {
   return findFirstFreeDate({ category: item.category, examId: item.examId, itemId: item.id }, snapshot.value)
 }
 
+// ----- Inline rename / delete -----
+const editingItemId = ref<number | null>(null)
+const editTitle = ref('')
+const editBusy = ref(false)
+const editMetaId = ref<number | null>(null)
+
+function startRename(item: StudyItem) {
+  editingItemId.value = item.id
+  editTitle.value = item.topicOrSection
+}
+
+function cancelRename() {
+  editMetaId.value = null
+  editingItemId.value = null
+  editTitle.value = ''
+}
+
+async function saveRename(item: StudyItem) {
+  const title = editTitle.value.trim()
+  if (!title || editBusy.value) return
+  if (title === item.topicOrSection) {
+    cancelRename()
+    return
+  }
+  editBusy.value = true
+  const ok = await updateItem(item, { topicOrSection: title })
+  editBusy.value = false
+  if (ok) cancelRename()
+}
+
+async function confirmRemove(item: StudyItem) {
+  if (!window.confirm(t('ui.confirmDeleteItem', { topic: item.topicOrSection }))) return
+  if (editingItemId.value === item.id) cancelRename()
+  await removeItem(item)
+}
+
 // ----- Quick add -----
 const showAdd = ref(false)
 const showMoreAdd = ref(false)
 const form = reactive({ category: 'homework' as ItemCategory, subject: '', topic: '', notes: '', date: '', examId: null as number | null })
 const addError = ref('')
-const subjectOptions = computed(() => [...new Set([...(profile.value?.subjects ?? []), ...(snapshot.value?.exams.map((e) => e.subject) ?? [])])])
+const subjectOptions = computed(() => {
+  const base = profile.value?.subjects?.length ? profile.value.subjects : [...DEFAULT_SUBJECTS]
+  return [...new Set([...base, ...(snapshot.value?.exams.map((e) => e.subject) ?? [])])]
+})
 const allowedCategories = computed(() => CATEGORIES.filter((c) => isCategoryAllowed(c, effectiveDayType(form.date || focusDate.value, snapshot.value?.overrides ?? []))))
 const needsExam = computed(() => form.category === 'exam_prep' || !allowedCategories.value.includes('homework'))
 
@@ -73,6 +138,13 @@ watch(
     if (id != null) form.category = 'exam_prep'
   }
 )
+
+async function openAddFor(category: ItemCategory) {
+  showAdd.value = true
+  await nextTick()
+  form.category = category
+  form.examId = null
+}
 
 async function submitAdd() {
   if (!snapshot.value) return
@@ -117,6 +189,22 @@ async function submitAdd() {
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-lg font-bold">{{ t('ui.checklist.title', { date: focusDate ? relativeDate(focusDate) : '' }) }}</h2>
       <button class="btn btn-soft" @click="showAdd = !showAdd">{{ showAdd ? t('ui.cancel') : t('ui.add.button') }}</button>
+    </div>
+
+    <div
+      v-if="isScoped"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:ring-indigo-800"
+      role="status"
+    >
+      <span>{{ t('ui.scope.showing', { label: scopeLabel }) }}</span>
+      <button
+        class="inline-flex min-h-8 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-100 dark:bg-slate-800 dark:text-indigo-200 dark:ring-indigo-700"
+        type="button"
+        :aria-label="t('ui.scope.clear')"
+        @click="dispatch({ source: 'human', type: 'scope_cleared' })"
+      >
+        {{ scopeLabel }} ✕
+      </button>
     </div>
 
     <p v-if="dayType === 'vacation'" class="rounded-2xl bg-slate-100 p-3 text-sm dark:bg-slate-700/50">{{ t('ui.checklist.masked') }}</p>
@@ -169,11 +257,34 @@ async function submitAdd() {
       <button class="btn btn-primary" type="submit">{{ t('ui.add.submit') }}</button>
     </form>
 
-    <p v-if="groups.length === 0 && dayType !== 'vacation'" class="py-4 text-center text-slate-500">{{ t('ui.checklist.empty') }}</p>
+    <div v-if="isScoped && allEmpty" class="space-y-2 py-2 text-center text-slate-500">
+      <p>{{ t('ui.scope.empty', { label: scopeLabel }) }}</p>
+      <button
+        class="btn btn-soft !min-h-11 !px-4 text-xs"
+        type="button"
+        @click="dispatch({ source: 'human', type: 'scope_cleared' })"
+      >
+        {{ t('ui.scope.showAll') }}
+      </button>
+    </div>
 
-    <div v-for="g in groups" :key="g.category">
-      <h3 class="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t(`ui.category.${g.category}`) }}</h3>
-      <TransitionGroup name="widget" tag="ul" class="relative space-y-2">
+    <div v-for="g in groups" :key="g.category" :class="{ 'opacity-50': !g.allowed }">
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t(`ui.category.${g.category}`) }}</h3>
+        <button
+          v-if="g.allowed"
+          class="flex size-8 items-center justify-center rounded-full bg-slate-100 text-base font-bold text-slate-600 transition hover:bg-indigo-100 hover:text-indigo-700 dark:bg-slate-700 dark:text-slate-200"
+          type="button"
+          :aria-label="t('ui.checklist.addTo', { section: t(`ui.category.${g.category}`) })"
+          :title="t('ui.checklist.addTo', { section: t(`ui.category.${g.category}`) })"
+          @click="openAddFor(g.category)"
+        >
+          +
+        </button>
+      </div>
+      <p v-if="!g.allowed" class="text-xs italic text-slate-500 dark:text-slate-400">{{ t('ui.checklist.notNeeded') }}</p>
+      <p v-else-if="g.items.length === 0" class="text-xs italic text-slate-500 dark:text-slate-400">{{ t('ui.checklist.sectionEmpty') }}</p>
+      <TransitionGroup v-if="g.items.length > 0" name="widget" tag="ul" class="relative space-y-2">
         <li
           v-for="item in g.items"
           :key="item.id"
@@ -181,7 +292,26 @@ async function submitAdd() {
           :class="{ 'ring-2 ring-amber-400': targetIds.has(item.id) }"
           :style="{ borderLeftColor: colorOf(item) }"
         >
-          <div class="flex items-center gap-3">
+          <div v-if="editingItemId === item.id" class="space-y-2">
+          <form
+            class="flex flex-wrap items-center gap-2 p-1"
+            @submit.prevent="saveRename(item)"
+            @keydown.esc="cancelRename"
+          >
+            <input v-model="editTitle" class="input min-w-0 flex-1" :aria-label="t('ui.draft.topic')" />
+            <button class="btn btn-primary !min-h-10 !px-3 text-xs" type="submit" :disabled="editBusy || !editTitle.trim()">
+              {{ t('ui.save') }}
+            </button>
+            <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="editMetaId = editMetaId === item.id ? null : item.id">
+              {{ t('ui.item.editDetails') }}
+            </button>
+            <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="cancelRename">
+              {{ t('ui.cancel') }}
+            </button>
+          </form>
+          <ItemMetaEditor v-if="editMetaId === item.id" :item="item" @saved="cancelRename" @cancel="editMetaId = null" />
+          </div>
+          <div v-else class="flex items-center gap-2 sm:gap-3">
             <button
               class="flex size-11 shrink-0 items-center justify-center rounded-full border-2 text-xl transition"
               :class="[item.status === 'done' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 dark:border-slate-500', popping === item.id ? 'scale-125' : '']"
@@ -195,12 +325,39 @@ async function submitAdd() {
               <p class="truncate font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
                 {{ item.topicOrSection }}
               </p>
-              <p class="text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}</p>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
+                <span v-if="item.estMinutes" class="text-xs text-slate-400 dark:text-slate-500">~{{ item.estMinutes }} {{ t('ui.draft.min') }}</span>
+                <span
+                  v-if="item.status === 'pending' && hasMadeProgress(item.id)"
+                  class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"
+                >
+                  {{ t('ui.nextStep.inProgress') }}
+                </span>
+              </div>
               <p v-if="notePreviewText(item.notes)" class="mt-0.5 truncate text-xs text-indigo-600 dark:text-indigo-300">
                 📝 {{ notePreviewText(item.notes) }}
               </p>
             </button>
             <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-11 !px-3 text-xs" @click="parkItem(item)">{{ t('ui.checklist.park') }}</button>
+            <button
+              class="btn btn-soft !min-h-11 !px-3 text-xs"
+              type="button"
+              :aria-label="t('ui.edit')"
+              :title="t('ui.edit')"
+              @click="startRename(item)"
+            >
+              ✎
+            </button>
+            <button
+              class="btn btn-danger !min-h-11 !px-3 text-xs"
+              type="button"
+              :aria-label="t('ui.remove')"
+              :title="t('ui.remove')"
+              @click="confirmRemove(item)"
+            >
+              ✕
+            </button>
           </div>
         </li>
       </TransitionGroup>

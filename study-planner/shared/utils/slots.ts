@@ -64,7 +64,7 @@ export function listFreeDays(
     // checkPlacement says at least one slot is free; count exactly how many.
     let free = 0
     const probe = new Map(reserved)
-    const cap = maxSlotsFor(d, snapshot.overrides)
+    const cap = maxSlotsFor(d, snapshot.overrides, snapshot.defaultSlots)
     while (free < cap && checkPlacement(input, d, snapshot, probe).ok) {
       free++
       reserve(probe, d)

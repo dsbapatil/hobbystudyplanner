@@ -1,30 +1,37 @@
 {
   "banner": {
     "dayComplete": "Day complete! Streak: {streak} in a row.",
-    "weekendMode": "Weekend mode: homework and prep for tomorrow are hidden. Your study blocks are for exam prep.",
-    "vacationMode": "Vacation mode: homework and prep for tomorrow are hidden. Your study blocks are for exam prep.",
+    "weekendMode": "Weekend mode: homework and prep for tomorrow are hidden. Your tasks are for exam prep.",
+    "vacationMode": "Vacation mode: homework and prep for tomorrow are hidden. Your tasks are for exam prep.",
     "behind": "A few topics ({count}) from earlier still need a new spot.",
     "behindExam": "A few topics ({count}) from earlier still need a new spot. Your next exam is {examSubject} on {examDate}.",
     "allCaughtUp": "All caught up. Nice!",
     "planUpdated": "Plan updated. You are back on track!",
     "examSaved": "Exam plan saved to your calendar.",
-    "dayFull": "{date} is full. Try another day, or ask Val to find a spot.",
-    "newExam": "New exam: add the subject, date and topics, and Val will spread them out for you.",
+    "dayFull": "{date} is full. Try another day, or ask Levi to find a spot.",
+    "newExam": "New exam: add the subject, date and topics, and Levi will spread them out for you.",
     "didntFinish": "No worries. Here is where today's leftovers can go.",
     "nothingToMove": "Nothing to move today. Homework stays on its day and prep for tomorrow is optional.",
     "allDoneToday": "Everything for today is already done!",
     "agentDraft": "Draft plan for {subject}: check it, then save it to your calendar.",
-    "agentReshuffle": "Here is how you can fit things in."
+    "agentReshuffle": "Here is how you can fit things in.",
+    "nextStep": "One calm step at a time. No rush.",
+    "nothingToFocus": "Nothing left to do on this day.",
+    "madeProgress": "Nice start! Every bit of progress counts.",
+    "focusMode": "Focus view: just your checklist for now.",
+    "restDay": "Rest day: take it easy. Your streak is safe.",
+    "lightDay": "Light day set: just 1 task today.",
+    "normalDay": "Back to your usual 3 tasks."
   },
   "assistant": {
     "dayComplete": "Great work today. Want a peek at tomorrow?",
     "pickPlan": "Pick the plan that feels right. You can always change it later.",
-    "pasteTopics": "Tip: paste your topic list, one per line."
+    "pasteTopics": "Tip: add your topics one by one."
   },
   "reshuffle": {
     "fillNext": {
       "title": "Catch up soon",
-      "desc": "Use the next free study blocks. {placed} of {total} fit before the exam, finishing {lastDate}."
+      "desc": "Use the next free spots. {placed} of {total} fit before the exam, finishing {lastDate}."
     },
     "spread": {
       "title": "Spread it out",
@@ -39,7 +46,7 @@
     "in_past": "That day is already in the past.",
     "homework_fixed": "Homework has to be done on its own day.",
     "category_not_allowed": "That is not allowed on vacation days.",
-    "day_full": "That day already has its {max} study blocks filled.",
+    "day_full": "That day already has its {max} tasks filled.",
     "after_exam_deadline": "This has to be done before the {subject} exam.",
     "exam_missing": "Exam prep needs an exam.",
     "unknown_item": "I could not find that item.",
@@ -48,6 +55,9 @@
     "network": "Could not reach the server.",
     "pin_required": "Please enter your PIN.",
     "bad_pin": "That PIN is not right.",
+    "pin_locked": "Too many wrong tries. Try again in 5 minutes.",
+    "pin_not_set": "This profile has no PIN yet. Ask for help to set one.",
+    "bad_pin_format": "A PIN must be exactly 4 digits.",
     "too_many_attempts": "Too many tries. Wait a minute.",
     "not_found": "I could not find that.",
     "validation": "Please check what you filled in.",
@@ -55,7 +65,17 @@
     "server_error": "The server had a problem. Try again in a moment.",
     "conflict": "That plan no longer fits. Please try again.",
     "exam_in_past": "The exam date is in the past.",
-    "nothing_to_update": "Nothing to update."
+    "nothing_to_update": "Nothing to update.",
+    "after_exam_date": "That date has to be before the exam.",
+    "unknown_exam": "I could not find that exam.",
+    "subject_conflict": "You already have a subject with that name.",
+    "subject_required": "Please enter a subject name.",
+    "apply_failed": "Those changes could not be applied. Nothing was changed.",
+    "invalid_range": "That date range is not valid.",
+    "range_too_long": "That date range is too long.",
+    "nothing_to_change": "Nothing to change.",
+    "subject_not_found": "I could not find that subject.",
+    "too_many_changes": "Too many changes at once; try fewer."
   },
   "ui": {
     "appName": "Study Planner",
@@ -69,7 +89,9 @@
     "dismiss": "Dismiss",
     "cancel": "Cancel",
     "save": "Save",
+    "edit": "Edit",
     "remove": "Remove",
+    "confirmDeleteItem": "Remove \"{topic}\"?",
     "close": "Close",
     "retry": "Try again",
     "dayType": {
@@ -82,17 +104,15 @@
       "from": "From",
       "to": "To",
       "markVacation": "Mark as vacation",
+      "markRest": "Mark as rest days",
       "markSchool": "Mark as school days",
       "saved": "Updated {count} day(s).",
-      "parked": "Updated! {count} school task(s) moved to your Later list."
-    },
-    "capacity": {
-      "makeVacation": "Make it a vacation day",
-      "makeSchool": "Make it a school day",
-      "slots": "{used} of {max} study blocks used",
-      "free": "{count} study blocks free",
-      "full": "All study blocks full",
-      "busy": "{used} tasks today (above your usual {max} study blocks)"
+      "parked": "Updated! {count} school task(s) moved to your Later list.",
+      "dayType": "Day type",
+      "keepType": "Keep as is",
+      "blocks": "Tasks per day (0-20)",
+      "keepBlocks": "Keep as is",
+      "apply": "Apply"
     },
     "category": {
       "homework": "Homework",
@@ -103,10 +123,35 @@
       "title": "{date}",
       "masked": "Homework and prep for tomorrow are hidden on vacation days.",
       "empty": "Nothing planned. Enjoy the free time or add something.",
+      "sectionEmpty": "Nothing here yet",
+      "notNeeded": "Not needed on a rest day",
+      "addTo": "Add to {section}",
       "tick": "Mark as done",
       "untick": "Mark as not done",
       "park": "Do later",
       "didntFinish": "I didn't finish everything"
+    },
+    "surface": {
+      "usualView": "Show my usual view"
+    },
+    "scope": {
+      "showing": "Showing only: {label}",
+      "clear": "Clear filter",
+      "empty": "No tasks for {label} on this day.",
+      "showAll": "Show all tasks",
+      "exam": "Exam"
+    },
+    "nextStep": {
+      "cta": "Just one task",
+      "heading": "Next step",
+      "inProgress": "Started",
+      "done": "Done",
+      "madeProgress": "Made progress",
+      "openNotes": "Open notes",
+      "switchTask": "Switch task"
+    },
+    "focus": {
+      "cta": "Focus view"
     },
     "add": {
       "button": "+ Add",
@@ -139,6 +184,7 @@
       "more": "... and {count} more",
       "unplaced": "{count} will not fit and go to your Later list",
       "apply": "Use this plan",
+      "justOneTask": "Just give me one task for now",
       "dismiss": "Not now"
     },
     "draft": {
@@ -148,28 +194,46 @@
       "back": "Back",
       "buildPlan": "Build plan",
       "needTopics": "Add at least one topic first.",
+      "topicInput": "Add one topic (e.g. 3.1 Linear equations)",
+      "addTopic": "Add topic",
+      "noTopicsYet": "No topics yet. Add them one by one.",
       "adjustDates": "Adjust dates",
       "doneAdjusting": "Done adjusting",
       "subject": "Subject (e.g. Biology)",
-      "examTitle": "Exam title (e.g. Chapter 3 test)",
+      "examTitle": "Name of the exam (e.g. Biology chapter 3)",
       "examDate": "Exam date",
-      "quickTopicPlaceholder": "Add a topic or section (e.g. 3.1 Linear equations) and press Enter",
-      "bulkPaste": "Or paste a list of topics",
-      "topicsPlaceholder": "Paste or type your topics, one per line or comma separated (e.g. 3.1, 3.4, 3.5)",
-      "spread": "Auto-spread dates",
-      "needDate": "Pick a subject, title, and future exam date first.",
+      "needDate": "Give the exam a name and pick a date in the future.",
       "topic": "Topic",
       "date": "Study date",
       "needsDate": "Needs a date",
       "doesntFit": "Does not fit on this day",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month",
+      "examDay": "Exam day",
+      "noTopicsDay": "No topics on this day.",
       "addRow": "+ Add topic",
       "save": "Looks good — Save",
+      "min": "min",
+      "loadLight": "Light",
+      "loadNear": "Almost full",
+      "loadOver": "Too much",
+      "alreadyPlanned": "Already planned: {min} min",
+      "newOnDay": "New topics:",
+      "dayTotal": "Total {min} of {budget} min",
+      "planning": "Levi is planning your topics…",
+      "planningShort": "Planning…",
+      "datesExplain": "Levi looked at the work you already have each day and put topics on the lighter days. Never on or after the exam day. You can change anything with Adjust dates.",
       "dropped": "{count} topics had no free block and were left out."
     },
     "assistant": {
-      "hello": "Hi! I'm Val. How can I help with your plan?",
-      "open": "Chat with Val",
+      "hello": "Hi! I'm Levi 👋 How can I help with your plan?",
+      "open": "Chat with Levi",
       "collapse": "Close chat",
+      "newChat": "New chat",
+      "newChatLabel": "Start a new chat with Levi",
+      "resetPrompt": "Start fresh? I'll forget this chat, your plan stays safe 👍",
+      "resetYes": "Yes, start fresh",
+      "resetNo": "Keep chatting",
       "addExam": "+ Add exam",
       "planExam": "Plan an exam",
       "catchUp": "Catch me up",
@@ -178,11 +242,45 @@
       "wrapUpMsg": "Help me wrap up my day.",
       "tired": "I'm tired",
       "tiredMsg": "I'm tired today, can we go easy?",
-      "thinking": "Val is thinking...",
-      "placeholder": "Ask me about your plan...",
+      "thinking": "Levi is thinking...",
+      "progress": {
+        "thinking": "Levi is thinking…",
+        "schedule": "Looking at your schedule…",
+        "exams": "Checking your exams…",
+        "plan": "Making a plan for you…",
+        "memory": "Remembering that…",
+        "skill": "Grabbing a study tip…",
+        "retry": "Busy line, trying again…",
+        "finalizing": "Almost done…",
+        "generic": "Working on it…"
+      },
+      "placeholder": "Ask Levi anything…",
       "soon": "The assistant is coming soon. The planner works without it for now.",
       "failed": "The assistant could not answer. Try again.",
-      "itemAdded": "Added to your plan!"
+      "itemAdded": "Added to your plan!",
+      "updateSubjectsTitle": "Updated subject list",
+      "saveSubjects": "Save subjects",
+      "subjectsUpdated": "Subject list updated!",
+      "changesTitle": "Levi suggests these changes",
+      "applyChanges": "Apply {count} change(s)",
+      "remembered": "Levi remembered {count} preference(s)",
+      "status": "Your study buddy 😊",
+      "dialogLabel": "Chat with Levi",
+      "maximize": "Make chat bigger",
+      "restore": "Make chat smaller",
+      "resize": "Resize chat (drag, or use arrow keys)",
+      "send": "Send message",
+      "openUnread": "Chat with Levi (new message)",
+      "tryAsking": "Try asking:",
+      "quick": {
+        "today": "📅 What's on today?",
+        "todayMsg": "What's on my plan today?",
+        "move": "🔀 Move a task",
+        "moveMsg": "I want to move a task to another day.",
+        "exam": "📝 Add an exam",
+        "examMsg": "I want to add an exam."
+      },
+      "changesApplied": "Done! {count} change(s) applied."
     },
     "nav": {
       "calendar": "Today",
@@ -193,7 +291,7 @@
     "checkin": {
       "title": "Homework today?",
       "subtitle": "Add today's homework so your plan is up to date. Homework always fits, and counts toward today's 3-block goal.",
-      "viaChat": "💬 Tell Val",
+      "viaChat": "💬 Tell Levi",
       "skip": "Skip for today",
       "homeworkQ": "Today's homework",
       "prepQ": "Prep for tomorrow's lessons",
@@ -229,7 +327,15 @@
       "overdueCount": "{count} need rescheduling",
       "showTopics": "Show topics & notes",
       "hideTopics": "Hide topics",
-      "noTopics": "No study topics linked to this exam yet."
+      "noTopics": "No study topics linked to this exam yet.",
+      "addTopic": "+ Add topic",
+      "topicPlaceholder": "Topic, paragraph, or chapter (e.g. Ch. 3 / §3.2)",
+      "noFreeSlot": "No free spot before the exam — pick a date to fit it in.",
+      "addAnyway": "Add anyway",
+      "saveAnyway": "Save anyway",
+      "editTopic": "Edit topic",
+      "confirmRemoveTopic": "Remove \"{topic}\" from this exam?",
+      "moveToExam": "Exam"
     },
     "book": {
       "open": "Book view",
@@ -256,7 +362,10 @@
       "title": "Your exams",
       "empty": "No exams yet.",
       "confirmDelete": "Delete this exam and its unfinished study items?",
-      "overdue": "{count} study items now fall on or after the exam. Check your plan."
+      "overdue": "{count} study items now fall on or after the exam. Check your plan.",
+      "color": "Colour",
+      "colorAuto": "Automatic",
+      "reshuffleNow": "Help me catch up"
     },
     "loadError": {
       "title": "Could not load your planner",
@@ -265,7 +374,30 @@
     "pin": {
       "title": "Enter your PIN",
       "label": "PIN",
-      "submit": "Unlock"
+      "submit": "Unlock",
+      "whoTitle": "Who is studying?",
+      "newProfile": "New profile",
+      "hello": "Hi {name}!",
+      "enterPrompt": "Enter your 4-digit PIN",
+      "choosePrompt": "Choose a 4-digit PIN",
+      "confirmPrompt": "Enter the same PIN again",
+      "nameLabel": "Your name",
+      "next": "Next",
+      "back": "Back",
+      "keypad": "PIN keypad",
+      "backspace": "Delete last digit",
+      "entered": "{count} of {total} digits entered",
+      "mismatch": "The PINs do not match. Try again.",
+      "changeTitle": "Change PIN",
+      "currentPin": "Current PIN",
+      "newPin": "New PIN (4 digits)",
+      "confirmPin": "New PIN again",
+      "changeSubmit": "Change PIN",
+      "changed": "PIN changed"
+    },
+    "logout": {
+      "button": "Switch profile / Log out",
+      "short": "Switch"
     },
     "profile": {
       "title": "Your profile",
@@ -275,9 +407,35 @@
       "subjects": "Your subjects",
       "addSubjectPlaceholder": "Type a subject and press +",
       "subjectsHint": "Maths, English, Biology",
-      "notes": "Notes for Val",
+      "notes": "Notes for Levi",
       "notesHint": "e.g. finds maths hard, prefers short sessions",
-      "saved": "Profile saved."
+      "studyLoad": "Default tasks per day",
+      "studyLoadHint": "Each task is about 40 minutes (default: 3). Tell Levi your preference anytime.",
+      "weekdaySlots": "School days",
+      "weekendSlots": "Weekends",
+      "vacationSlots": "Vacation",
+      "memories": "What Levi remembers",
+      "memoriesHint": "Preferences, easy/hard subjects, likes and commitments Levi saved from your chats.",
+      "memoriesEmpty": "Nothing saved yet — mention your preferences in chat and Levi will remember them.",
+      "memoryRemoved": "Memory removed.",
+      "memoryCat": {
+        "preference": "Preference",
+        "strength": "Easy",
+        "difficulty": "Tricky",
+        "like": "Likes",
+        "dislike": "Dislikes",
+        "schedule": "Schedule"
+      },
+      "saved": "Profile saved.",
+      "renameSubject": "Rename subject",
+      "renameDuplicate": "You already have a subject with that name.",
+      "renameConfirm": "Rename \"{from}\" to \"{to}\"? This also updates {exams} exam(s) and {items} study item(s).",
+      "renamed": "Renamed. Updated {exams} exam(s) and {items} item(s).",
+      "removeWarn": "\"{subject}\" is still used by {exams} exam(s) and {items} study item(s). They will keep this subject name. Remove it from your list anyway?"
+    },
+    "item": {
+      "noExam": "No exam",
+      "editDetails": "Subject, type, exam"
     }
   }
 }

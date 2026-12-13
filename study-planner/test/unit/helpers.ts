@@ -20,6 +20,7 @@ export function item(p: Partial<StudyItem> = {}): StudyItem {
     status: 'pending',
     examId: null,
     notes: '',
+    estMinutes: 40,
     ...p
   }
 }

@@ -1,24 +1,27 @@
 <script setup lang="ts">
-import type { Locale } from '#shared/types/planner'
+import type { DefaultSlots, Locale, StudentMemory } from '#shared/types/planner'
+import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
+import { DAILY_SLOT_CAP } from '#shared/utils/rules'
 import { ApiError } from '~/composables/useApi'
 
 const { t, locale } = useI18n()
 const api = useApi()
-const { profile, switchLocale, notify } = usePlanner()
+const { profile, snapshot, switchLocale, notify, saveProfile, renameSubject, removeMemory } = usePlanner()
 const { errorText } = useUiText()
 
-const SUGGESTED_SUBJECTS: Record<Locale, string[]> = {
-  nl: ['Wiskunde', 'Nederlands', 'Engels', 'Biologie', 'Natuurkunde', 'Scheikunde', 'Geschiedenis', 'Aardrijkskunde', 'Economie', 'Frans', 'Duits'],
-  en: ['Maths', 'English', 'Biology', 'Physics', 'Chemistry', 'History', 'Geography', 'Economics', 'French', 'German']
-}
+const SUGGESTED_SUBJECTS: readonly string[] = DEFAULT_SUBJECTS
 
 const form = reactive({
   name: '',
   schoolYear: '',
   locale: (locale.value === 'en' ? 'en' : 'nl') as Locale,
-  subjects: [] as string[],
-  notes: ''
+  subjects: [...DEFAULT_SUBJECTS] as string[],
+  notes: '',
+  schoolSlots: DAILY_SLOT_CAP,
+  weekendSlots: DAILY_SLOT_CAP,
+  vacationSlots: DAILY_SLOT_CAP
 })
+const memories = ref<StudentMemory[]>([])
 const newSubject = ref('')
 const loading = ref(true)
 const loadFailed = ref('')
@@ -26,7 +29,7 @@ const saving = ref(false)
 const firstRun = ref(false)
 
 const suggestions = computed(() =>
-  SUGGESTED_SUBJECTS[form.locale].filter((s) => !form.subjects.some((existing) => existing.toLowerCase() === s.toLowerCase()))
+  SUGGESTED_SUBJECTS.filter((s) => !form.subjects.some((existing) => existing.toLowerCase() === s.toLowerCase()))
 )
 
 function addSubject(name?: string) {
@@ -38,8 +41,55 @@ function addSubject(name?: string) {
   if (!name) newSubject.value = ''
 }
 
+function usage(subject: string) {
+  const key = subject.trim().toLowerCase()
+  const exams = snapshot.value?.exams.filter((e) => e.subject.trim().toLowerCase() === key).length ?? 0
+  const items = snapshot.value?.items.filter((i) => i.subject.trim().toLowerCase() === key).length ?? 0
+  return { exams, items }
+}
+
 function removeSubject(idx: number) {
+  const name = form.subjects[idx]
+  if (!name) return
+  const u = usage(name)
+  if ((u.exams > 0 || u.items > 0) && !window.confirm(t('ui.profile.removeWarn', { subject: name, exams: u.exams, items: u.items }))) return
   form.subjects.splice(idx, 1)
+}
+
+const renamingIdx = ref<number | null>(null)
+const renameDraft = ref('')
+const renameBusy = ref(false)
+
+function startRename(idx: number) {
+  renamingIdx.value = idx
+  renameDraft.value = form.subjects[idx] ?? ''
+}
+
+async function commitRename() {
+  const idx = renamingIdx.value
+  if (idx == null || renameBusy.value) return
+  const from = form.subjects[idx]
+  const to = renameDraft.value.trim()
+  if (!from || !to || to === from) {
+    renamingIdx.value = null
+    return
+  }
+  if (form.subjects.some((s, i) => i !== idx && s.toLowerCase() === to.toLowerCase())) {
+    notify(t('ui.profile.renameDuplicate'))
+    return
+  }
+  const u = usage(from)
+  const saved = !firstRun.value && !!profile.value?.subjects.includes(from)
+  if (saved) {
+    if (!window.confirm(t('ui.profile.renameConfirm', { from, to, exams: u.exams, items: u.items }))) return
+    renameBusy.value = true
+    const res = await renameSubject(from, to)
+    renameBusy.value = false
+    if (!res) return
+    notify(t('ui.profile.renamed', { exams: res.examCount, items: res.itemCount }))
+  }
+  form.subjects[idx] = to
+  renamingIdx.value = null
 }
 
 async function load() {
@@ -53,9 +103,16 @@ async function load() {
         name: p.name,
         schoolYear: p.schoolYear,
         locale: p.locale,
-        subjects: [...p.subjects],
-        notes: p.notes
+        subjects: p.subjects.length > 0 ? [...p.subjects] : [...DEFAULT_SUBJECTS],
+        notes: p.notes,
+        schoolSlots: p.defaultSlots?.school ?? DAILY_SLOT_CAP,
+        weekendSlots: p.defaultSlots?.weekend ?? DAILY_SLOT_CAP,
+        vacationSlots: p.defaultSlots?.vacation ?? DAILY_SLOT_CAP
       })
+      memories.value = p.memories ? [...p.memories] : []
+    } else {
+      form.subjects = [...DEFAULT_SUBJECTS]
+      memories.value = []
     }
   } catch (e) {
     loadFailed.value = errorText(e instanceof ApiError ? e.code : 'network')
@@ -64,26 +121,63 @@ async function load() {
   }
 }
 
+async function deleteSavedMemory(id: number) {
+  const ok = await removeMemory(id)
+  if (ok) {
+    memories.value = memories.value.filter((m) => m.id !== id)
+    notify(t('ui.profile.memoryRemoved'))
+  }
+}
+
 async function save() {
   if (!form.name.trim()) return
   if (newSubject.value.trim()) addSubject()
   saving.value = true
   try {
-    const { profile: saved } = await api.putProfile({
+    const defaultSlots: DefaultSlots = {}
+    if (form.schoolSlots !== DAILY_SLOT_CAP) defaultSlots.school = form.schoolSlots
+    if (form.weekendSlots !== DAILY_SLOT_CAP) defaultSlots.weekend = form.weekendSlots
+    if (form.vacationSlots !== DAILY_SLOT_CAP) defaultSlots.vacation = form.vacationSlots
+    const saved = await saveProfile({
       name: form.name.trim(),
       schoolYear: form.schoolYear.trim(),
       locale: form.locale,
       subjects: form.subjects,
-      notes: form.notes
+      notes: form.notes,
+      ...(Object.keys(defaultSlots).length > 0 ? { defaultSlots } : {})
     })
-    profile.value = saved
-    await switchLocale(saved.locale)
+    if (!saved) return
     notify(t('ui.profile.saved'))
     await navigateTo('/')
   } catch (e) {
     notify(errorText(e instanceof ApiError ? e.code : 'network'))
   } finally {
     saving.value = false
+  }
+}
+
+const pinForm = reactive({ current: '', next: '', confirm: '' })
+const pinError = ref('')
+const pinSaving = ref(false)
+const isPin = (s: string) => /^\d{4}$/.test(s)
+const pinValid = computed(() => isPin(pinForm.current) && isPin(pinForm.next) && isPin(pinForm.confirm))
+
+async function submitPin() {
+  if (!pinValid.value) return
+  if (pinForm.next !== pinForm.confirm) {
+    pinError.value = t('ui.pin.mismatch')
+    return
+  }
+  pinSaving.value = true
+  pinError.value = ''
+  try {
+    await api.changePin(pinForm.current, pinForm.next)
+    pinForm.current = pinForm.next = pinForm.confirm = ''
+    notify(t('ui.pin.changed'))
+  } catch (e) {
+    pinError.value = errorText(e instanceof ApiError ? e.code : 'network')
+  } finally {
+    pinSaving.value = false
   }
 }
 
@@ -129,12 +223,26 @@ onMounted(load)
       <div class="space-y-2">
         <span class="block text-sm font-semibold">{{ t('ui.profile.subjects') }}</span>
         <div v-if="form.subjects.length > 0" class="flex flex-wrap gap-1.5">
-          <span
+          <form
             v-for="(s, i) in form.subjects"
             :key="s"
+            v-show="renamingIdx === i"
+            class="inline-flex items-center gap-1"
+            @submit.prevent="commitRename"
+            @keydown.esc="renamingIdx = null"
+          >
+            <input v-if="renamingIdx === i" v-model="renameDraft" class="input !min-h-9 !w-36 text-xs" :aria-label="t('ui.profile.renameSubject')" />
+            <button class="btn btn-primary !min-h-9 !px-3 text-xs" type="submit" :disabled="renameBusy || !renameDraft.trim()">{{ t('ui.save') }}</button>
+            <button class="btn btn-soft !min-h-9 !px-2.5 text-xs" type="button" @click="renamingIdx = null">✕</button>
+          </form>
+          <span
+            v-for="(s, i) in form.subjects"
+            v-show="renamingIdx !== i"
+            :key="`chip-${s}`"
             class="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200"
           >
             {{ s }}
+            <button type="button" class="rounded-full px-1 hover:bg-indigo-200 dark:hover:bg-indigo-800" :aria-label="t('ui.profile.renameSubject')" :title="t('ui.profile.renameSubject')" @click="startRename(i)">✎</button>
             <button type="button" class="ml-0.5 rounded-full px-1 hover:bg-indigo-200 dark:hover:bg-indigo-800" :aria-label="t('ui.remove')" @click="removeSubject(i)">✕</button>
           </span>
         </div>
@@ -160,8 +268,74 @@ onMounted(load)
         </div>
       </div>
 
+      <div class="space-y-2">
+        <span class="block text-sm font-semibold">{{ t('ui.profile.studyLoad') }}</span>
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('ui.profile.studyLoadHint') }}</p>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="block text-xs font-semibold">
+            {{ t('ui.profile.weekdaySlots') }}
+            <input v-model.number="form.schoolSlots" type="number" min="0" max="10" class="input mt-1 text-center" />
+          </label>
+          <label class="block text-xs font-semibold">
+            {{ t('ui.profile.weekendSlots') }}
+            <input v-model.number="form.weekendSlots" type="number" min="0" max="10" class="input mt-1 text-center" />
+          </label>
+          <label class="block text-xs font-semibold">
+            {{ t('ui.profile.vacationSlots') }}
+            <input v-model.number="form.vacationSlots" type="number" min="0" max="10" class="input mt-1 text-center" />
+          </label>
+        </div>
+      </div>
+
       <label class="block text-sm font-semibold">{{ t('ui.profile.notes') }}<textarea v-model="form.notes" class="input mt-1 min-h-24" :placeholder="t('ui.profile.notesHint')" /></label>
+
+      <div v-if="!firstRun" class="space-y-2">
+        <span class="block text-sm font-semibold">{{ t('ui.profile.memories') }}</span>
+        <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('ui.profile.memoriesHint') }}</p>
+        <p v-if="memories.length === 0" class="text-xs italic text-slate-400">{{ t('ui.profile.memoriesEmpty') }}</p>
+        <ul v-else class="space-y-1.5">
+          <li
+            v-for="m in memories"
+            :key="m.id"
+            class="flex items-start justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/70"
+          >
+            <div class="space-y-0.5">
+              <span class="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-200">
+                {{ t(`ui.profile.memoryCat.${m.category}`) }}
+              </span>
+              <p class="text-slate-700 dark:text-slate-200">{{ m.content }}</p>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 rounded-full px-1.5 py-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+              :aria-label="t('ui.remove')"
+              @click="deleteSavedMemory(m.id)"
+            >
+              ✕
+            </button>
+          </li>
+        </ul>
+      </div>
+
       <button class="btn btn-primary w-full" type="submit" :disabled="saving || !form.name.trim()">{{ t('ui.save') }}</button>
+    </form>
+
+    <form v-if="!loading && !loadFailed && !firstRun" class="card mt-4 space-y-3" autocomplete="off" @submit.prevent="submitPin">
+      <h2 class="text-lg font-bold">{{ t('ui.pin.changeTitle') }}</h2>
+      <label class="block text-sm font-semibold">
+        {{ t('ui.pin.currentPin') }}
+        <input v-model="pinForm.current" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" class="input mt-1 text-center tracking-widest" />
+      </label>
+      <label class="block text-sm font-semibold">
+        {{ t('ui.pin.newPin') }}
+        <input v-model="pinForm.next" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" class="input mt-1 text-center tracking-widest" />
+      </label>
+      <label class="block text-sm font-semibold">
+        {{ t('ui.pin.confirmPin') }}
+        <input v-model="pinForm.confirm" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" class="input mt-1 text-center tracking-widest" />
+      </label>
+      <p v-if="pinError" class="text-sm font-medium text-rose-600 dark:text-rose-300" role="alert">{{ pinError }}</p>
+      <button class="btn btn-primary w-full" type="submit" :disabled="pinSaving || !pinValid">{{ t('ui.pin.changeSubmit') }}</button>
     </form>
   </div>
 </template>

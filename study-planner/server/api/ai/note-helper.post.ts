@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
 import { sanitizeNoteHtml } from '#shared/utils/notes'
+import { classifyGeminiError, withGeminiRetry } from '../../agent/client'
 import { AGENT_MODEL, MODEL_TIMEOUT_MS } from '../../agent/config'
 
 const bodySchema = z.object({
@@ -47,13 +48,14 @@ Return JSON with:
 }
 
 export default defineApiHandler(async (event) => {
+  const profileId = requireProfileId(event)
   const b = await parseBody(event, bodySchema)
   const { geminiApiKey } = serverConfig()
   if (!geminiApiKey) return fail(event, 503, 'ai_unavailable')
 
   const ai = new GoogleGenAI({ apiKey: geminiApiKey })
   try {
-    const res = await ai.models.generateContent({
+    const res = await withGeminiRetry(() => ai.models.generateContent({
       model: AGENT_MODEL,
       contents: buildPrompt(b),
       config: {
@@ -62,7 +64,7 @@ export default defineApiHandler(async (event) => {
         responseJsonSchema: responseSchema,
         abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS)
       }
-    })
+    }))
     const parsed = JSON.parse(res.text || '{}') as { label?: string; latex?: string; mermaid?: string; html?: string }
     return ok({
       label: (parsed.label ?? b.prompt).trim().slice(0, 80),
@@ -71,7 +73,12 @@ export default defineApiHandler(async (event) => {
       ...(parsed.html ? { html: sanitizeNoteHtml(parsed.html) } : {})
     })
   } catch (err) {
-    console.warn('[note-helper] gemini failed', err)
+    const e = classifyGeminiError(err)
+    console.warn(`[note-helper] gemini failed: ${e.code}`)
+    void logError(
+      { source: 'ai_note_helper', route: '/api/ai/note-helper', method: 'POST', status: e.status ?? null, code: e.code, message: e.message, detail: { mode: b.mode, model: AGENT_MODEL }, profileId },
+      { event }
+    )
     return fail(event, 503, 'ai_unavailable')
   }
 })

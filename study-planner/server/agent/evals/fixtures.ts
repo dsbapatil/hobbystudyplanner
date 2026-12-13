@@ -39,7 +39,7 @@ export function loadFixture(name: string): ScheduleSnapshot {
   for (const f of fx.fill ?? []) {
     for (const date of dateRange(f.from, f.to)) {
       for (let k = 0; k < f.count; k++) {
-        items.push({ id: nextId++, scheduledDate: date, subject: f.subject, category: 'exam_prep', topicOrSection: `Filler ${k + 1}`, status: 'pending', examId: f.examId })
+        items.push({ id: nextId++, scheduledDate: date, subject: f.subject, category: 'exam_prep', topicOrSection: `Filler ${k + 1}`, status: 'pending', examId: f.examId, notes: '', estMinutes: 40 })
       }
     }
   }

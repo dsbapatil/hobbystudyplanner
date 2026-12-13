@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { t, locale } = useI18n()
-const { streak, toast, profile, activeTaskId } = usePlanner()
+const { streak, toast, profile, activeTaskId, logout } = usePlanner()
 const route = useRoute()
 
 useHead({ title: () => t('ui.appName'), htmlAttrs: { lang: () => locale.value } })
@@ -55,6 +55,17 @@ const isPin = computed(() => route.path === '/pin')
           >
             ⚙
           </NuxtLink>
+          <button
+            v-if="!isPin"
+            type="button"
+            class="btn btn-soft !min-h-11 !px-3.5 text-sm"
+            :title="t('ui.logout.button')"
+            :aria-label="t('ui.logout.button')"
+            @click="logout"
+          >
+            <span aria-hidden="true">⇄</span>
+            <span class="hidden md:inline">{{ t('ui.logout.short') }}</span>
+          </button>
         </div>
       </div>
     </header>

@@ -17,8 +17,9 @@ const bodySchema = z.object({
 })
 
 export default defineApiHandler(async (event) => {
+  const profileId = requireProfileId(event)
   const b = await parseBody(event, bodySchema)
-  const snapshot = await loadSnapshot(b.today)
+  const snapshot = await loadSnapshot(profileId, b.today)
   const { invalid } = validateMoves(b.moves, snapshot)
   if (invalid.length > 0) return fail(event, 409, 'conflict', invalid)
 
@@ -26,6 +27,6 @@ export default defineApiHandler(async (event) => {
   const rows = await useDb()`
     UPDATE study_items s SET scheduled_date = COALESCE(m.d, s.scheduled_date), status = m.st
     FROM unnest(${b.moves.map((m) => m.itemId)}::int[], ${b.moves.map((m) => m.newDate ?? null)}::date[], ${b.moves.map((m) => m.newStatus)}::text[]) AS m(id, d, st)
-    WHERE s.id = m.id RETURNING s.id`
+    WHERE s.id = m.id AND s.profile_id = ${profileId} RETURNING s.id`
   return ok({ updatedCount: rows.length })
 })

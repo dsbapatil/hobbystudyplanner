@@ -1,39 +1,196 @@
 import { z } from 'zod'
 import type { StudentProfile } from '#shared/types/planner'
+import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { createGeminiClient } from '../../agent/client'
-import { MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
+import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
+import { resolveCopilotInput } from '../../agent/checkin'
 import { runAgent } from '../../agent/loop'
+import { progressPayload } from '../../agent/progress'
+import type { AgentProgress } from '../../agent/types'
+import type { H3Event } from 'h3'
+import type { ApiResponse } from '#shared/types/planner'
+import type { AgentResult as AgentRunResult } from '../../agent/types'
+import { logAgentIssue, messageSimilarity, type AgentIssue, type IssueCategory } from '../../utils/agent-issues'
 
 const FALLBACK_PROFILE: StudentProfile = {
   name: 'Student',
   schoolYear: '',
   locale: 'en',
-  subjects: [],
+  subjects: [...DEFAULT_SUBJECTS],
   notes: ''
 }
 
-const bodySchema = z.object({
-  today: isoDateSchema,
-  message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),
-  history: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(MAX_MESSAGE_CHARS) }))
-    .max(MAX_HISTORY_MESSAGES * 2)
-    .optional()
-})
+const bodySchema = z
+  .object({
+    today: isoDateSchema,
+    message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS).optional(),
+    history: z
+      .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(MAX_MESSAGE_CHARS) }))
+      .max(MAX_HISTORY_MESSAGES * 2)
+      .optional(),
+    /** Proactive check-in: the server substitutes the sentinel message and ignores message/history. */
+    checkin: z.boolean().optional()
+  })
+  .refine((v) => v.checkin === true || v.message !== undefined, { path: ['message'], message: 'message required' })
 
-export default defineApiHandler(async (event) => {
-  const b = await parseBody(event, bodySchema)
-  const [snapshot, profile] = await Promise.all([loadSnapshot(b.today), loadProfile()])
+type CopilotBody = z.infer<typeof bodySchema>
+
+async function runCopilot(
+  event: H3Event,
+  profileId: number,
+  b: CopilotBody,
+  onProgress?: (e: AgentProgress) => void
+): Promise<ApiResponse<Record<string, unknown>>> {
+  const [snapshot, profile] = await Promise.all([loadSnapshot(profileId, b.today), loadProfile(profileId)])
   const { geminiApiKey } = serverConfig()
 
+  const input = resolveCopilotInput(b)
+  const isCheckin = b.checkin === true
   const result = await runAgent({
-    message: b.message,
-    history: b.history,
+    message: input.message,
+    history: input.history,
     snapshot,
     profile: profile ?? FALLBACK_PROFILE,
-    client: geminiApiKey ? createGeminiClient(geminiApiKey) : undefined
+    client: geminiApiKey ? createGeminiClient(geminiApiKey) : undefined,
+    onProgress
   })
 
-  if (result.warnings.length > 0) console.warn('[copilot]', result.warnings)
-  return ok({ ...result.reply, ...(result.proposedItem ? { proposedItem: result.proposedItem } : {}) })
+  let defaultSlotsUpdated = false
+  if (result.memoryOps?.length) {
+    const persisted = await persistMemoryOps(profileId, result.memoryOps)
+    defaultSlotsUpdated = persisted.defaultSlotsUpdated
+  }
+  const remembered = (result.memoryOps ?? [])
+    .filter((op): op is Extract<typeof op, { kind: 'save' }> => op.kind === 'save')
+    .map((op) => op.content)
+
+  if (result.aiUnavailable) {
+    // Provider error summary only (code/status/message); never user text or profile data.
+    const w = result.warnings.find((x) => x.startsWith('gemini:') || x.startsWith('client:')) ?? 'unknown'
+    console.warn(`[copilot] ai unavailable: ${w.replace(/^gemini:/, '').replace(/\s+/g, ' ').slice(0, 300)}`)
+  } else if (result.warnings.length > 0) console.warn('[copilot]', result.warnings)
+
+  // Developer error log: provider failures and invalid final answers only (never user text).
+  const providerWarning = result.warnings.find((x) => x.startsWith('gemini:') || x.startsWith('client:'))
+  const invalidAnswer = result.warnings.some((x) => x === 'final answer was empty or invalid' || x === 'assembled reply failed validation')
+  if (providerWarning || result.aiUnavailable || invalidAnswer) {
+    const m = /^gemini:(\w+):\s*(?:(\d{3})\s)?(.*)$/s.exec(providerWarning ?? '')
+    const detail = { steps: result.steps, promptVersion: result.promptVersion, model: AGENT_MODEL }
+    void logError(
+      providerWarning || result.aiUnavailable
+        ? {
+            source: 'ai_copilot',
+            route: '/api/ai/copilot',
+            method: 'POST',
+            status: m?.[2] ? Number(m[2]) : null,
+            code: m?.[1] ?? (providerWarning?.startsWith('client:') ? 'client_error' : 'unavailable'),
+            message: m?.[3] ?? providerWarning ?? 'ai unavailable',
+            detail,
+            profileId
+          }
+        : { source: 'ai_copilot', route: '/api/ai/copilot', method: 'POST', code: 'invalid_answer', detail, profileId },
+      { event }
+    )
+  }
+  if (!isCheckin) void logTurnIssues(event, b, result, profile ?? FALLBACK_PROFILE, input.message)
+  return ok({
+    ...result.reply,
+    ...(result.proposedItem ? { proposedItem: result.proposedItem } : {}),
+    ...(result.proposedSubjects ? { proposedSubjects: result.proposedSubjects } : {}),
+    ...(result.proposedChanges ? { proposedChanges: result.proposedChanges } : {}),
+    ...(remembered.length ? { remembered } : {}),
+    ...(defaultSlotsUpdated ? { defaultSlotsUpdated: true } : {})
+  })
+}
+
+/** Non-technical agent problems (Levi's own report_issue + code signals) -> agent_issues. Never throws. */
+async function logTurnIssues(event: H3Event, b: CopilotBody, result: AgentRunResult, profile: StudentProfile, message: string) {
+  try {
+    const list: Array<Pick<AgentIssue, 'source' | 'category' | 'severity' | 'summary' | 'detail'>> = []
+    if (result.reportedIssue) {
+      list.push({ source: 'levi', category: result.reportedIssue.category as IssueCategory, severity: result.reportedIssue.severity, summary: result.reportedIssue.summary })
+    }
+    if (result.warnings.some((x) => x === 'final answer was empty or invalid' || x === 'assembled reply failed validation')) {
+      list.push({ source: 'signal', category: 'could_not_help', severity: 2, summary: 'Levi gave an invalid answer and showed the fallback reply', detail: { signal: 'confused_fallback' } })
+    }
+    if (result.warnings.some((x) => x.startsWith('guardrail: crisis_wellbeing_trigger'))) {
+      list.push({ source: 'signal', category: 'out_of_scope', severity: 1, summary: 'Safety reply shown (wellbeing guardrail)', detail: { signal: 'safety_reply' } })
+    }
+    const prev = (b.history ?? []).filter((m) => m.role === 'user').slice(-2).find((m) => messageSimilarity(message, m.text) >= 0.8)
+    if (prev) {
+      list.push({ source: 'signal', category: 'repeated_request', severity: 2, summary: 'Student repeated nearly the same request', detail: { signal: 'repeat', previousMessage: prev.text.slice(0, 500) } })
+    }
+    if (list.length === 0) return
+    const names = await loadProfileNames(profile.name)
+    for (const i of list) {
+      void logAgentIssue(
+        { ...i, intent: result.reply.intent, tools: result.toolCalls.map((t) => t.name), promptVersion: result.promptVersion, locale: profile.locale, studentMessage: message, leviReply: result.reply.replyText, names },
+        { event: event as never }
+      )
+    }
+  } catch (err) {
+    console.warn('[copilot] issue logging failed:', err instanceof Error ? err.message : 'unknown')
+  }
+}
+
+const enc = new TextEncoder()
+const sse = (name: string, data: unknown) => enc.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+
+export default defineApiHandler(async (event) => {
+  const profileId = requireProfileId(event)
+  const b = await parseBody(event, bodySchema)
+
+  const wantsStream = (getRequestHeader(event, 'accept') ?? '').includes('text/event-stream')
+  if (!wantsStream) return (await runCopilot(event, profileId, b)) as ApiResponse<never>
+
+  // SSE: progress events carry only { kind, key } (a fixed translation key); the final `result` event
+  // carries the same envelope as the JSON path.
+  setResponseHeaders(event, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no'
+  })
+  let heartbeat: ReturnType<typeof setInterval> | undefined
+  let closed = false
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (chunk: Uint8Array) => {
+        if (closed) return
+        try {
+          controller.enqueue(chunk)
+        } catch {
+          closed = true
+        }
+      }
+      send(enc.encode(': open\n\n'))
+      heartbeat = setInterval(() => send(enc.encode(': ping\n\n')), 10_000)
+      let envelope: ApiResponse<unknown>
+      try {
+        envelope = await runCopilot(event, profileId, b, (e) => send(sse('progress', progressPayload(e))))
+      } catch (err) {
+        console.error('[copilot] stream error', err)
+        void logError(
+          { source: 'api', route: '/api/ai/copilot', method: 'POST', status: 500, code: 'server_error', message: err instanceof Error ? `${err.name}: ${err.message}` : String(err), profileId },
+          { event }
+        )
+        envelope = { ok: false, error: 'server_error' }
+      }
+      send(sse('result', envelope))
+      clearInterval(heartbeat)
+      if (!closed) {
+        closed = true
+        try {
+          controller.close()
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+    cancel() {
+      closed = true
+      clearInterval(heartbeat)
+    }
+  })
+  return stream as unknown as ApiResponse<never>
 })

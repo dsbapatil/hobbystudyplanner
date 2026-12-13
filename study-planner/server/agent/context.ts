@@ -1,30 +1,76 @@
 import type { ScheduleSnapshot, StudentProfile } from '../../shared/types/planner'
 import { addDays, daysBetween, weekday } from '../../shared/utils/dates'
-import { dayInfo, isOverdue, overdueItems } from '../../shared/utils/rules'
+import { dayInfo, isOverdue, isRestDay, itemsOn, overdueItems } from '../../shared/utils/rules'
+import { computeStreak } from '../../shared/utils/streak'
+import { examInsights } from '../../shared/utils/insights'
+import { formatSkillsForPrompt, preloadedSkills } from './skills'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const SUMMARY_DAYS = 14
 
 export function profileText(profile: StudentProfile): string {
   const lang = profile.locale === 'nl' ? 'Dutch (nl)' : 'English (en)'
-  return [
+  const lines = [
     '## Student profile',
     `Name: ${profile.name || '(unknown)'}`,
     `School year: ${profile.schoolYear || '(unknown)'}`,
     `Subjects: ${profile.subjects.length ? profile.subjects.join(', ') : '(none listed)'}`,
-    `Notes from the student: ${profile.notes.trim() || '(none)'}`,
-    `Reply language: ${lang}. Write replyText in this language.`
-  ].join('\n')
+    `Notes from the student: ${profile.notes.trim() || '(none)'}`
+  ]
+  const slots = profile.defaultSlots
+  if (slots && Object.keys(slots).length > 0) {
+    const parts = (['school', 'weekend', 'vacation'] as const)
+      .filter((k) => typeof slots[k] === 'number')
+      .map((k) => `${k}=${slots[k]}`)
+    if (parts.length > 0) lines.push(`Preferred default daily slots: ${parts.join(', ')} (default is 3 for any unset day type)`)
+  }
+  lines.push(`Reply language: ${lang}. Write your reply in this language.`)
+
+  const memories = profile.memories ?? []
+  lines.push('', '## What Levi remembers about this student')
+  if (memories.length === 0) {
+    lines.push('- (none saved yet)')
+  } else {
+    for (const m of memories) {
+      lines.push(`- [#${m.id}] (${m.category}) ${m.content}`)
+    }
+  }
+  return lines.join('\n')
 }
 
 export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   const { today } = snapshot
-  const lines: string[] = [`## Schedule summary`, `Today: ${today} (${WEEKDAYS[weekday(today)]})`, '', `Next ${SUMMARY_DAYS} days (date, weekday, day type, load used/max):`]
+  const streak = computeStreak(snapshot.items, today, snapshot.overrides)
+  const weekStart = addDays(today, -6)
+  const doneLast7 = snapshot.items.filter((i) => i.status === 'done' && i.scheduledDate >= weekStart && i.scheduledDate <= today).length
+  const parkedCount = snapshot.items.filter((i) => i.status === 'spillover').length
+  const todayItems = itemsOn(today, snapshot.items)
+
+  const lines: string[] = [
+    `## Schedule summary`,
+    `Today: ${today} (${WEEKDAYS[weekday(today)]})${isRestDay(today, snapshot.overrides, snapshot.defaultSlots) ? ' [REST DAY]' : ''}`,
+    `Progress so far: ${streak}-day streak, ${doneLast7} item(s) completed in the last 7 days, ${parkedCount} parked in spillover.`,
+    '',
+    'Today\'s items:'
+  ]
+
+  if (todayItems.length === 0) {
+    lines.push('- none')
+  } else {
+    for (const it of todayItems) {
+      const notesFlag = it.notes?.trim() ? ' [has notes]' : ''
+      const examFlag = it.examId != null ? ` (exam #${it.examId})` : ''
+      lines.push(`- #${it.id} [${it.status}] ${it.subject} (${it.category}): "${it.topicOrSection}"${examFlag}${notesFlag}`)
+    }
+  }
+
+  lines.push('', `Next ${SUMMARY_DAYS} days (date, weekday, day type, load used/max):`)
 
   for (let i = 0; i < SUMMARY_DAYS; i++) {
     const d = addDays(today, i)
     const info = dayInfo(d, snapshot)
-    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} ${info.used}/${info.maxSlots}${info.free === 0 ? ' FULL' : ''}`)
+    const suffix = info.maxSlots === 0 ? ' REST' : info.free === 0 ? ' FULL' : ''
+    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} ${info.used}/${info.maxSlots}${suffix}`)
   }
 
   lines.push('', 'Upcoming exams:')
@@ -42,10 +88,36 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   const overdue = overdueItems(snapshot)
   const movable = overdue.filter((i) => i.category === 'exam_prep').length
   lines.push('', `Overdue items: ${overdue.length} (${movable} exam_prep can be rescheduled; the rest is parked automatically)`)
+
+  const insights = examInsights(snapshot)
+  lines.push('', '## Exam readiness')
+  if (insights.length === 0) lines.push('- no upcoming exams')
+  for (const x of insights) {
+    lines.push(
+      `- ${x.subject} #${x.id}: ${x.daysLeft}d left, ${x.prepRemaining} left vs ${x.roomSlots} slots of room, risk ${x.risk}${x.overdue ? `, ${x.overdue} overdue` : ''}${x.noPlan ? ', NO PLAN' : ''}`
+    )
+  }
+
+  const signals: string[] = []
+  for (const x of insights) if (x.noPlan) signals.push(`${x.subject} exam on ${x.examDate} has no study plan yet`)
+  for (const x of insights) if (x.risk !== 'ok' && !x.noPlan) signals.push(`${x.subject} exam is ${x.risk === 'at_risk' ? 'AT RISK (not enough free slots)' : 'tight'} (${x.prepRemaining} left, ${x.roomSlots} slots of room)`)
+  if (movable > 0) signals.push(`${movable} overdue exam_prep item(s) could be rescheduled`)
+  const tomorrow = dayInfo(addDays(today, 1), snapshot)
+  if (tomorrow.maxSlots === 0) signals.push('tomorrow is a REST day')
+  else if (tomorrow.free === 0) signals.push('tomorrow is FULL')
+  lines.push('', '## Open questions / signals')
+  if (signals.length === 0) lines.push('- none')
+  for (const sg of signals.slice(0, 6)) lines.push(`- ${sg}`)
   return lines.join('\n')
 }
 
 /** Per-request context appended to the static system prompt. */
-export function buildContextText(snapshot: ScheduleSnapshot, profile: StudentProfile): string {
-  return `# Context for this request\n${profileText(profile)}\n\n${scheduleSummaryText(snapshot)}`
+export function buildContextText(snapshot: ScheduleSnapshot, profile: StudentProfile, message?: string): string {
+  const parts = ['# Context for this request', profileText(profile), '', scheduleSummaryText(snapshot)]
+  if (message) {
+    const skills = preloadedSkills(message)
+    const skillsBlock = formatSkillsForPrompt(skills)
+    if (skillsBlock) parts.push('', skillsBlock)
+  }
+  return parts.join('\n')
 }

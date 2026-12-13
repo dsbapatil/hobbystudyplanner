@@ -28,4 +28,12 @@ describe('computeStreak', () => {
   it('does not count days that only had optional prep', () => {
     expect(computeStreak([done(TODAY), done('2026-12-13', { category: 'next_day_prep' })], TODAY)).toBe(1)
   })
+  it('protects the streak on a declared rest day even with unfinished items', () => {
+    const overrides = [{ date: '2026-12-13', dayType: 'school' as const, maxSlots: 0 }]
+    expect(computeStreak([done(TODAY), item({ scheduledDate: '2026-12-13' }), done('2026-12-12')], TODAY, overrides)).toBe(2)
+  })
+  it('does not break or extend the streak when today is a rest day', () => {
+    const overrides = [{ date: TODAY, dayType: 'school' as const, maxSlots: 0 }]
+    expect(computeStreak([done(TODAY), done('2026-12-13'), done('2026-12-12')], TODAY, overrides)).toBe(2)
+  })
 })

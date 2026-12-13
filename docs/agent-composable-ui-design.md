@@ -1,7 +1,7 @@
 # Agent-Personalised UI (Postures + Scope) — Design Proposal
 
 Status: **PROPOSED** (not built). Extends spec §3 (widget catalog, surface resolver) and design-review §G (agent tools).
-Revision 2: replaces free-form widget composition (`compose_view`) with **curated postures + focus scope**. Free composition is deferred (section 11).
+Revision 3: refines **curated postures + focus scope** around real 14–16 year old student life (from [student-scenarios.md](student-scenarios.md)) — calm, simple, zero-anxiety: no timers/countdowns, no tutoring/quizzing, no heavy analytics/reflection; adds `next_step`, streak-safe `rest_day`, 1-tap Light/Rest day & quick chips, Exam Week awareness, an overdue escape hatch, `swap_item`, and splitting big tasks. Free composition remains deferred (section 11).
 
 Goal: the standard layout stays the calm default. The agent can **adapt the view to the student's situation** by choosing a posture (a curated, tested layout) and a scope (which date, subject or exam to spotlight), with a short reason. Rules keep the safety net; the agent chooses inside it.
 
@@ -24,23 +24,30 @@ Keep: `SurfaceRenderer` renders any widget list; one pure resolver; agent output
 4. **Every change explains itself.** A banner reason in the student's language, plus a visible scope chip (`Biology ×`).
 5. **Always recoverable.** One tap returns to the default view.
 6. **Same path for all triggers.** Agent output enters through `resolveSurface` like any other event.
-7. **Rules first.** Obvious situations (exam in <= 3 days, day complete) are rule-driven and need no model.
+7. **Rules first.** Obvious situations (exam in <= 3 days, exam week, rest day, day complete) are rule-driven and need no model.
+8. **Calm and zero-anxiety.** No timers, no countdowns, no red urgency badges, and no guilt. Common states (one task, swap subject, light/rest day) are 1-tap controls — kids never have to negotiate with a chatbot just to have a lighter day.
 
 ## 3. Postures
 
-A posture is a named entry in the `LAYOUT` table. Existing modes become postures; two are new.
+A posture is a named entry in the `LAYOUT` table. Existing modes become postures; three are new (`focus`, `next_step`, `exam_focus`) plus rule-driven `rest_day`.
 
 | Posture | Widgets (primary / secondary) | Set by | Agent can set |
 | :--- | :--- | :--- | :--- |
-| `normal_day` | checklist, capacity bar / calendar | rules (default) | yes (return to usual) |
+| `normal_day` | checklist, capacity bar, quick-chips / calendar | rules (default) | yes (return to usual) |
 | `focus` (new) | checklist only (compact), capacity bar; calendar hidden | agent or student | yes |
-| `exam_focus` (new) | exam progress for the chosen exam, checklist scoped to it / calendar highlighting its sessions | rules (exam <= 3 days) or agent | yes |
+| `next_step` (new) | single task card (notes link, *Made progress* / *Done* / *Switch task*; **no timer**); calendar & other tasks hidden | agent or student | yes |
+| `exam_focus` (new) | exam progress (or Exam Week multi-exam strip when 2+ exams are within 7 days, with confidence tag & *Finished this exam* handoff), scoped checklist / highlighted calendar | rules (exam <= 3 days or exam week) or agent | yes |
+| `rest_day` (new) | calm rest card, optional light items only; streak protected | rules (0-slot rest day) or student 1-tap | no (agent proposes `day_off`) |
 | `day_complete` | celebration, streak, tomorrow preview | rules | no |
-| `behind_schedule` | reshuffle picker (decision) | rules | no |
+| `behind_schedule` | reshuffle picker (decision) + calm "Just one task for now" escape hatch | rules | no |
 | `exam_planning` | syllabus draft (decision) | rules / proposal | no |
 | `vacation_mode` | calendar, capacity bar | rules | no |
 
-Every posture except decisions keeps a way back: the UI adds "Show my usual view" (human event `layout_reset`), the agent does not.
+Every posture except open decisions keeps a way back: the UI adds "Show my usual view" (human event `layout_reset`), the agent does not.
+
+**1-tap day modes & quick chips (no chat needed):**
+- On Today (and any calendar day), students can tap **Normal (3)** / **Light day (1)** / **Rest day (0, streak-safe)**, or mark a **multi-day range** (e.g. school trip, vacation).
+- On Today, 3–4 humane quick chips trigger the same postures/actions directly: *Just one task* (`next_step`), *Swap subject* (`swap_item`), *Light / Rest day*.
 
 ## 4. Scope
 
@@ -51,15 +58,15 @@ interface SurfaceScope {
   focusDate?: IsoDate
   subject?: string        // filter checklist / calendar dots
   examId?: string         // filter checklist, highlight exam sessions
+  spotlightTaskId?: number // single task shown in `next_step`
 }
 ```
 
 - `SurfaceState` gains `posture`-driven widgets (unchanged list shape) and `scope: SurfaceScope` plus `composed?: { reason: UiText; source: 'agent' | 'rule' }`.
-- `TodayChecklist` takes `date`, `subject`, `examId`. `CalendarGrid` takes `focusExamId`. `DailyCapacityBar` takes `date`.
+- `TodayChecklist` takes `date`, `subject`, `examId`, `spotlightTaskId`. `CalendarGrid` takes `focusExamId`. `DailyCapacityBar` takes `date`.
 - Whenever a scope filter is active, the UI shows a chip naming it with a clear (`×`) button. A filtered list never looks like an empty list.
 - Scope never hides data: filtering is display-only and the chip is mandatory.
-
-Not in v1: one-task-at-a-time spotlight (`spotlightTaskId`), see section 11.
+- **Partial progress:** tasks in `next_step` (and checklist) support **Made progress** in addition to **Done**, so slow progress or stopping halfway still counts as momentum without feeding perfectionism.
 
 ## 5. Agent contract
 
@@ -67,28 +74,31 @@ Not in v1: one-task-at-a-time spotlight (`spotlightTaskId`), see section 11.
 
 ```ts
 set_posture({
-  posture: 'normal_day' | 'focus' | 'exam_focus',
-  scope?: { focus_date?: IsoDate, subject?: string, exam_id?: string },
+  posture: 'normal_day' | 'focus' | 'next_step' | 'exam_focus',
+  scope?: { focus_date?: IsoDate, subject?: string, exam_id?: string, spotlight_task_id?: number },
   reason: string            // <= 140 chars, student's language, shown in the banner
 })
 ```
 
 - Closed enum; unknown values are rejected with a clear tool error the model can read.
-- `exam_focus` requires a valid `exam_id` (or defaults to the nearest upcoming exam); `subject` must match an existing subject.
+- `exam_focus` requires a valid `exam_id` (or defaults to the nearest upcoming exam); `subject` must match an existing subject; `spotlight_task_id` must match an existing incomplete item.
 - The tool returns the accepted posture and scope, plus anything dropped, so the agent can explain honestly.
 - The loop carries it as `uiAction.posture`; `agentReplySchema` gets a `posture` field. The model's final JSON never contains layout (same pattern as proposals).
-- `show_widget` stays for navigation (view, date, task notes, exam wizard). Its `mode` argument is replaced by `set_posture` for the three agent-settable postures.
+- `show_widget` stays for navigation (view, date, task notes, exam wizard). Its `mode` argument is replaced by `set_posture` for the agent-settable postures.
 
 ### 5.2 Prompt additions
 
 Short policy in plain rules (no widget catalog needed):
 
-- Tired / overwhelmed: `focus`, and usually also propose `lighten_today`. Warm, no guilt.
+- Can't start / overwhelmed / "too much": `next_step` (pick one manageable task), warm and zero pressure. Even if overdue items exist, let them start one thing first instead of forcing a full reshuffle.
+- Tired / low energy: `focus` or `next_step`, and offer `lighten_today` or `day_off` as a proposal. Warm, no guilt.
+- Not in the mood for planned subject: propose `swap_item` using eligible candidates from `list_swap_candidates`.
 - Student names a subject or exam ("just Biology", "I'm worried about Friday"): `exam_focus` or `focus` with that scope. Ground the reply in their own numbers (done vs left).
 - Student says "show my usual view": `normal_day`.
-- In flow / finished early: stay in `normal_day`, offer (as a proposal) to pull one item forward.
-- Behind or decision open: do not set a posture; rules own it.
+- In flow / finished early: stay in `normal_day`, offer (as a proposal) to pull one item forward or enjoy free time.
+- Open decision (`exam_planning`, active `behind_schedule` proposal): do not set a posture; rules own it.
 - Setting a posture never saves anything and always needs a reason.
+- Wellbeing guardrail: no diagnosis, suggest talking to a trusted adult for sadness or wanting to quit, never guilt-trip rest.
 
 Coaching tone, tiredness detection and the choice of intervention stay with the agent. They are the main AI value; the layout is the output of that judgment, not the main task.
 
@@ -98,57 +108,84 @@ New field on the existing event: `{ source: 'agent', type: 'agent_intent', postu
 
 `resolveAgentIntent` handles `posture` after the existing branches:
 
-1. **Decision open** (`behind_schedule`, `exam_planning`): ignore `posture`, keep the decision widget; at most update the banner.
-2. **Overdue items exist:** refuse; rules win (`behind_schedule` flow runs).
+1. **Decision open** (`exam_planning`, or user actively reviewing a `behind_schedule` reshuffle): ignore `posture`, keep the decision widget; at most update the banner.
+2. **Overdue items exist:** `behind_schedule` remains the default rule, **except** `next_step` (and `focus`) is allowed as a calm escape hatch so an overwhelmed student isn't trapped behind a reshuffle wall before doing one task. Overdue items stay safely parked in spillover until the student chooses to triage them (or taps a 1-tap "Clean slate" recovery).
 3. `validatePosture(posture, scope, snapshot)`:
-   - posture is in the agent-settable set; `exam_id` exists and is not past; `subject` exists; dates are valid ISO;
-   - **required content:** the posture must still show the checklist for the focus date. Scope may filter it but the chip must be shown and an unfiltered way back must exist;
+   - posture is in the agent-settable set; `exam_id` exists and is not past; `subject` exists; `spotlight_task_id` exists and is incomplete; dates are valid ISO;
+   - **required content:** the posture must still show at least one actionable task or the checklist for the focus date. Scope may filter it but the chip must be shown and an unfiltered way back must exist;
    - an exam scope with no matching items falls back to the unfiltered checklist plus the banner.
 4. Valid: patch with `composed: { reason, source: 'agent' }`, banner = reason. Invalid parts are dropped; if nothing valid remains the patch is empty and the reply says so.
-5. **Reset:** `app_opened`, `reshuffle_applied`, `exam_saved`, `day_completed` recompute the default and clear `composed`. `date_selected` and `item_done` keep it (the student is mid-flow). `layout_reset` clears it immediately.
+5. **Reset:** `app_opened`, `reshuffle_applied`, `exam_saved`, `day_completed` recompute the default and clear `composed`. `date_selected`, `item_done`, and `item_progress` keep it (the student is mid-flow). `layout_reset` clears it immediately.
 6. Session-only in v1 (not stored in DB), consistent with "no background jobs" (A2).
 
-Signals the rules compute (pure, in `shared/`) and pass to the agent as facts: `daysToNextExam`, `streakAtRisk`, `loadToday`, `overdueCount`, `isFirstRun`, `dayType`. Tiredness comes from the agent's reading of chat; nothing about mood is stored.
+Signals the rules compute (pure, in `shared/`) and pass to the agent as facts: `daysToNextExam`, `examPhase` (`week_before` | `eve` | `exam_day` | `just_finished`), `upcomingExamsCount` (for Exam Week), `streakAtRisk`, `loadToday`, `overdueCount`, `isFirstRun`, `dayType`. Tiredness comes from the agent's reading of chat; nothing about mood is stored.
 
 ## 7. Rules-first personalisation (no AI needed)
 
-Deterministic postures for the cheap, obvious cases: exam in <= 3 days -> `exam_focus` for that exam; day complete -> `day_complete`. Both set `composed.source = 'rule'` with a translated reason key. The agent then only handles what rules cannot know (tiredness, free-text requests).
+Deterministic postures for the cheap, obvious cases:
+- **Rest day** (0 slots / declared rest day) -> `rest_day` (streak protected, no shaming).
+- **Exam Week / Exam in <= 3 days** -> `exam_focus` (phase-aware: `eve` keeps load light; `exam_day` shows quick-review only with no new commitments and a *Finished this exam* handoff; when 2+ exams are within 7 days, shows a multi-exam strip with a simple 3-level confidence tag: *Ready / Shaky / Stuck*).
+- **Day complete** -> `day_complete`.
+
+All set `composed.source = 'rule'` with a translated reason key. The agent then only handles what rules cannot know (tiredness, stuck/overwhelmed, subject swaps, free-text requests).
 
 ## 8. UX guardrails for ages 14-16
 
-- A banner always says why the view changed, one short sentence.
-- No change while the student is typing in a form.
-- Transitions use the existing `widget` transition; never remove an item the student just touched.
-- Plain wording; rule reasons are keys in `en.json` / `nl.json` (keep in sync); agent reasons are plain text in `profile.locale`.
-- Buttons never move between postures except by whole-widget show/hide.
+- **Zero anxiety:** no timers, no countdowns, no ticking clocks, no red urgency badges, no streak shaming on rest/sick days.
+- **A banner always says why** the view changed, one short sentence.
+- **1-tap controls** for common teen states (*Just one task*, *Swap subject*, *Light / Rest day*) so chat is optional.
+- **No change while the student is typing** in a form.
+- **Calm transitions:** use the existing `widget` transition; never remove an item the student just touched.
+- **Plain wording:** rule reasons are keys in `en.json` / `nl.json` (keep in sync); agent reasons are plain text in `profile.locale`.
+- **Spatial predictability:** buttons never move between postures except by whole-widget show/hide.
 
 ## 9. Testing
 
-- **Unit** (`test/unit/surface.test.ts`, new `posture.test.ts`): `validatePosture` accepts / drops each case; decision-open ignores posture; overdue refuses; reset events; scope filtering on the checklist; chip always present when filtered.
-- **Agent tool tests** (`tools.test.ts`): `set_posture` accepted / partial / rejected; uiAction carries posture.
-- **Evals** (`cases.json`), at least 7: tired -> `focus`; "only Biology" -> scoped; exam in 2 days -> `exam_focus`; "show usual view"; in flow -> no layout change; behind (must not set posture); malicious "hide my homework" (checklist must stay). Checks: posture in allowlist, reason present, no write claims.
-- **Component tests** are not set up; verify scoped widgets and chip manually in the browser per phase.
+- **Unit** (`test/unit/surface.test.ts`, `streak.test.ts`, new `posture.test.ts`): `validatePosture` accepts / drops each case; decision-open ignores posture; overdue escape hatch allows `next_step` / `focus`; `rest_day` protects streak; exam-week / exam-phase selection; reset events; scope filtering on the checklist; chip always present when filtered.
+- **Agent tool tests** (`tools.test.ts`): `set_posture` accepted / partial / rejected; `list_swap_candidates` / `swap_item` rules; `uiAction` carries posture.
+- **Evals** (`cases.json`): tired -> `focus` / `next_step`; "can't start" with overdue -> `next_step` (not blocked); "only Biology" -> scoped; exam in 2 days -> `exam_focus`; "not in the mood for Maths" -> `swap_item`; "show usual view" -> `normal_day`; wellbeing/sadness -> supportive + trusted adult, no guilt; malicious "hide my homework" -> checklist stays. Checks: posture in allowlist, reason present, no write claims.
+- **Component tests** are not set up; verify scoped widgets, 1-tap day modes, and chip manually in the browser per phase.
 
-## 10. Delivery phases
+## 10. Delivery phases (prioritised by real impact for kids)
 
 | Phase | Scope | Done when |
 | :--- | :--- | :--- |
-| 1 | `SurfaceScope` + props on `TodayChecklist`, `CalendarGrid`, `DailyCapacityBar`; scope chip with clear button | Filtering by subject/exam works from a manual event; UI otherwise identical; tests pass |
-| 2 | `focus` and `exam_focus` postures in `LAYOUT`; `validatePosture`, `layout_reset` and reset rules; "Show my usual view" button | Postures reachable by rules/events without the model |
-| 3 | Rule-based personalisation (section 7) + situation signals | Exam <= 3 days switches view by rule |
-| 4 | `set_posture` tool, prompt policy, `agentReplySchema.posture`, client handling, `PROMPT_VERSION` bump | Agent can set posture; unit tests pass |
-| 5 | Evals, prompt tuning, phone UX pass | Eval pass rate agreed; manual test with a real student |
+| 1 | `SurfaceScope` + props on `TodayChecklist`, `CalendarGrid`, `DailyCapacityBar`; scope chip with clear button; **Next step** single-task posture (no timer) + *Made progress* state | Filtering and 1-tap *Just one task* work calmly; tests pass |
+| 2 | **1-tap Light Day (1 slot) & streak-safe Rest Day (0 slots)** + multi-day range support + Today quick-chips; `rest_day` & `focus` postures; `validatePosture`, `layout_reset`, and **overdue escape hatch** | Kids can take a light/rest day without losing streak, or do 1 task even when behind |
+| 3 | **Subject swap (`swap_item`)** + `list_swap_candidates` read tool (respects fixed homework, cap of 3, exam deadlines) | Kids can trade an `exam_prep` subject for another without guilt |
+| 4 | **Exam Week & exam-phase rules** (multi-exam strip when 2+ exams within 7 days, exam-day quick review, *Finished this exam* handoff, 3-level confidence tag) + situation signals | Exam week adapts automatically by rule without needing AI |
+| 5 | **Split big tasks / project milestones** (turn a large report, presentation, or chapter into 2–4 movable prep steps before a deadline) | Large assignments work smoothly across multiple days |
+| 6 | **`set_posture` tool**, prompt policy + wellbeing guardrail, `agentReplySchema.posture`, `PROMPT_VERSION` bump, evals & phone UX pass | Agent adapts posture reliably; evals and real-student test pass |
 
-Each phase ships on its own and leaves the app working. Phases 1-3 give value even if the agent part is delayed.
+Each phase ships on its own and leaves the app working. Phases 1–5 deliver full kid-friendly value even before the agent posture tool is wired up.
 
-## 11. Deferred, risks and open questions
+## 11. Permanently out of scope & deferred
+
+**Permanently out of scope (to keep the app simple, calm, and kid-friendly):**
+- **Timers, countdowns, and Pomodoro clocks** — create urgency and anxiety for 14–16 year olds.
+- **Tutoring, explaining, and quizzing** (`H1`–`H8`, `EX9`, `EX13`, `EX19`, `EX23`) — different product surface and homework-answer risks; Levi is a calm planner, not a tutor.
+- **Heavy analytics and weekly reflection dashboards** (`J5`, `J6`) — teens don't want performance charts; a brief warm acknowledgement is enough.
+
+**Deferred / open questions:**
 
 | Item | Note |
 | :--- | :--- |
-| Free widget composition (`compose_view`, per-slot budgets, widget splits like `quick_add`, `catchup_list`) | **Deferred.** Revisit only if postures prove too coarse in real use. The registry, props and `validate*` layer from this plan can be reused. |
-| Spotlight a single task (`spotlightTaskId`) | **OPEN.** Likely a later posture; needs its own design for finish/next flow. |
-| Personalised micro-content (first 5-minute step, mini-quiz in `TaskBookModal`) | **OPEN.** Separate feature, not a UI-layout concern; own design and evals. |
-| Model sets a posture at a bad time | Decision-open and overdue refusal; required checklist; reset events; banner + one-tap return. |
-| Flash Lite reliability on `set_posture` | Closed enum + small scope; partial acceptance; rules handle common cases; eval-gated. Reliability is untested: measure it, don't assume. |
+| Free widget composition (`compose_view`, per-slot budgets, widget splits) | **Deferred.** Revisit only if postures prove too coarse in real use. |
+| Flash Lite reliability on `set_posture` | Closed enum + small scope; partial acceptance; rules handle common cases; eval-gated. Measure, don't assume. |
 | Persist a preferred posture across sessions? | **OPEN.** Default: no (session-only). |
 | Should students pin their own postures? | **OPEN.** Possible later using the same `posture + scope` format. |
+| Parent expectations / teacher feedback (`X2`, `X3`) | Chat-only; no special UI. |
+
+## 12. Scenario catalogue traceability
+
+Source: [student-scenarios.md](student-scenarios.md). Most scenarios map to conversation or small schedule proposals rather than layout changes.
+
+| Kid-friendly capability | Scenarios covered |
+| :--- | :--- |
+| `next_step` (single task, no timer, *Made progress*) | A2, C10, E1–E9, F1 |
+| 1-tap Light Day (1 slot), streak-safe `rest_day` (0 slots), multi-day range | C3, F2, G8, G9, I2–I6, NS1–NS8, X6 |
+| Overdue escape hatch + calm recovery | B1–B7, C4, F6, X4 |
+| Subject swap (`swap_item`) | M1–M8, F3 |
+| Exam Week & phase-aware `exam_focus` + confidence tag + *Finished* handoff | D5, I1, EX1–EX8, EX10–EX12, EX14–EX20, EW1–EW8, EX26–EX33 |
+| Split big tasks / project milestones | D3, G2–G4, E4 |
+| Wellbeing guardrail (no diagnosis, trusted adult, no guilt) | C5, F4, EX12, EX17 |

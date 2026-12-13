@@ -29,11 +29,10 @@ export default defineNuxtConfig({
     }
   },
   // Server-only secrets. Set via NUXT_DATABASE_URL etc.; server/utils/config.ts also falls back
-  // to DATABASE_URL / GEMINI_API_KEY / APP_PIN (what Vercel's Neon integration provides).
+  // to DATABASE_URL / GEMINI_API_KEY / SESSION_SECRET (what Vercel's Neon integration provides).
   runtimeConfig: {
     databaseUrl: '',
     geminiApiKey: '',
-    appPin: '',
     sessionSecret: ''
   }
 })

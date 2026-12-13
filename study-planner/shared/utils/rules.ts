@@ -2,6 +2,7 @@ import type {
   CalendarDayOverride,
   DayInfo,
   DayType,
+  DefaultSlots,
   Exam,
   IsoDate,
   ItemCategory,
@@ -32,8 +33,22 @@ export function effectiveDayType(date: IsoDate, overrides: CalendarDayOverride[]
   return findOverride(date, overrides)?.dayType ?? defaultDayType(date)
 }
 
-export function maxSlotsFor(date: IsoDate, overrides: CalendarDayOverride[]): number {
-  return findOverride(date, overrides)?.maxSlots ?? DAILY_SLOT_CAP
+export function maxSlotsFor(date: IsoDate, overrides: CalendarDayOverride[], defaultSlots?: DefaultSlots): number {
+  const override = findOverride(date, overrides)
+  if (override) return override.maxSlots
+  const dayType = defaultDayType(date)
+  const preferred = defaultSlots?.[dayType]
+  return typeof preferred === 'number' ? preferred : DAILY_SLOT_CAP
+}
+
+/** A declared rest day (0 slots): no pressure, streak is protected. */
+export function isRestDay(date: IsoDate, overrides: CalendarDayOverride[], defaultSlots?: DefaultSlots): boolean {
+  return maxSlotsFor(date, overrides, defaultSlots) === 0
+}
+
+/** A declared light day (1 slot), e.g. busy after-school activity or low energy. */
+export function isLightDay(date: IsoDate, overrides: CalendarDayOverride[], defaultSlots?: DefaultSlots): boolean {
+  return maxSlotsFor(date, overrides, defaultSlots) === 1
 }
 
 /** homework and next_day_prep are allowed on school days and weekends (masked on vacation days); exam_prep can happen any day. */
@@ -61,7 +76,7 @@ export function dayLoad(date: IsoDate, items: StudyItem[]): number {
 }
 
 export function dayInfo(date: IsoDate, snapshot: ScheduleSnapshot): DayInfo {
-  const maxSlots = maxSlotsFor(date, snapshot.overrides)
+  const maxSlots = maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots)
   const used = dayLoad(date, snapshot.items)
   return {
     date,
@@ -181,9 +196,10 @@ export function checkPlacement(
     )
       ? 1
       : 0
+    const cap = maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots)
     const used = dayLoad(date, snapshot.items) - ownSlot + (extraLoad.get(date) ?? 0)
-    if (used >= maxSlotsFor(date, snapshot.overrides)) {
-      return { ok: false, error: 'day_full', message: { key: 'error.day_full', params: { max: maxSlotsFor(date, snapshot.overrides) } } }
+    if (used >= cap) {
+      return { ok: false, error: 'day_full', message: { key: 'error.day_full', params: { max: cap } } }
     }
   }
 

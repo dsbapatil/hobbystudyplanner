@@ -42,6 +42,21 @@ export interface StudyItem {
   status: ItemStatus
   examId: number | null
   notes: string
+  /** Estimated study time in minutes (15..240). Used for workload-aware planning. */
+  estMinutes: number
+}
+
+/** Optional per-day-type default study slot caps (e.g. { school: 2, weekend: 4 }). Missing keys fall back to DAILY_SLOT_CAP. */
+export type DefaultSlots = Partial<Record<DayType, number>>
+
+export const MEMORY_CATEGORIES = ['preference', 'strength', 'difficulty', 'like', 'dislike', 'schedule'] as const
+export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number]
+
+/** A permanent user-scoped fact Levi remembers about the student across sessions. */
+export interface StudentMemory {
+  id: number
+  category: MemoryCategory
+  content: string
 }
 
 /** Everything the deterministic rules need to reason about the schedule. */
@@ -50,6 +65,8 @@ export interface ScheduleSnapshot {
   overrides: CalendarDayOverride[]
   exams: Exam[]
   items: StudyItem[]
+  /** Optional student-preferred default slot caps per day type (school / weekend / vacation). */
+  defaultSlots?: DefaultSlots
 }
 
 /** Computed view of a single day. */
@@ -80,6 +97,10 @@ export interface StudentProfile {
   subjects: string[]
   /** Free notes for the agent, e.g. "finds maths hard, prefers short sessions". */
   notes: string
+  /** Optional per-day-type default study slot caps (school / weekend / vacation). */
+  defaultSlots?: DefaultSlots
+  /** Long-term memories captured for this student. */
+  memories?: StudentMemory[]
 }
 
 // ---------- Proposals (built by rules or the agent, applied only after the student approves) ----------
@@ -107,6 +128,8 @@ export interface DraftStudyItem {
   topicOrSection: string
   /** null = no free slot before the exam; the student must pick a date or drop it. */
   scheduledDate: IsoDate | null
+  /** Estimated minutes for this topic (30..120 from the planner); default applied on save. */
+  estMinutes?: number
 }
 
 export interface SyllabusDraft {
@@ -114,23 +137,45 @@ export interface SyllabusDraft {
   title: string
   examDate: IsoDate
   items: DraftStudyItem[]
+  /** Planned minutes per used day after distribution (existing work + this exam's topics). */
+  dayLoads?: Record<IsoDate, number>
 }
+
+/** One edit the student can apply after reviewing it. `summary` is a short plain-text sentence in the student's locale. */
+export type ProposedChange =
+  | { op: 'add_item'; summary: string; item: { date: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId: number | null; notes?: string; estMinutes?: number } }
+  | { op: 'update_item'; summary: string; itemId: number; patch: { topicOrSection?: string; scheduledDate?: IsoDate; notes?: string; subject?: string; category?: ItemCategory; examId?: number | null; status?: ItemStatus } }
+  | { op: 'delete_item'; summary: string; itemId: number }
+  | { op: 'update_exam'; summary: string; examId: number; patch: { title?: string; subject?: string; examDate?: IsoDate; color?: string } }
+  | { op: 'delete_exam'; summary: string; examId: number }
+  | { op: 'set_day'; summary: string; startDate: IsoDate; endDate: IsoDate; dayType?: DayType; maxSlots?: number }
+  | { op: 'rename_subject'; summary: string; from: string; to: string }
 
 // ---------- Surface (dynamic UI) ----------
 
 export type SurfaceMode =
   | 'normal_day'
+  | 'focus'
+  | 'next_step'
+  | 'rest_day'
   | 'behind_schedule'
   | 'exam_planning'
   | 'vacation_mode'
   | 'day_complete'
 
 export type WidgetId =
-  | 'capacity_bar'
   | 'today_checklist'
+  | 'next_step_card'
   | 'reshuffle_picker'
   | 'syllabus_draft'
   | 'calendar_grid'
+
+/** Display-only filter/spotlight applied to the current surface. Never hides data permanently. */
+export interface SurfaceScope {
+  subject?: string
+  examId?: number
+  spotlightTaskId?: number
+}
 
 export interface SurfacePayload {
   reshuffleOptions?: ReshuffleOption[]
@@ -145,19 +190,22 @@ export interface AgentUiAction {
   view?: AgentView
   focusDate?: IsoDate
   subject?: string
+  examId?: number
   openTaskId?: number
   openExamWizard?: boolean
 }
 
 export interface SurfaceState {
   mode: SurfaceMode
-  /** The date the checklist and capacity bar show. Defaults to today. */
+  /** The date the checklist and checklist shows. Defaults to today. */
   focusDate: IsoDate
   bannerMessage: UiText | null
   primaryWidgets: WidgetId[]
   secondaryWidgets: WidgetId[]
   assistantPrompt: UiText | null
   activePayload?: SurfacePayload
+  scope?: SurfaceScope
+  composed?: { reason: UiText; source: 'agent' | 'rule' | 'human' }
 }
 
 export type SurfacePatch = Partial<SurfaceState>
@@ -166,13 +214,18 @@ export type SurfacePatch = Partial<SurfaceState>
 export type SurfaceEvent =
   // App events
   | { source: 'app'; type: 'app_opened' }
-  | { source: 'app'; type: 'item_done' | 'item_moved' | 'item_added' | 'item_deleted'; itemId: number }
+  | { source: 'app'; type: 'item_done' | 'item_progress' | 'item_moved' | 'item_added' | 'item_deleted'; itemId: number }
   | { source: 'app'; type: 'day_full'; date: IsoDate }
   | { source: 'app'; type: 'day_completed'; date: IsoDate }
   | { source: 'app'; type: 'exam_saved' | 'reshuffle_applied' }
   // Human actions
   | { source: 'human'; type: 'date_selected' | 'day_type_toggled'; date: IsoDate }
+  | { source: 'human'; type: 'day_capacity_changed'; date: IsoDate; maxSlots: number }
   | { source: 'human'; type: 'add_exam_clicked' | 'didnt_finish_clicked' | 'draft_dismissed' | 'reshuffle_dismissed' }
+  | { source: 'human'; type: 'scope_changed'; scope: SurfaceScope }
+  | { source: 'human'; type: 'scope_cleared' | 'layout_reset' | 'focus_clicked' }
+  | { source: 'human'; type: 'next_step_clicked'; taskId?: number }
+  | { source: 'human'; type: 'next_step_switched'; taskId: number }
   // Agent responses
   | {
       source: 'agent'
@@ -186,4 +239,5 @@ export type SurfaceEvent =
 
 // ---------- API envelope ----------
 
-export type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: string }
+/** `index` is set by /api/changes/apply: position of the change that failed. */
+export type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: string; index?: number }

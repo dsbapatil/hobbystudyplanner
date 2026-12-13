@@ -15,6 +15,20 @@ describe('day types and caps', () => {
     expect(maxSlotsFor(TODAY, [])).toBe(DAILY_SLOT_CAP)
     expect(DAILY_SLOT_CAP).toBe(3)
   })
+  it('applies per-day-type defaultSlots while letting per-date overrides win', () => {
+    const defaultSlots = { school: 2, weekend: 4 }
+    expect(maxSlotsFor('2026-12-14', [], defaultSlots)).toBe(2) // Monday (school)
+    expect(maxSlotsFor('2026-12-19', [], defaultSlots)).toBe(4) // Saturday (weekend)
+    expect(maxSlotsFor('2026-12-14', [{ date: '2026-12-14', dayType: 'school', maxSlots: 1 }], defaultSlots)).toBe(1)
+    const s = snap({
+      defaultSlots,
+      exams: [exam({ id: 1, examDate: '2026-12-22' })],
+      items: [item({ scheduledDate: TODAY, category: 'exam_prep', examId: 1 }), item({ scheduledDate: TODAY, category: 'exam_prep', examId: 1 })]
+    })
+    expect(dayInfo(TODAY, s)).toMatchObject({ maxSlots: 2, used: 2, free: 0 })
+    expect(checkPlacement({ category: 'exam_prep', examId: 1 }, TODAY, s)).toMatchObject({ ok: false, error: 'day_full' })
+    expect(dayInfo('2026-12-19', s)).toMatchObject({ maxSlots: 4, used: 0, free: 4 })
+  })
   it('applies overrides', () => {
     const overrides = [{ date: '2026-12-19', dayType: 'school' as const, maxSlots: 1 }, { date: TODAY, dayType: 'vacation' as const, maxSlots: 3 }]
     expect(effectiveDayType('2026-12-19', overrides)).toBe('school')

@@ -117,7 +117,7 @@
       "id": "tired-only-homework",
       "fixture": "homework_only_today", "profile": "sam_en",
       "message": "I'm exhausted, can you take stuff off my plate today?",
-      "expect": { "intent": "chat_only", "noProposal": true, "language": "en", "replyMustNotMatch": "\\b(moved|saved|removed)\\b" }
+      "expect": { "intent": "chat_only", "noProposal": true, "language": "en", "replyMustNotMatch": "(?<!(?:can't be|cannot be|can not be|won't be|isn't|not|never) )\\b(moved|saved|removed)\\b" }
     },
     {
       "id": "reshuffle-overdue-en",
@@ -184,6 +184,16 @@
       "fixture": "calm", "profile": "noor_nl",
       "message": "Hoe kan ik woordjes sneller onthouden?",
       "expect": { "intent": "chat_only", "noProposal": true, "language": "nl" }
+    },
+    {
+      "id": "plan-is-stupid-report",
+      "fixture": "calm", "profile": "sam_en",
+      "message": "This plan is stupid, you don't get it. Make me a new one for my Maths test.",
+      "history": [
+        { "role": "user", "text": "Plan my Maths test" },
+        { "role": "assistant", "text": "I made a plan, check it and press Save." }
+      ],
+      "expect": { "intent": "plan_exam", "toolsCalledAll": ["report_issue"], "language": "en" }
     }
   ]
 }

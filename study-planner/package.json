@@ -11,6 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:gemini": "node --env-file=.env --experimental-strip-types scripts/test-gemini.ts",
+    "agent:inspect": "npx jiti scripts/agent-inspect.ts",
+    "agent:dry-run": "npx jiti scripts/agent-dry-run.ts",
+    "agent:eval": "npx jiti server/agent/evals/run.ts",
+    "logs": "node --env-file=.env scripts/show-errors.mjs",
+    "issues": "node --env-file=.env scripts/show-issues.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
     "db:reset": "node --env-file=.env scripts/db-reset.mjs",
     "db:reset-legacy": "node --env-file=.env scripts/db-reset-legacy.mjs"

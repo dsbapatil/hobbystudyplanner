@@ -41,10 +41,19 @@ describe('schedule summary', () => {
     expect(text).toContain('Overdue items: 2 (1 exam_prep can be rescheduled')
   })
 
+  it('adds exam readiness and signals', () => {
+    expect(text).toContain('## Exam readiness')
+    expect(text).toContain('Maths #1: 7d left')
+    expect(text).toContain('## Open questions / signals')
+    expect(text).toContain('overdue exam_prep')
+    expect(text).toContain('tomorrow is FULL')
+  })
+
   it('handles an empty schedule', () => {
     const t = scheduleSummaryText(snap())
     expect(t).toContain('Upcoming exams:\n- none')
     expect(t).toContain('Overdue items: 0')
+    expect(t).toContain('- no upcoming exams')
   })
 })
 
@@ -64,14 +73,31 @@ describe('context and prompt', () => {
     expect(p).toContain(`${DAILY_SLOT_CAP} study slots`)
     expect(p).toContain('NEVER moved')
     expect(p).toContain('strictly BEFORE the exam date')
-    expect(p).toContain('"plan_exam" | "reshuffle" | "add_item" | "lighten_today" | "chat_only"')
+    expect(p).toContain('Reply directly in plain text')
     expect(PROMPT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/)
   })
 
   it('covers the required policy sections', () => {
     const p = buildSystemPrompt()
-    for (const needle of ['Look things up before proposing', 'NEVER say or imply something is saved', 'active recall', 'Politely decline', 'No medical', 'propose_lighten_day']) {
+    for (const needle of ['Look things up before proposing', 'NEVER say or imply a schedule change is saved', 'save_memory', 'show_widget', 'active recall', 'Politely decline', 'No medical', 'propose_lighten_day']) {
       expect(p).toContain(needle)
     }
+  })
+
+  it('includes saved memories and preferred default daily slots in context', () => {
+    const t = buildContextText(snap({ defaultSlots: { school: 2, weekend: 4 } }), {
+      ...profile,
+      defaultSlots: { school: 2, weekend: 4 },
+      memories: [
+        { id: 1, category: 'preference', content: '1.5h on weekdays, 3h on weekends' },
+        { id: 2, category: 'difficulty', content: 'Finds Maths algebra hard' }
+      ]
+    })
+    expect(t).toContain('Preferred default daily slots: school=2, weekend=4')
+    expect(t).toContain('## What Levi remembers about this student')
+    expect(t).toContain('[#1] (preference) 1.5h on weekdays, 3h on weekends')
+    expect(t).toContain('[#2] (difficulty) Finds Maths algebra hard')
+    expect(t).toContain('- 2026-12-14 Mon school 0/2')
+    expect(t).toContain('- 2026-12-19 Sat weekend 0/4')
   })
 })

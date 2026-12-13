@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import type {
   AgentUiAction,
+  DefaultSlots,
   ItemCategory,
+  MemoryCategory,
+  ProposedChange,
   IsoDate,
   ReshuffleOption,
   ScheduleSnapshot,
@@ -12,33 +15,20 @@ import type {
 
 // ---------- Final reply contract ----------
 
-export const INTENTS = ['plan_exam', 'reshuffle', 'add_item', 'lighten_today', 'chat_only'] as const
+export const INTENTS = ['plan_exam', 'reshuffle', 'add_item', 'lighten_today', 'update_subjects', 'edit_plan', 'chat_only'] as const
 export type AgentIntent = (typeof INTENTS)[number]
 
 /** Modes the agent may request (mirrors AGENT_MODES in shared/utils/surface.ts). */
 export const AGENT_SURFACE_MODES = ['normal_day', 'behind_schedule', 'exam_planning'] as const satisfies readonly SurfaceMode[]
 
-/** What the model is asked to output (and the JSON schema we give Gemini for the forced final answer). */
-export const modelReplyStrictSchema = z.object({
-  replyText: z.string().min(1),
-  intent: z.enum(INTENTS),
-  targetMode: z.enum(AGENT_SURFACE_MODES).optional()
-})
-
-/** Lenient parse of the model output: unknown intent -> chat_only, unknown mode dropped (spec §6.4). */
-export const modelReplySchema = z.object({
-  replyText: z.string().trim().min(1).max(2000),
-  intent: z.enum(INTENTS).catch('chat_only'),
-  targetMode: z.enum(AGENT_SURFACE_MODES).optional().catch(undefined)
-})
-
-/** A single new item proposed by propose_item (SurfacePayload has no slot for it yet; see report). */
+/** A single new item proposed by propose_item. */
 export interface ProposedItem {
   date: IsoDate
   subject: string
   category: ItemCategory
   topicOrSection: string
   examId: number | null
+  notes?: string
 }
 
 const payloadSchema = z
@@ -54,6 +44,7 @@ const uiActionSchema = z
     view: z.enum(['calendar', 'exams', 'notes']).optional(),
     focusDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     subject: z.string().min(1).max(60).optional(),
+    examId: z.number().int().optional(),
     openTaskId: z.number().int().optional(),
     openExamWizard: z.boolean().optional()
   })
@@ -76,6 +67,18 @@ export interface AgentReply {
   uiAction?: AgentUiAction
 }
 
+// ---------- Long-term memory operations ----------
+
+export type MemoryOp =
+  | { kind: 'save'; category: MemoryCategory; content: string; replacesId?: number; defaultSlots?: DefaultSlots }
+  | { kind: 'forget'; id: number }
+
+export interface ReportedIssue {
+  category: string
+  severity: number
+  summary: string
+}
+
 // ---------- Proposals carried by the loop ----------
 
 export interface Proposal {
@@ -83,6 +86,8 @@ export interface Proposal {
   targetMode?: SurfaceMode
   payload?: SurfacePayload
   proposedItem?: ProposedItem
+  proposedSubjects?: string[]
+  proposedChanges?: ProposedChange[]
 }
 
 // ---------- Tools ----------
@@ -98,11 +103,23 @@ export interface ToolOutcome {
   proposal?: Proposal
   /** Set by show_widget. */
   widgetMode?: SurfaceMode
-  /** Set by show_widget for view navigation, focusing a date, or opening a notebook. */
+  /** Set by show_widget for view navigation, focusing a date, scoping a subject/exam, or opening a notebook. */
   uiAction?: AgentUiAction
+  /** Set by save_memory / forget_memory. */
+  memoryOp?: MemoryOp
+  /** Set by report_issue (telemetry only, never a planner write). */
+  issue?: ReportedIssue
 }
 
 export type ReshuffleOptionForTools = ReshuffleOption
+
+/** Coarse progress signal for the UI. Never carries model text, tool args or user data. */
+export type AgentProgress =
+  | { kind: 'thinking' }
+  | { kind: 'tool'; tool: string }
+  | { kind: 'skill'; id: string }
+  | { kind: 'retry' }
+  | { kind: 'finalizing' }
 
 export interface AgentRunInput {
   message: string
@@ -110,6 +127,8 @@ export interface AgentRunInput {
   snapshot: ScheduleSnapshot
   profile: StudentProfile
   client?: import('./client').AgentModelClient
+  /** Optional progress callback (SSE). Errors thrown by it are swallowed. */
+  onProgress?: (e: AgentProgress) => void
 }
 
 export interface ToolCallLog {
@@ -122,6 +141,16 @@ export interface AgentResult {
   reply: AgentReply
   /** Present when intent is add_item. */
   proposedItem?: ProposedItem
+  /** Present when intent is update_subjects. */
+  proposedSubjects?: string[]
+  /** Present when intent is edit_plan. */
+  proposedChanges?: ProposedChange[]
+  /** Long-term memory updates emitted during this turn (persisted by the HTTP route). */
+  memoryOps?: MemoryOp[]
+  /** First report_issue of the turn (later ones are ignored). */
+  reportedIssue?: ReportedIssue
+  /** Skill ids injected for this turn. */
+  skillsUsed?: string[]
   /** True when Gemini could not be reached; the reply is a friendly fallback. */
   aiUnavailable: boolean
   steps: number

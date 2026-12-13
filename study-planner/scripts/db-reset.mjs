@@ -1,7 +1,7 @@
 // DESTRUCTIVE: drops planner tables and reapplies server/db/schema.sql.
 // Usage:
-//   npm run db:reset                    (wipes all tables, including student_profile)
-//   npm run db:reset -- --keep-profile  (wipes schedule/exam tables, keeps student_profile)
+//   npm run db:reset                    (wipes all tables, including every profile and its PIN)
+//   npm run db:reset -- --keep-profile  (wipes schedule/exam tables, keeps student_profile = all profiles + PINs)
 import { readFileSync } from 'node:fs'
 import { neon } from '@neondatabase/serverless'
 
@@ -14,7 +14,7 @@ if (!url) {
 const keepProfile = process.argv.includes('--keep-profile')
 const dropTables = keepProfile
   ? ['study_items', 'exams', 'calendar_days']
-  : ['study_items', 'exams', 'calendar_days', 'student_profile']
+  : ['study_items', 'exams', 'calendar_days', 'student_memories', 'student_profile']
 
 const sql = neon(url)
 const schemaFile = new URL('../server/db/schema.sql', import.meta.url)
@@ -27,7 +27,7 @@ const schemaStatements = readFileSync(schemaFile, 'utf8')
   .filter(Boolean)
 
 const statements = [
-  ...dropTables.map((t) => `DROP TABLE IF EXISTS ${t}`),
+  ...dropTables.map((t) => `DROP TABLE IF EXISTS ${t} CASCADE`),
   ...schemaStatements,
 ]
 

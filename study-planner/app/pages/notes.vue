@@ -5,12 +5,44 @@ import { colorForSubject } from '#shared/utils/palette'
 
 const { t } = useI18n()
 const route = useRoute()
-const { snapshot, status, init, openTaskBook } = usePlanner()
+const { snapshot, status, init, openTaskBook, updateItem, removeItem } = usePlanner()
 const { formatDate } = useUiText()
 
 const selectedSubject = ref<string>('__all__')
 const search = ref('')
 const onlyWithNotes = ref(false)
+const editingId = ref<number | null>(null)
+const editTitle = ref('')
+const editBusy = ref(false)
+
+function startEdit(item: StudyItem) {
+  editingId.value = item.id
+  editTitle.value = item.topicOrSection
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editTitle.value = ''
+}
+
+async function saveEdit(item: StudyItem) {
+  const title = editTitle.value.trim()
+  if (!title || editBusy.value) return
+  if (title === item.topicOrSection) {
+    cancelEdit()
+    return
+  }
+  editBusy.value = true
+  const ok = await updateItem(item, { topicOrSection: title })
+  editBusy.value = false
+  if (ok) cancelEdit()
+}
+
+async function confirmRemove(item: StudyItem) {
+  if (!window.confirm(t('ui.confirmDeleteItem', { topic: item.topicOrSection }))) return
+  if (editingId.value === item.id) cancelEdit()
+  await removeItem(item)
+}
 
 onMounted(async () => {
   if (!snapshot.value && status.value === 'idle') await init()
@@ -115,7 +147,17 @@ const grouped = computed(() => {
           class="space-y-2 rounded-2xl border-l-8 bg-slate-50 p-3 dark:bg-slate-900/50"
           :style="{ borderLeftColor: group.color }"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <form
+            v-if="editingId === item.id"
+            class="flex flex-wrap items-center gap-2"
+            @submit.prevent="saveEdit(item)"
+            @keydown.esc="cancelEdit"
+          >
+            <input v-model="editTitle" class="input min-w-0 flex-1" :aria-label="t('ui.draft.topic')" />
+            <button class="btn btn-primary !min-h-9 !px-3 text-xs" type="submit" :disabled="editBusy || !editTitle.trim()">{{ t('ui.save') }}</button>
+            <button class="btn btn-soft !min-h-9 !px-3 text-xs" type="button" @click="cancelEdit">{{ t('ui.cancel') }}</button>
+          </form>
+          <div v-else class="flex flex-wrap items-center justify-between gap-2">
             <button class="text-left" type="button" @click="openTaskBook(item.id, 'subject')">
               <h3 class="font-semibold hover:text-indigo-600 dark:hover:text-indigo-300">{{ item.topicOrSection }}</h3>
               <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -125,6 +167,24 @@ const grouped = computed(() => {
             </button>
             <div class="flex items-center gap-2">
               <button class="btn btn-primary !min-h-9 !px-3 text-xs" type="button" @click="openTaskBook(item.id, 'subject')">📖 {{ t('ui.book.open') }}</button>
+              <button
+                class="btn btn-soft !min-h-9 !px-2.5 text-xs"
+                type="button"
+                :aria-label="t('ui.edit')"
+                :title="t('ui.edit')"
+                @click="startEdit(item)"
+              >
+                ✎
+              </button>
+              <button
+                class="btn btn-danger !min-h-9 !px-2.5 text-xs"
+                type="button"
+                :aria-label="t('ui.remove')"
+                :title="t('ui.remove')"
+                @click="confirmRemove(item)"
+              >
+                ✕
+              </button>
             </div>
           </div>
           <button

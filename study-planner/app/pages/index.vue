@@ -1,9 +1,13 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const { status, loadError, init, dispatch } = usePlanner()
+const { status, loadError, init, dispatch, surface } = usePlanner()
 const { errorText } = useUiText()
 
-onMounted(init)
+// Re-initialising resets the surface, which would wipe the exam draft opened from /exams or the assistant.
+onMounted(async () => {
+  if (status.value === 'ready' && surface.value?.mode === 'exam_planning') return
+  await init()
+})
 </script>
 
 <template>

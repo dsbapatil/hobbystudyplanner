@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import en from '../../i18n/locales/en.json'
 import nl from '../../i18n/locales/nl.json'
 import type { ReshuffleOption, SurfaceEvent, SurfaceState } from '../../shared/types/planner'
-import { applySurfacePatch, initialSurface, resolveSurface, sanitizeDraft } from '../../shared/utils/surface'
+import {
+  applySurfacePatch,
+  filterItemsByScope,
+  hasActiveScopeFilter,
+  initialSurface,
+  resolveSurface,
+  sanitizeDraft,
+  validatePosture
+} from '../../shared/utils/surface'
 import { buildReshuffleOptions, validateMoves } from '../../shared/utils/reshuffle'
 import { TODAY, collectKeys, exam, hasKey, item, keyOf, resetIds, snap } from './helpers'
 
@@ -97,7 +105,8 @@ describe('human actions', () => {
   })
   it('add_exam_clicked opens the draft', () => {
     expect(resolveSurface({ source: 'human', type: 'add_exam_clicked' }, normal(), snap())).toMatchObject({
-      mode: 'exam_planning', bannerMessage: { key: 'banner.newExam' }, assistantPrompt: { key: 'assistant.pasteTopics' }
+      mode: 'exam_planning', bannerMessage: { key: 'banner.newExam' }, assistantPrompt: { key: 'assistant.pasteTopics' },
+      primaryWidgets: ['syllabus_draft'], secondaryWidgets: []
     })
   })
   it('didnt_finish_clicked moves only today\'s pending exam prep, from tomorrow', () => {
@@ -190,6 +199,164 @@ describe('agent_intent', () => {
   })
 })
 
+describe('scope and next_step posture', () => {
+  it('filterItemsByScope filters by subject (case-insensitive) or examId', () => {
+    const bio = item({ subject: 'Biology', examId: 1 })
+    const math = item({ subject: 'Maths', examId: 2 })
+    expect(filterItemsByScope([bio, math])).toEqual([bio, math])
+    expect(filterItemsByScope([bio, math], { subject: 'biology' })).toEqual([bio])
+    expect(filterItemsByScope([bio, math], { examId: 2 })).toEqual([math])
+    expect(hasActiveScopeFilter(undefined)).toBe(false)
+    expect(hasActiveScopeFilter({ spotlightTaskId: bio.id })).toBe(false)
+    expect(hasActiveScopeFilter({ subject: 'Biology' })).toBe(true)
+    expect(hasActiveScopeFilter({ examId: 2 })).toBe(true)
+  })
+
+  it('next_step_clicked focuses one pending task and hides the calendar', () => {
+    const a = item({ subject: 'Biology' })
+    const b = item({ subject: 'Maths' })
+    const s = snap({ items: [a, b] })
+    const p = resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), s)
+    expect(p.mode).toBe('next_step')
+    expect(p.primaryWidgets).toEqual(['next_step_card'])
+    expect(p.secondaryWidgets).toEqual([])
+    expect(p.scope?.spotlightTaskId).toBe(a.id)
+    expect(p.composed).toEqual({ reason: { key: 'banner.nextStep' }, source: 'human' })
+  })
+
+  it('next_step_clicked shows a calm banner when no pending items exist', () => {
+    const s = snap({ items: [item({ status: 'done' })] })
+    const p = resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), s)
+    expect(p).toEqual({ bannerMessage: { key: 'banner.nothingToFocus' } })
+  })
+
+  it('next_step_switched and item_progress keep the student in next_step', () => {
+    const a = item({ subject: 'Biology' })
+    const b = item({ subject: 'Maths' })
+    const s = snap({ items: [a, b] })
+    const cur = applySurfacePatch(normal(), resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), s))
+
+    const switched = resolveSurface({ source: 'human', type: 'next_step_switched', taskId: b.id }, cur, s)
+    expect(switched.mode).toBe('next_step')
+    expect(switched.scope?.spotlightTaskId).toBe(b.id)
+
+    const prog = resolveSurface({ source: 'app', type: 'item_progress', itemId: b.id }, cur, s)
+    expect(prog).toEqual({ bannerMessage: { key: 'banner.madeProgress' } })
+  })
+
+  it('item_done in next_step advances to the next pending task, then completes the day', () => {
+    const a = item({ subject: 'Biology' })
+    const b = item({ subject: 'Maths' })
+    const s1 = snap({ items: [a, b] })
+    const cur = applySurfacePatch(normal(), resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), s1))
+
+    const s2 = snap({ items: [{ ...a, status: 'done' }, b] })
+    const afterFirst = resolveSurface({ source: 'app', type: 'item_done', itemId: a.id }, cur, s2)
+    expect(afterFirst.mode).toBe('next_step')
+    expect(afterFirst.scope?.spotlightTaskId).toBe(b.id)
+
+    const cur2 = applySurfacePatch(cur, afterFirst)
+    const s3 = snap({ items: [{ ...a, status: 'done' }, { ...b, status: 'done' }] })
+    const afterLast = resolveSurface({ source: 'app', type: 'day_completed', date: TODAY }, cur2, s3)
+    expect(afterLast.mode).toBe('day_complete')
+    expect(afterLast.scope).toBeUndefined()
+    expect(afterLast.composed).toBeUndefined()
+  })
+
+  it('scope_changed, scope_cleared, layout_reset, and app_opened manage scope cleanly', () => {
+    const a = item({ subject: 'Biology' })
+    const s = snap({ items: [a] })
+    const scoped = applySurfacePatch(normal(), resolveSurface({ source: 'human', type: 'scope_changed', scope: { subject: 'Biology' } }, normal(), s))
+    expect(scoped.scope).toEqual({ subject: 'Biology' })
+
+    // Selecting another date keeps subject scope so the student can inspect other days.
+    const movedDate = resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-16' }, scoped, s)
+    expect(movedDate.scope).toEqual({ subject: 'Biology' })
+
+    // Clearing scope removes it.
+    expect(resolveSurface({ source: 'human', type: 'scope_cleared' }, scoped, s)).toEqual({ scope: undefined })
+
+    // layout_reset and app_opened clear next_step and composed state.
+    const ns = applySurfacePatch(normal(), resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), s))
+    const reset = resolveSurface({ source: 'human', type: 'layout_reset' }, ns, s)
+    expect(reset.mode).toBe('normal_day')
+    expect(reset.scope).toBeUndefined()
+    expect(reset.composed).toBeUndefined()
+
+    const reopened = resolveSurface(opened, ns, s)
+    expect(reopened.mode).toBe('normal_day')
+    expect(reopened.scope).toBeUndefined()
+    expect(reopened.composed).toBeUndefined()
+  })
+
+  it('rest_day posture activates on a 0-slot day and day_capacity_changed updates banner', () => {
+    const restSnap = snap({ overrides: [{ date: TODAY, dayType: 'school', maxSlots: 0 }], items: [item()] })
+    const p = resolveSurface(opened, normal(), restSnap)
+    expect(p.mode).toBe('rest_day')
+    expect(p.bannerMessage).toEqual({ key: 'banner.restDay' })
+    expect(p.composed).toEqual({ reason: { key: 'banner.restDay' }, source: 'rule' })
+
+    const light = resolveSurface({ source: 'human', type: 'day_capacity_changed', date: TODAY, maxSlots: 1 }, normal(), snap({ overrides: [{ date: TODAY, dayType: 'school', maxSlots: 1 }] }))
+    expect(light.mode).toBe('normal_day')
+    expect(light.bannerMessage).toEqual({ key: 'banner.lightDay' })
+
+    const norm = resolveSurface({ source: 'human', type: 'day_capacity_changed', date: TODAY, maxSlots: 3 }, normal(), snap())
+    expect(norm.mode).toBe('normal_day')
+    expect(norm.bannerMessage).toEqual({ key: 'banner.normalDay' })
+  })
+
+  it('focus_clicked hides calendar and stays active across item_done/date_selected', () => {
+    const a = item({ subject: 'Biology' })
+    const b = item({ subject: 'Maths' })
+    const s = snap({ items: [a, b] })
+    const focused = applySurfacePatch(normal(), resolveSurface({ source: 'human', type: 'focus_clicked' }, normal(), s))
+    expect(focused.mode).toBe('focus')
+    expect(focused.primaryWidgets).toEqual(['today_checklist'])
+    expect(focused.secondaryWidgets).toEqual([])
+
+    const afterOne = resolveSurface({ source: 'app', type: 'item_done', itemId: a.id }, focused, snap({ items: [{ ...a, status: 'done' }, b] }))
+    expect(afterOne).toEqual({})
+
+    const nextDay = resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-16' }, focused, s)
+    expect(nextDay.mode).toBe('focus')
+    expect(nextDay.focusDate).toBe('2026-12-16')
+  })
+
+  it('overdue escape hatch lets an overwhelmed student enter next_step or focus from behind_schedule', () => {
+    const s = behindSnap()
+    const behind = behindState()
+    const escaped = resolveSurface({ source: 'human', type: 'next_step_clicked' }, behind, s)
+    expect(escaped.mode).toBe('next_step')
+    expect(escaped.scope?.spotlightTaskId).toBe(s.items[0]!.id)
+
+    const escapedFocus = resolveSurface({ source: 'human', type: 'focus_clicked' }, behind, s)
+    expect(escapedFocus.mode).toBe('focus')
+    expect(escapedFocus.secondaryWidgets).toEqual([])
+  })
+
+  it('validatePosture accepts valid posture/scope and honestly drops invalid parts', () => {
+    const ex = exam({ id: 1, examDate: '2026-12-20', subject: 'Maths' })
+    const pastEx = exam({ id: 2, examDate: '2026-12-10', subject: 'History' })
+    const pending = item({ subject: 'Maths', examId: ex.id })
+    const doneItem = item({ subject: 'Maths', status: 'done' })
+    const s = snap({ exams: [ex, pastEx], items: [pending, doneItem] })
+
+    expect(validatePosture('behind_schedule', undefined, s)).toEqual({ ok: false, dropped: ['posture:behind_schedule'] })
+    expect(validatePosture('next_step', { examId: ex.id, subject: 'maths', spotlightTaskId: pending.id }, s)).toEqual({
+      ok: true,
+      posture: 'next_step',
+      scope: { examId: ex.id, subject: 'Maths', spotlightTaskId: pending.id },
+      dropped: []
+    })
+    expect(validatePosture('focus', { examId: pastEx.id, subject: 'Unknown', spotlightTaskId: doneItem.id }, s)).toEqual({
+      ok: true,
+      posture: 'focus',
+      scope: undefined,
+      dropped: [`examId:${pastEx.id}`, 'subject:Unknown', `spotlightTaskId:${doneItem.id}`]
+    })
+  })
+})
+
 describe('translation keys', () => {
   it('every emitted UiText key exists in en.json and nl.json', () => {
     const exams = [exam({ examDate: '2026-12-22' })]
@@ -209,6 +376,13 @@ describe('translation keys', () => {
       resolveSurface({ source: 'human', type: 'add_exam_clicked' }, normal(), s),
       resolveSurface({ source: 'human', type: 'didnt_finish_clicked' }, normal(), snap()),
       resolveSurface({ source: 'human', type: 'didnt_finish_clicked' }, normal(), snap({ exams, items: [item({ category: 'exam_prep', examId: 1 })] })),
+      resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), snap({ items: [item()] })),
+      resolveSurface({ source: 'human', type: 'next_step_clicked' }, normal(), snap()),
+      resolveSurface({ source: 'human', type: 'focus_clicked' }, normal(), snap()),
+      resolveSurface({ source: 'human', type: 'day_capacity_changed', date: TODAY, maxSlots: 0 }, normal(), snap({ overrides: [{ date: TODAY, dayType: 'school', maxSlots: 0 }] })),
+      resolveSurface({ source: 'human', type: 'day_capacity_changed', date: TODAY, maxSlots: 1 }, normal(), snap()),
+      resolveSurface({ source: 'human', type: 'day_capacity_changed', date: TODAY, maxSlots: 3 }, normal(), snap()),
+      resolveSurface({ source: 'app', type: 'item_progress', itemId: 1 }, normal(), snap({ items: [item()] })),
       resolveSurface({ source: 'agent', type: 'agent_intent', replyText: 'x', targetMode: 'exam_planning', payload: { syllabusDraft: { subject: 'B', title: 't', examDate: '2026-12-18', items: [] } } }, normal(), s),
       resolveSurface({ source: 'agent', type: 'agent_intent', replyText: 'x', targetMode: 'behind_schedule' }, normal(), s)
     ]

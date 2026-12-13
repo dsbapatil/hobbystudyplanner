@@ -1,10 +1,12 @@
-import { PIN_COOKIE, isValidPinCookie } from '../utils/pin'
+// Every /api/** route needs a valid session cookie, except the public auth routes.
+const PUBLIC = new Set(['/api/auth/profiles', '/api/auth/pin', '/api/auth/logout'])
 
-// Locks /api/** (except the login route) when APP_PIN is set. No APP_PIN = no lock (dev).
-export default defineEventHandler((event) => {
-  const path = event.path.split('?')[0] ?? ''
-  if (!path.startsWith('/api/') || path === '/api/auth/pin') return
-  if (!serverConfig().appPin) return
-  if (isValidPinCookie(getCookie(event, PIN_COOKIE))) return
-  return fail(event, 401, 'pin_required')
+export default defineEventHandler(async (event) => {
+  const path = (event.path.split('?')[0] ?? '').replace(/\/+$/, '')
+  if (!path.startsWith('/api/') || PUBLIC.has(path)) return
+  const id = readSessionProfileId(event)
+  if (id === null) return fail(event, 401, 'pin_required')
+  const rows = await useDb()`SELECT 1 FROM student_profile WHERE id = ${id}`
+  if (rows.length === 0) return fail(event, 401, 'pin_required')
+  event.context.profileId = id
 })

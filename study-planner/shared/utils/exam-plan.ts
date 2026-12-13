@@ -1,5 +1,8 @@
-import type { IsoDate, ScheduleSnapshot, SyllabusDraft } from '../types/planner'
+import type { DraftStudyItem, IsoDate, ScheduleSnapshot, StudyItem, SyllabusDraft } from '../types/planner'
+import { addDays } from './dates'
+import { checkPlacement } from './rules'
 import { listFreeDays } from './slots'
+import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes } from './workload'
 
 // Exam plan distribution (design-review C10): topics come from the student or the agent,
 // dates are always assigned here so they respect the cap, day types and the exam deadline.
@@ -15,16 +18,37 @@ export function splitTopicsText(text: string): string[] {
     .filter((t) => t.length > 0)
 }
 
+export type TopicInput = string | { name: string; estMinutes?: number }
+
 /**
- * Spreads topics evenly over the free days before the exam: first one topic per day
- * (evenly spaced), then a second pass on the same days if there are more topics than days.
- * Topics that do not fit get scheduledDate = null.
+ * Workload-aware distribution. Topics are placed greedily, in order, on the eligible day (free slot, rules
+ * respected) that minimises: (a) overload beyond the day's minute budget, (b) resulting load in minutes,
+ * (c) distance to the topic's evenly spaced target position, (d) earlier date.
+ * Topics with no eligible day get scheduledDate = null. Output is sorted by date (stable in topic order).
  */
 export function distributeTopics(
-  topics: string[],
+  topicsIn: TopicInput[],
   exam: { subject: string; title: string; examDate: IsoDate },
-  snapshot: ScheduleSnapshot
+  snapshot: ScheduleSnapshot,
+  opts: AssignOptions = {}
 ): SyllabusDraft {
+  const { assigned, dayLoads } = assignTopics(topicsIn, exam, snapshot, opts)
+  const items = assigned.map((a) => ({ topicOrSection: a.name, scheduledDate: a.date, estMinutes: a.est }))
+  // Keep the plan in date order (stable, so same-day topics keep their input order).
+  items.sort((a, b) => (a.scheduledDate ?? '9999').localeCompare(b.scheduledDate ?? '9999'))
+  return { subject: exam.subject, title: exam.title, examDate: exam.examDate, items, dayLoads }
+}
+
+/** Same algorithm as distributeTopics, but results stay in input order (used to merge with AI placements). */
+export function assignTopics(
+  topicsIn: TopicInput[],
+  exam: { subject: string; title: string; examDate: IsoDate },
+  snapshot: ScheduleSnapshot,
+  opts: AssignOptions = {}
+): { assigned: Array<{ name: string; est: number; date: IsoDate | null }>; dayLoads: Record<IsoDate, number> } {
+  const topics = topicsIn.map((t) =>
+    typeof t === 'string' ? { name: t, est: DEFAULT_ITEM_MINUTES } : { name: t.name, est: clampTopicMinutes(t.estMinutes ?? DEFAULT_ITEM_MINUTES) }
+  )
   // Treat the not-yet-saved exam as a real one so the normal placement rules apply.
   const draftSnapshot: ScheduleSnapshot = {
     ...snapshot,
@@ -32,23 +56,125 @@ export function distributeTopics(
   }
   const freeDays = listFreeDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draftSnapshot)
   const remaining = new Map(freeDays.map((d) => [d.date, d.free]))
-  const assigned: Array<IsoDate | null> = new Array(topics.length).fill(null)
+  const load = new Map(freeDays.map((d) => [d.date, dayLoadMinutes(d.date, draftSnapshot)]))
+  const budget = new Map(freeDays.map((d) => [d.date, dayBudgetMinutes(d.date, draftSnapshot)]))
+  const placedOn = new Set<IsoDate>()
 
-  let next = 0
-  while (next < topics.length) {
-    const open = freeDays.map((d) => d.date).filter((d) => (remaining.get(d) ?? 0) > 0)
-    if (open.length === 0) break
-    const take = Math.min(open.length, topics.length - next)
-    for (let k = 0; k < take; k++) {
-      // Evenly spaced picks across the open days, keeping topic order chronological.
-      const date = open[Math.floor((k * open.length) / take)]!
-      assigned[next++] = date
-      remaining.set(date, remaining.get(date)! - 1)
+  const assigned = topics.map((t, i) => {
+    // Evenly spaced target position over the whole period (index into the eligible days).
+    const target = ((i + 0.5) * freeDays.length) / topics.length - 0.5
+    let best: { date: IsoDate; score: Score } | null = null
+    freeDays.forEach((d, idx) => {
+      if ((remaining.get(d.date) ?? 0) <= 0) return
+      const result = load.get(d.date)! + t.est
+      const score: Score = [
+        // Reserved (revision) day: only used when no other day has a free slot.
+        d.date === opts.reserveDate ? 1 : 0,
+        Math.max(0, result - budget.get(d.date)!),
+        result,
+        Math.abs(idx - target),
+        d.date
+      ]
+      if (!best || compareScore(score, best.score) < 0) best = { date: d.date, score }
+    })
+    const chosen = (best as { date: IsoDate } | null)?.date ?? null
+    if (chosen) {
+      remaining.set(chosen, remaining.get(chosen)! - 1)
+      load.set(chosen, load.get(chosen)! + t.est)
+      placedOn.add(chosen)
     }
-  }
+    return { name: t.name, est: t.est, date: chosen }
+  })
 
-  const items = topics.map((topicOrSection, i) => ({ topicOrSection, scheduledDate: assigned[i] ?? null }))
-  // Keep the plan in date order (later passes add to earlier days).
-  items.sort((a, b) => (a.scheduledDate ?? '9999').localeCompare(b.scheduledDate ?? '9999'))
-  return { subject: exam.subject, title: exam.title, examDate: exam.examDate, items }
+  const dayLoads: Record<IsoDate, number> = {}
+  for (const d of placedOn) dayLoads[d] = load.get(d)!
+  return { assigned, dayLoads }
+}
+
+type Score = [number, number, number, number, string]
+
+function compareScore(a: Score, b: Score): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4].localeCompare(b[4])
+}
+
+export interface AssignOptions {
+  /** Day kept free of regular topics (the revision day); used only if nothing else has room. */
+  reserveDate?: IsoDate | null
+}
+
+// ---------- Revision task (the day before the exam) ----------
+
+export type PlanLocale = 'en' | 'nl'
+export const REVISION_TITLES: Record<PlanLocale, string> = { en: 'Revise all topics', nl: 'Alles herhalen' }
+export const REVISION_MINUTES = 120
+const REVISION_MIN_MINUTES = 60
+const REVISION_NAME = /revis|herhal|review/i
+
+export function revisionTitle(locale: string): string {
+  return REVISION_TITLES[locale === 'nl' ? 'nl' : 'en']
+}
+
+export function isRevisionName(name: string): boolean {
+  return REVISION_NAME.test(name)
+}
+
+type ExamLike = { subject: string; title: string; examDate: IsoDate }
+
+function planSnapshot(exam: ExamLike, snapshot: ScheduleSnapshot, items: DraftStudyItem[]): ScheduleSnapshot {
+  const synthetic: StudyItem[] = items
+    .filter((i) => i.scheduledDate)
+    .map((i, k) => ({
+      id: -(k + 1000),
+      scheduledDate: i.scheduledDate!,
+      subject: exam.subject,
+      category: 'exam_prep' as const,
+      topicOrSection: i.topicOrSection,
+      status: 'pending' as const,
+      examId: DRAFT_EXAM_ID,
+      notes: '',
+      estMinutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES
+    }))
+  return {
+    ...snapshot,
+    items: [...snapshot.items, ...synthetic],
+    exams: [...snapshot.exams, { id: DRAFT_EXAM_ID, subject: exam.subject, title: exam.title, examDate: exam.examDate, color: '' }]
+  }
+}
+
+/** The day for the revision session: the day before the exam, else the latest earlier day that can take an item. */
+export function findRevisionDay(exam: ExamLike, snapshot: ScheduleSnapshot, items: DraftStudyItem[] = []): IsoDate | null {
+  const snap = planSnapshot(exam, snapshot, items)
+  for (let d = addDays(exam.examDate, -1); d >= snapshot.today; d = addDays(d, -1)) {
+    if (checkPlacement({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, d, snap).ok) return d
+  }
+  return null
+}
+
+/** Adds exactly one revision item (see findRevisionDay) unless the plan already has a revision-like topic. Result sorted by date. */
+export function addRevisionTask(items: DraftStudyItem[], exam: ExamLike, snapshot: ScheduleSnapshot, locale: string): DraftStudyItem[] {
+  if (items.some((i) => isRevisionName(i.topicOrSection))) return items
+  const date = findRevisionDay(exam, snapshot, items)
+  if (!date) return items
+  const budget = dayBudgetMinutes(date, snapshot)
+  const est = Math.max(REVISION_MIN_MINUTES, Math.min(REVISION_MINUTES, budget))
+  const out = [...items, { topicOrSection: revisionTitle(locale), scheduledDate: date, estMinutes: est }]
+  return out.sort((a, b) => (a.scheduledDate ?? '9999').localeCompare(b.scheduledDate ?? '9999'))
+}
+
+/** addRevisionTask for a whole draft, keeping dayLoads in step. */
+export function addRevisionToDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
+  const items = addRevisionTask(draft.items, draft, snapshot, locale)
+  if (items === draft.items) return draft
+  const dayLoads = { ...(draft.dayLoads ?? {}) }
+  const added = items.find((i) => !draft.items.includes(i))
+  if (added?.scheduledDate) {
+    dayLoads[added.scheduledDate] = (dayLoads[added.scheduledDate] ?? dayLoadMinutes(added.scheduledDate, snapshot)) + (added.estMinutes ?? 0)
+  }
+  return { ...draft, items, dayLoads }
+}
+
+/** Full exam plan without the AI: topics (revision day reserved) plus the revision task. */
+export function planWithRevision(topics: TopicInput[], exam: ExamLike, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
+  const reserveDate = findRevisionDay(exam, snapshot)
+  return addRevisionToDraft(distributeTopics(topics, exam, snapshot, { reserveDate }), snapshot, locale)
 }

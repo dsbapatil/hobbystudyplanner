@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Content } from '@google/genai'
-import { runAgent, extractJsonObject } from '../../../server/agent/loop'
+import { runAgent, extractReplyText } from '../../../server/agent/loop'
 import { createGeminiClient, type AgentModelClient, type ModelRequest, type ModelTurn } from '../../../server/agent/client'
-import { MAX_STEPS } from '../../../server/agent/config'
+import { MAX_STEPS, PLANNING_THINKING_LEVEL } from '../../../server/agent/config'
 import { exam, item, resetIds, snap, TODAY } from '../helpers'
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
@@ -35,14 +35,15 @@ function mock(turns: Array<ModelTurn | Error>) {
 beforeEach(() => resetIds())
 
 describe('runAgent', () => {
-  it('answers directly with a validated chat_only reply', async () => {
-    const m = mock([json({ replyText: 'Hi Sam! What shall we plan?', intent: 'chat_only' })])
+  it('answers directly with a validated chat_only reply in plain text', async () => {
+    const m = mock([textTurn('Hi Sam! What shall we plan?')])
     const r = await runAgent({ message: 'hi', snapshot: snap(), profile, client: m.client })
     expect(r.reply).toEqual({ replyText: 'Hi Sam! What shall we plan?', intent: 'chat_only' })
+    expect(r.warnings).toEqual([])
     expect(r.aiUnavailable).toBe(false)
     expect(r.steps).toBe(1)
     expect(m.requests[0]!.systemInstruction).toContain('Reply language: English (en)')
-    expect(m.requests[0]!.functionDeclarations!.length).toBe(9)
+    expect(m.requests[0]!.functionDeclarations!.length).toBe(19)
   })
 
   it('multi-step: read tool then propose tool, payload carried from the tool result', async () => {
@@ -65,6 +66,24 @@ describe('runAgent', () => {
     expect(last.role).toBe('user')
     expect((last.parts![0] as any).functionResponse.name).toBe('propose_reshuffle')
     expect((last.parts![0] as any).functionResponse.response.output.ok).toBe(true)
+  })
+
+  it('skillsUsed lists successful load_skill calls (deduplicated, in order)', async () => {
+    const m = mock([
+      toolTurn(call('load_skill', { id: 'energy-and-wellbeing' }), call('load_skill', { id: 'nope' })),
+      toolTurn(call('load_skill', { id: 'energy-and-wellbeing' }), call('load_skill', { id: 'exam-planning' })),
+      json({ replyText: 'Rest up!', intent: 'chat_only' })
+    ])
+    const r = await runAgent({ message: "I'm tired", snapshot: snap(), profile, client: m.client })
+    expect(r.skillsUsed).toEqual(['energy-and-wellbeing', 'exam-planning'])
+    const none = await runAgent({ message: 'hi', snapshot: snap(), profile, client: mock([json({ replyText: 'Hi', intent: 'chat_only' })]).client })
+    expect(none.skillsUsed).toEqual([])
+  })
+
+  it('[CHECKIN] pre-injects proactive-checkin into skillsUsed', async () => {
+    const m = mock([json({ replyText: 'Hey Sam!', intent: 'chat_only' })])
+    const r = await runAgent({ message: '[CHECKIN]', snapshot: snap(), profile, client: m.client })
+    expect(r.skillsUsed).toEqual(['proactive-checkin'])
   })
 
   it('handles parallel function calls in one step', async () => {
@@ -93,14 +112,14 @@ describe('runAgent', () => {
 
   it('stops after MAX_STEPS, disabling tools on the last step', async () => {
     const loopCalls = Array.from({ length: MAX_STEPS - 1 }, () => toolTurn(call('get_exams')))
-    const m = mock([...loopCalls, json({ replyText: 'Here is what I found.', intent: 'chat_only' })])
+    const m = mock([...loopCalls, textTurn('Here is what I found.')])
     const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
     expect(m.requests).toHaveLength(MAX_STEPS)
     expect(r.steps).toBe(MAX_STEPS)
     expect(m.requests.slice(0, -1).every((q) => q.functionDeclarations?.length)).toBe(true)
     expect(m.requests.at(-1)!.functionDeclarations).toBeUndefined()
-    expect(m.requests.at(-1)!.responseJsonSchema).toBeDefined()
     expect(r.reply.replyText).toBe('Here is what I found.')
+    expect(r.warnings).toEqual([])
   })
 
   it('ignores function calls requested on the forced final step', async () => {
@@ -109,10 +128,10 @@ describe('runAgent', () => {
     expect(m.requests).toHaveLength(MAX_STEPS)
     expect(r.reply.intent).toBe('chat_only')
     expect(r.aiUnavailable).toBe(false)
-    expect(r.warnings.join()).toContain('not valid JSON')
+    expect(r.warnings.join()).toContain('empty or invalid')
   })
 
-  it('malformed final JSON falls back to a friendly chat_only reply (localized)', async () => {
+  it('malformed JSON final answer falls back to a friendly chat_only reply (localized)', async () => {
     const m = mock([textTurn('{"replyText": "oops", "intent": ')])
     const r = await runAgent({ message: 'x', snapshot: snap(), profile: { ...profile, locale: 'nl' }, client: m.client })
     expect(r.reply.intent).toBe('chat_only')
@@ -121,24 +140,96 @@ describe('runAgent', () => {
     expect(r.aiUnavailable).toBe(false)
   })
 
-  it('accepts plain prose as a chat_only answer, tolerates code fences, coerces unknown intent', async () => {
+  it('accepts plain prose cleanly and unwraps legacy fenced JSON', async () => {
     const prose = await runAgent({ message: 'x', snapshot: snap(), profile, client: mock([textTurn('Sure, short breaks help!')]).client })
     expect(prose.reply).toEqual({ replyText: 'Sure, short breaks help!', intent: 'chat_only' })
+    expect(prose.warnings).toEqual([])
     const fenced = await runAgent({ message: 'x', snapshot: snap(), profile, client: mock([textTurn('```json\n{"replyText":"Hello","intent":"dance"}\n```')]).client })
     expect(fenced.reply).toEqual({ replyText: 'Hello', intent: 'chat_only' })
   })
 
-  it('downgrades an intent that has no proposal behind it', async () => {
-    const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: mock([json({ replyText: 'Done, I planned it!', intent: 'plan_exam' })]).client })
-    expect(r.reply.intent).toBe('chat_only')
-    expect(r.reply.payload).toBeUndefined()
-    expect(r.warnings.join()).toContain('without a proposal')
+  it('plain-text final after a successful propose_reshuffle keeps the proposal with no warnings', async () => {
+    const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
+    const m = mock([toolTurn(call('propose_reshuffle')), textTurn('```\nPick an option and press Apply.\n```')])
+    const r = await runAgent({ message: "I'm behind", snapshot: s, profile, client: m.client })
+    expect(r.reply.intent).toBe('reshuffle')
+    expect(r.reply.replyText).toBe('Pick an option and press Apply.')
+    expect(r.reply.payload).toBeDefined()
+    expect(r.warnings).toEqual([])
   })
 
-  it('chat_only from the model suppresses a proposal made earlier', async () => {
+  it('derives intent from the proposal even when model text is plain or legacy chat_only JSON', async () => {
+    const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
+    const m = mock([toolTurn(call('propose_reshuffle')), json({ replyText: 'Pick an option and press Apply.', intent: 'chat_only' })])
+    const r = await runAgent({ message: "I'm behind", snapshot: s, profile, client: m.client })
+    expect(r.reply.intent).toBe('reshuffle')
+    expect(r.reply.payload).toBeDefined()
+  })
+
+  it('never claims a failed proposal: plain text stays chat_only', async () => {
+    const m = mock([toolTurn(call('propose_exam_plan', {})), textTurn('Sorry, I could not make a plan.')])
+    const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
+    expect(r.toolCalls[0]!.ok).toBe(false)
+    expect(r.reply.intent).toBe('chat_only')
+    expect(r.reply.payload).toBeUndefined()
+  })
+
+  it('uses planning thinking after load_skill and on the final step only', async () => {
+    const m = mock([toolTurn(call('get_overdue')), toolTurn(call('load_skill', { id: 'exam-planning' })), toolTurn(call('get_overdue')), toolTurn(call('get_overdue')), textTurn('ok')])
+    await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
+    expect(MAX_STEPS).toBe(5)
+    expect(m.requests.map((r) => r.thinkingLevel)).toEqual([undefined, undefined, PLANNING_THINKING_LEVEL, undefined, PLANNING_THINKING_LEVEL])
+  })
+
+  it('save_memory with default_slots immediately applies to propose_exam_plan in the same turn', async () => {
+    const m = mock([
+      toolTurn(
+        call('save_memory', {
+          category: 'preference',
+          content: 'Prefers 1.5h on weekdays and 3h on weekends',
+          default_slots: { school: 2, weekend: 4 }
+        })
+      ),
+      toolTurn(
+        call('propose_exam_plan', {
+          subject: 'Maths',
+          title: 'Ch 4',
+          exam_date: '2026-12-20',
+          topics: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'T13', 'T14']
+        })
+      ),
+      textTurn('Got it, I remembered your weekday/weekend preference and made a plan—press Save to apply!')
+    ])
+    const r = await runAgent({ message: '1.5h weekdays, 3h weekends, plan maths', snapshot: snap(), profile, client: m.client })
+    expect(r.memoryOps).toEqual([
+      {
+        kind: 'save',
+        category: 'preference',
+        content: 'Prefers 1.5h on weekdays and 3h on weekends',
+        defaultSlots: { school: 2, weekend: 4 }
+      }
+    ])
+    expect(r.reply.intent).toBe('plan_exam')
+    // Mon-Fri (5 school days * 2 = 10) + Sat 19 Dec (4 weekend slots) = 14 slots total; no weekday gets >2 items.
+    const counts = new Map<string, number>()
+    for (const it of r.reply.payload!.syllabusDraft!.items) {
+      if (it.scheduledDate) counts.set(it.scheduledDate, (counts.get(it.scheduledDate) ?? 0) + 1)
+    }
+    expect(counts.get('2026-12-14')).toBe(2)
+    expect(counts.get('2026-12-19')).toBe(4)
+  })
+
+  it('stays chat_only when no proposal tool was called', async () => {
+    const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: mock([json({ replyText: 'Let us plan it!', intent: 'plan_exam' })]).client })
+    expect(r.reply.intent).toBe('chat_only')
+    expect(r.reply.payload).toBeUndefined()
+  })
+
+  it('chat_only from the model no longer suppresses a successful proposal (intent is corrected)', async () => {
     const m = mock([toolTurn(call('propose_exam_plan', { subject: 'X', title: 'T', exam_date: '2026-12-21', topics: ['a'] })), json({ replyText: 'No problem, never mind.', intent: 'chat_only' })])
     const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
-    expect(r.reply.payload).toBeUndefined()
+    expect(r.reply.intent).toBe('plan_exam')
+    expect(r.reply.payload).toBeDefined()
   })
 
   it('exposes a proposed single item', async () => {
@@ -146,6 +237,21 @@ describe('runAgent', () => {
     const r = await runAgent({ message: 'add', snapshot: snap(), profile, client: m.client })
     expect(r.reply.intent).toBe('add_item')
     expect(r.proposedItem).toMatchObject({ date: TODAY, topicOrSection: 'Ex 7' })
+  })
+
+  it('exposes proposed subjects when updating the subject list via chat', async () => {
+    const m = mock([
+      toolTurn(call('propose_update_subjects', { add: ['Spanish'], remove: ['History'] })),
+      json({ replyText: 'Ready! Press Save subjects to update your list.', intent: 'update_subjects' })
+    ])
+    const r = await runAgent({
+      message: 'replace history with spanish',
+      snapshot: snap(),
+      profile: { ...profile, subjects: ['History', 'Biology', 'Maths'] },
+      client: m.client
+    })
+    expect(r.reply.intent).toBe('update_subjects')
+    expect(r.proposedSubjects).toEqual(['Biology', 'Maths', 'Spanish'])
   })
 
   it('show_widget sets targetMode and uiAction when there is no proposal', async () => {
@@ -206,10 +312,11 @@ describe('runAgent', () => {
   })
 })
 
-describe('extractJsonObject', () => {
-  it('finds JSON in noise and rejects garbage', () => {
-    expect(extractJsonObject('Here: {"a":1} thanks')).toEqual({ a: 1 })
-    expect(extractJsonObject('no json')).toBeUndefined()
-    expect(extractJsonObject('{broken')).toBeUndefined()
+describe('extractReplyText', () => {
+  it('returns plain text, unwraps legacy JSON replyText, and rejects broken JSON or empty', () => {
+    expect(extractReplyText('Hello Sam!')).toBe('Hello Sam!')
+    expect(extractReplyText('```json\n{"replyText":"Hi"}\n```')).toBe('Hi')
+    expect(extractReplyText('{broken')).toBeUndefined()
+    expect(extractReplyText('   ')).toBeUndefined()
   })
 })

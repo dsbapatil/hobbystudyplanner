@@ -1,25 +1,29 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 
-export const PIN_COOKIE = 'sp_auth'
-export const PIN_COOKIE_MAX_AGE = 60 * 60 * 24 * 90
+// Pure helpers (no Nuxt auto-imports) so they can be unit tested and mirrored by scripts/db-migrate.mjs.
+// Stored format: `saltHex:hashHex` (scrypt, 16-byte salt, 32-byte key).
 
-// Cookie value = HMAC-SHA256(key = secret, msg = pin). Changing the PIN or the secret invalidates old cookies.
-function cookieValueFor(pin: string): string {
-  const { sessionSecret, databaseUrl } = serverConfig()
-  return createHmac('sha256', sessionSecret || databaseUrl || 'study-planner').update(`pin:${pin}`).digest('hex')
+export const PIN_REGEX = /^\d{4}$/
+export const PIN_MAX_ATTEMPTS = 5
+export const PIN_LOCK_MS = 5 * 60 * 1000
+
+const KEY_LEN = 32
+
+export function isValidPinFormat(pin: unknown): pin is string {
+  return typeof pin === 'string' && PIN_REGEX.test(pin)
 }
 
-export function safeEqual(a: string, b: string): boolean {
-  const ha = createHmac('sha256', 'cmp').update(a).digest()
-  const hb = createHmac('sha256', 'cmp').update(b).digest()
-  return timingSafeEqual(ha, hb)
+export function hashPin(pin: string): string {
+  const salt = randomBytes(16)
+  return `${salt.toString('hex')}:${scryptSync(pin, salt, KEY_LEN).toString('hex')}`
 }
 
-export function makePinCookie(): string {
-  return cookieValueFor(serverConfig().appPin)
-}
-
-export function isValidPinCookie(value: string | undefined): boolean {
-  const { appPin } = serverConfig()
-  return !!appPin && !!value && safeEqual(value, cookieValueFor(appPin))
+export function verifyPin(pin: string, stored: string | null | undefined): boolean {
+  if (!stored) return false
+  const [saltHex, hashHex] = stored.split(':')
+  if (!saltHex || !hashHex || !/^[0-9a-f]+$/i.test(saltHex) || !/^[0-9a-f]+$/i.test(hashHex)) return false
+  const expected = Buffer.from(hashHex, 'hex')
+  if (expected.length !== KEY_LEN) return false
+  const actual = scryptSync(pin, Buffer.from(saltHex, 'hex'), KEY_LEN)
+  return timingSafeEqual(actual, expected)
 }

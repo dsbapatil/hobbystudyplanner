@@ -41,7 +41,7 @@ export function checkProposalRules(snapshot: ScheduleSnapshot, result: Pick<Agen
       }
       for (const [date, delta] of load) {
         const total = snapshot.items.filter((i) => i.scheduledDate === date && countsTowardCap(i)).length + delta
-        if (delta > 0 && total > maxSlotsFor(date, snapshot.overrides)) problems.push(`option ${opt.id}: ${date} would exceed the cap`)
+        if (delta > 0 && total > maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots)) problems.push(`option ${opt.id}: ${date} would exceed the cap`)
       }
     }
   }

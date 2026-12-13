@@ -5,17 +5,28 @@ import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/vue3'
 import { colorForSubject } from '#shared/utils/palette'
-import { checkPlacement, effectiveDayType } from '#shared/utils/rules'
+import { checkPlacement, effectiveDayType, isRestDay } from '#shared/utils/rules'
+
+const props = defineProps<{
+  focusExamId?: number
+  focusSubject?: string
+}>()
 
 const { t, locale } = useI18n()
-const { snapshot, surface, today, moveItem, setDayTypeRange, openTaskBook, notify, dispatch } = usePlanner()
+const { snapshot, surface, today, moveItem, setDayTypeRange, setDayCapacityRange, openTaskBook, notify, dispatch } = usePlanner()
 const { tt, errorText } = useUiText()
+
+const activeExamId = computed(() => props.focusExamId ?? surface.value?.scope?.examId)
+const activeSubject = computed(() => (props.focusSubject ?? surface.value?.scope?.subject ?? '').trim().toLowerCase())
+const hasScope = computed(() => activeExamId.value != null || activeSubject.value.length > 0)
 
 const calendar = ref<{ getApi: () => { changeView: (v: string) => void } } | null>(null)
 const isSmall = ref(false)
 const showVacation = ref(false)
 const vacationRange = reactive({ start: '', end: '' })
 const savingRange = ref(false)
+const customType = ref<'' | 'school' | 'weekend' | 'vacation'>('')
+const customSlots = ref<number | null>(null)
 
 watch(showVacation, (open) => {
   if (open) {
@@ -33,13 +44,49 @@ async function applyRange(dayType: 'vacation' | 'school') {
   if (ok) showVacation.value = false
 }
 
+async function applyRestRange() {
+  if (!vacationRange.start || !vacationRange.end || vacationRange.end < vacationRange.start) return
+  savingRange.value = true
+  const ok = await setDayCapacityRange(vacationRange.start, vacationRange.end, 0)
+  savingRange.value = false
+  if (ok) showVacation.value = false
+}
+
+const customValid = computed(
+  () => !!vacationRange.start && !!vacationRange.end && vacationRange.end >= vacationRange.start && (customType.value !== '' || typeof customSlots.value === 'number')
+)
+
+async function applyCustom() {
+  if (!customValid.value) return
+  savingRange.value = true
+  const slots = typeof customSlots.value === 'number' ? Math.min(20, Math.max(0, Math.round(customSlots.value))) : null
+  const type = customType.value || undefined
+  const ok =
+    slots != null
+      ? await setDayCapacityRange(vacationRange.start, vacationRange.end, slots, type)
+      : await setDayTypeRange(vacationRange.start, vacationRange.end, type!)
+  savingRange.value = false
+  if (ok) showVacation.value = false
+}
+
 const events = computed<EventInput[]>(() => {
   const s = snapshot.value
   if (!s) return []
+  const matchesItem = (i: { examId: number | null; subject: string }) => {
+    if (!hasScope.value) return true
+    if (activeExamId.value != null) return i.examId === activeExamId.value
+    return i.subject.trim().toLowerCase() === activeSubject.value
+  }
+  const matchesExam = (e: { id: number; subject: string }) => {
+    if (!hasScope.value) return true
+    if (activeExamId.value != null) return e.id === activeExamId.value
+    return e.subject.trim().toLowerCase() === activeSubject.value
+  }
   const items = s.items
     .filter((i) => i.status !== 'spillover')
     .map((i) => {
       const color = s.exams.find((e) => e.id === i.examId)?.color ?? colorForSubject(i.subject)
+      const dimmed = hasScope.value && !matchesItem(i)
       return {
         id: `item-${i.id}`,
         title: `${i.subject}: ${i.topicOrSection}`,
@@ -48,23 +95,27 @@ const events = computed<EventInput[]>(() => {
         backgroundColor: color,
         borderColor: color,
         editable: i.category !== 'homework' && i.status === 'pending',
-        classNames: [i.status === 'done' ? 'opacity-50 line-through' : '', i.category === 'homework' || i.status === 'done' ? 'not-draggable' : ''],
+        classNames: [
+          i.status === 'done' ? 'opacity-50 line-through' : '',
+          dimmed ? 'opacity-25' : '',
+          i.category === 'homework' || i.status === 'done' ? 'not-draggable' : ''
+        ],
         extendedProps: { itemId: i.id }
       } satisfies EventInput
     })
-  const exams = s.exams.map(
-    (e) =>
-      ({
-        id: `exam-${e.id}`,
-        title: `📝 ${e.subject}: ${e.title}`,
-        start: e.examDate,
-        allDay: true,
-        backgroundColor: e.color,
-        borderColor: '#e11d48',
-        editable: false,
-        classNames: ['font-bold', 'not-draggable']
-      }) satisfies EventInput
-  )
+  const exams = s.exams.map((e) => {
+    const dimmed = hasScope.value && !matchesExam(e)
+    return {
+      id: `exam-${e.id}`,
+      title: `📝 ${e.subject}: ${e.title}`,
+      start: e.examDate,
+      allDay: true,
+      backgroundColor: e.color,
+      borderColor: '#e11d48',
+      editable: false,
+      classNames: ['font-bold', 'not-draggable', dimmed ? 'opacity-25' : '']
+    } satisfies EventInput
+  })
   return [...exams, ...items]
 })
 
@@ -74,7 +125,7 @@ function dayClasses(date: string): string[] {
   const out: string[] = []
   const dt = effectiveDayType(date, s.overrides)
   if (dt === 'vacation') out.push('day-vacation')
-  else if (dt === 'weekend') out.push('day-off')
+  else if (dt === 'weekend' || isRestDay(date, s.overrides)) out.push('day-off')
   if (s.exams.some((e) => e.examDate === date)) out.push('is-exam')
   if (surface.value?.focusDate === date) out.push('is-focus')
   return out
@@ -168,10 +219,34 @@ onMounted(() => {
           class="btn btn-soft flex-1"
           type="button"
           :disabled="savingRange || !vacationRange.start || !vacationRange.end || vacationRange.end < vacationRange.start"
+          @click="applyRestRange()"
+        >
+          {{ t('ui.vacation.markRest') }}
+        </button>
+        <button
+          class="btn btn-soft flex-1"
+          type="button"
+          :disabled="savingRange || !vacationRange.start || !vacationRange.end || vacationRange.end < vacationRange.start"
           @click="applyRange('school')"
         >
           {{ t('ui.vacation.markSchool') }}
         </button>
+      </div>
+      <div class="grid gap-2 border-t border-slate-200 pt-2 sm:grid-cols-3 dark:border-slate-700">
+        <label class="text-xs font-semibold">
+          {{ t('ui.vacation.dayType') }}
+          <select v-model="customType" class="input mt-1">
+            <option value="">{{ t('ui.vacation.keepType') }}</option>
+            <option value="school">{{ t('ui.dayType.school') }}</option>
+            <option value="weekend">{{ t('ui.dayType.weekend') }}</option>
+            <option value="vacation">{{ t('ui.dayType.vacation') }}</option>
+          </select>
+        </label>
+        <label class="text-xs font-semibold">
+          {{ t('ui.vacation.blocks') }}
+          <input v-model.number="customSlots" type="number" min="0" max="20" step="1" class="input mt-1" :placeholder="t('ui.vacation.keepBlocks')" />
+        </label>
+        <button class="btn btn-primary self-end" type="button" :disabled="savingRange || !customValid" @click="applyCustom">{{ t('ui.vacation.apply') }}</button>
       </div>
     </div>
 

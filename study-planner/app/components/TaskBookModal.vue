@@ -4,7 +4,7 @@ import { colorForSubject } from '#shared/utils/palette'
 
 const { t, locale } = useI18n()
 const api = useApi()
-const { snapshot, activeTaskId, activeBookScope, closeTaskBook, openTaskBook, toggleDone, updateItemNotes, notify } = usePlanner()
+const { snapshot, activeTaskId, activeBookScope, closeTaskBook, openTaskBook, toggleDone, updateItem, updateItemNotes, removeItem, notify } = usePlanner()
 const { formatDate } = useUiText()
 
 const item = computed(() => snapshot.value?.items.find((i) => i.id === activeTaskId.value) ?? null)
@@ -38,6 +38,45 @@ const contextHeading = computed(() => {
   return t('ui.book.subjectTasks', { subject: item.value.subject, count })
 })
 
+// ----- Inline Title Rename & Delete -----
+const editingTitle = ref(false)
+const editingMeta = ref(false)
+const titleDraft = ref('')
+const titleSaving = ref(false)
+
+function startEditTitle() {
+  if (!item.value) return
+  titleDraft.value = item.value.topicOrSection
+  editingTitle.value = true
+}
+
+function cancelEditTitle() {
+  editingTitle.value = false
+  titleDraft.value = ''
+}
+
+async function saveTitle() {
+  if (!item.value || titleSaving.value) return
+  const next = titleDraft.value.trim()
+  if (!next) return
+  if (next === item.value.topicOrSection) {
+    cancelEditTitle()
+    return
+  }
+  titleSaving.value = true
+  const ok = await updateItem(item.value, { topicOrSection: next })
+  titleSaving.value = false
+  if (ok) cancelEditTitle()
+}
+
+async function deleteCurrentItem() {
+  if (!item.value) return
+  if (!window.confirm(t('ui.confirmDeleteItem', { topic: item.value.topicOrSection }))) return
+  const target = item.value
+  const ok = await removeItem(target)
+  if (ok) closeTaskBook()
+}
+
 // ----- Visual Notebook Blocks -----
 const blocks = ref<NoteBlock[]>([])
 const savedSerialized = ref('')
@@ -61,6 +100,8 @@ watch(
   item,
   (current) => {
     if (!current) return
+    editingTitle.value = false
+    editingMeta.value = false
     blocks.value = parseNoteBlocks(current.notes)
     savedSerialized.value = serializeNoteBlocks(blocks.value)
     activePanel.value = 'none'
@@ -201,11 +242,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       >
         <!-- Book Top Spine -->
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-          <div class="flex items-center gap-2.5">
-            <span class="size-3.5 rounded-full" :style="{ backgroundColor: color }" />
-            <span class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
+          <div class="flex min-w-0 flex-1 items-center gap-2.5">
+            <span class="size-3.5 shrink-0 rounded-full" :style="{ backgroundColor: color }" />
+            <span class="shrink-0 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
             <span class="text-slate-300 dark:text-slate-600">/</span>
-            <h2 class="text-base font-bold sm:text-lg">{{ item.topicOrSection }}</h2>
+            <form v-if="editingTitle" class="flex min-w-0 flex-1 items-center gap-1.5" @submit.prevent="saveTitle" @keydown.esc.stop="cancelEditTitle">
+              <input v-model="titleDraft" class="input !min-h-9 min-w-0 flex-1 text-sm" :aria-label="t('ui.draft.topic')" />
+              <button class="btn btn-primary !min-h-9 !px-3 text-xs" type="submit" :disabled="titleSaving || !titleDraft.trim()">{{ t('ui.save') }}</button>
+              <button class="btn btn-soft !min-h-9 !px-2.5 text-xs" type="button" @click="cancelEditTitle">✕</button>
+            </form>
+            <template v-else>
+              <h2 class="truncate text-base font-bold sm:text-lg">{{ item.topicOrSection }}</h2>
+              <button
+                class="btn btn-soft !min-h-8 shrink-0 !px-2.5 text-xs"
+                type="button"
+                :aria-label="t('ui.edit')"
+                :title="t('ui.edit')"
+                @click="startEditTitle"
+              >
+                ✎
+              </button>
+            </template>
           </div>
           <div class="flex items-center gap-2">
             <button
@@ -229,19 +286,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">
                   {{ t(`ui.category.${item.category}`) }}
                 </span>
-                <span class="text-xs text-slate-500 dark:text-slate-400">{{ formatDate(item.scheduledDate) }}</span>
+                <span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  {{ formatDate(item.scheduledDate) }}
+                  <button
+                    class="rounded-full px-1.5 py-0.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
+                    type="button"
+                    @click="editingMeta = !editingMeta"
+                  >
+                    {{ editingMeta ? t('ui.cancel') : t('ui.item.editDetails') }}
+                  </button>
+                </span>
               </div>
+              <ItemMetaEditor v-if="editingMeta" :item="item" @saved="editingMeta = false" @cancel="editingMeta = false" />
               <p v-if="exam" class="text-xs font-medium text-rose-600 dark:text-rose-300">
                 🎯 {{ exam.title }} ({{ formatDate(exam.examDate) }})
               </p>
-              <button
-                class="btn w-full !min-h-10 text-xs"
-                :class="item.status === 'done' ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'btn-soft'"
-                type="button"
-                @click="toggleDone(item)"
-              >
-                {{ item.status === 'done' ? `✓ ${t('ui.book.done')}` : t('ui.checklist.tick') }}
-              </button>
+              <div class="flex gap-2">
+                <button
+                  class="btn flex-1 !min-h-10 text-xs"
+                  :class="item.status === 'done' ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'btn-soft'"
+                  type="button"
+                  @click="toggleDone(item)"
+                >
+                  {{ item.status === 'done' ? `✓ ${t('ui.book.done')}` : t('ui.checklist.tick') }}
+                </button>
+                <button
+                  class="btn btn-danger !min-h-10 !px-3 text-xs"
+                  type="button"
+                  :aria-label="t('ui.remove')"
+                  :title="t('ui.remove')"
+                  @click="deleteCurrentItem"
+                >
+                  {{ t('ui.remove') }}
+                </button>
+              </div>
             </div>
 
             <div class="space-y-1.5">

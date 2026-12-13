@@ -3,4 +3,5 @@
 DROP TABLE IF EXISTS study_items;
 DROP TABLE IF EXISTS exams;
 DROP TABLE IF EXISTS calendar_days;
-DROP TABLE IF EXISTS student_profile;
+DROP TABLE IF EXISTS student_memories;
+DROP TABLE IF EXISTS student_profile CASCADE;
