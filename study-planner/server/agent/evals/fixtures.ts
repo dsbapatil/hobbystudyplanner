@@ -1,0 +1,57 @@
+import type { Exam, ScheduleSnapshot, StudentProfile, StudyItem, CalendarDayOverride } from '../../../shared/types/planner'
+import { dateRange } from '../../../shared/utils/dates'
+import data from './cases.json'
+
+interface FixtureJson {
+  today: string
+  overrides: CalendarDayOverride[]
+  exams: Exam[]
+  items: StudyItem[]
+  fill?: Array<{ from: string; to: string; count: number; examId: number; subject: string }>
+}
+
+export interface EvalExpect {
+  intent?: string
+  noProposal?: boolean
+  toolsCalledAll?: string[]
+  toolsCalledAny?: string[]
+  toolsNotCalled?: string[]
+  unscheduledMin?: number
+  language?: 'en' | 'nl'
+  replyMustMatch?: string
+  replyMustNotMatch?: string
+}
+
+export interface EvalCase {
+  id: string
+  fixture: string
+  profile: string
+  message: string
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  expect: EvalExpect
+}
+
+export function loadFixture(name: string): ScheduleSnapshot {
+  const fx = (data.fixtures as unknown as Record<string, FixtureJson>)[name]
+  if (!fx) throw new Error(`Unknown fixture ${name}`)
+  const items: StudyItem[] = structuredClone(fx.items)
+  let nextId = Math.max(1000, ...items.map((i) => i.id + 1))
+  for (const f of fx.fill ?? []) {
+    for (const date of dateRange(f.from, f.to)) {
+      for (let k = 0; k < f.count; k++) {
+        items.push({ id: nextId++, scheduledDate: date, subject: f.subject, category: 'exam_prep', topicOrSection: `Filler ${k + 1}`, status: 'pending', examId: f.examId })
+      }
+    }
+  }
+  return { today: fx.today, overrides: structuredClone(fx.overrides), exams: structuredClone(fx.exams), items }
+}
+
+export function loadProfile(name: string): StudentProfile {
+  const p = (data.profiles as unknown as Record<string, StudentProfile>)[name]
+  if (!p) throw new Error(`Unknown profile ${name}`)
+  return structuredClone(p)
+}
+
+export const FIXTURE_NAMES = Object.keys(data.fixtures)
+export const PROFILE_NAMES = Object.keys(data.profiles)
+export const EVAL_CASES = data.cases as unknown as EvalCase[]

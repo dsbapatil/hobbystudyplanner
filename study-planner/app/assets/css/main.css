@@ -1,0 +1,55 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+:root { color-scheme: light dark; }
+body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100; }
+
+.card { @apply rounded-3xl bg-white p-4 text-slate-900 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700; }
+.btn { @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-50; }
+.btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
+.btn-soft { @apply bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }
+.btn-danger { @apply bg-rose-100 text-rose-700 hover:bg-rose-200 dark:bg-rose-900/40 dark:text-rose-200; }
+.input { @apply min-h-11 w-full rounded-2xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500; }
+
+/* FullCalendar tweaks */
+.fc {
+  --fc-border-color: rgb(148 163 184 / 0.35);
+  --fc-today-bg-color: rgb(99 102 241 / 0.12);
+  --fc-page-bg-color: transparent;
+  --fc-neutral-bg-color: rgb(148 163 184 / 0.12);
+  --fc-button-bg-color: #4f46e5;
+  --fc-button-border-color: #4f46e5;
+  --fc-button-hover-bg-color: #4338ca;
+  --fc-button-hover-border-color: #4338ca;
+  --fc-button-active-bg-color: #3730a3;
+  --fc-button-active-border-color: #3730a3;
+}
+.fc .fc-event { cursor: pointer; border-radius: 6px; font-size: 0.7rem; }
+.fc .fc-event.not-draggable { cursor: default; }
+.fc .fc-daygrid-day.day-off { background: rgb(148 163 184 / 0.14); }
+.fc .fc-daygrid-day.day-vacation { background: rgb(245 158 11 / 0.16); }
+.fc .fc-daygrid-day.is-exam { box-shadow: inset 0 0 0 2px rgb(244 63 94 / 0.7); }
+.fc .fc-daygrid-day.is-focus { background: rgb(99 102 241 / 0.18); }
+.fc .fc-toolbar-title { font-size: 1.05rem; }
+.fc .fc-button { min-height: 2.25rem; }
+
+.modal-enter-active, .modal-leave-active { transition: opacity 0.2s ease; }
+.modal-enter-from, .modal-leave-to { opacity: 0; }
+
+/* Formatted book notes typography */
+.prose-note { @apply space-y-3 text-sm leading-relaxed text-slate-800 dark:text-slate-100; }
+.prose-note h1 { @apply text-xl font-extrabold; }
+.prose-note h2 { @apply border-b border-slate-200 pb-1 text-lg font-bold dark:border-slate-700; }
+.prose-note h3 { @apply text-base font-bold; }
+.prose-note ul { @apply list-disc space-y-1 pl-5; }
+.prose-note ol { @apply list-decimal space-y-1 pl-5; }
+.prose-note blockquote { @apply rounded-r-xl border-l-4 border-indigo-400 bg-indigo-50/70 px-3 py-2 italic dark:bg-indigo-950/40; }
+.prose-note code { @apply rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-xs dark:bg-slate-700; }
+.prose-note pre { @apply overflow-x-auto rounded-xl bg-slate-900 p-3 text-xs text-slate-100; }
+.prose-note pre code { @apply bg-transparent p-0 text-inherit; }
+.prose-note table { @apply w-full border-collapse text-xs; }
+.prose-note th, .prose-note td { @apply border border-slate-300 px-2 py-1 dark:border-slate-600; }
+.prose-note th { @apply bg-slate-100 font-bold dark:bg-slate-800; }
+.prose-note mark { @apply rounded bg-amber-200/80 px-1 text-slate-900; }
+.prose-note:empty::before { content: attr(data-placeholder); @apply text-slate-400; }
+.tool-btn { @apply rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }

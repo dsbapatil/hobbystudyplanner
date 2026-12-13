@@ -1,0 +1,257 @@
+{
+  "banner": {
+    "dayComplete": "Day complete! Streak: {streak} in a row.",
+    "weekendMode": "Weekend mode: homework and next-day prep are hidden. Your slots are for exam prep.",
+    "vacationMode": "Vacation mode: homework and next-day prep are hidden. Your slots are for exam prep.",
+    "behind": "A few topics ({count}) from earlier still need a new spot.",
+    "behindExam": "A few topics ({count}) from earlier still need a new spot. Your next exam is {examSubject} on {examDate}.",
+    "allCaughtUp": "All caught up. Nice!",
+    "planUpdated": "Plan updated. You are back on track!",
+    "examSaved": "Exam plan saved to your calendar.",
+    "dayFull": "{date} is full. Try another day, or ask me to find a slot.",
+    "newExam": "New exam: add the subject, date and topics, and I will spread them out for you.",
+    "didntFinish": "No worries. Here is where today's leftovers can go.",
+    "nothingToMove": "Nothing to move today. Homework stays on its day and prep is optional.",
+    "allDoneToday": "Everything for today is already done!",
+    "agentDraft": "Draft plan for {subject}: check it, then save it to your calendar.",
+    "agentReshuffle": "Here are some ways to fit things in."
+  },
+  "assistant": {
+    "dayComplete": "Great work today. Want a peek at tomorrow?",
+    "pickPlan": "Pick the plan that feels right. You can always change it later.",
+    "pasteTopics": "Tip: paste your topic list, one per line."
+  },
+  "reshuffle": {
+    "fillNext": {
+      "title": "Catch up soon",
+      "desc": "Use the next free slots. {placed} of {total} fit before the deadline, the last one on {lastDate}. Anything that does not fit goes to your catch-up list."
+    },
+    "spread": {
+      "title": "Spread it out",
+      "desc": "At most one extra topic per day, so no day feels heavy. {placed} of {total} fit before the deadline."
+    },
+    "park": {
+      "title": "Park for now",
+      "desc": "Move all {total} to your catch-up list and decide later."
+    }
+  },
+  "error": {
+    "in_past": "That day is already in the past.",
+    "homework_fixed": "Homework has to be done on its own day.",
+    "category_not_allowed": "That only happens on school days.",
+    "day_full": "That day already has its {max} study slots filled.",
+    "after_exam_deadline": "This has to be done before the {subject} exam.",
+    "exam_missing": "Exam prep needs an exam.",
+    "unknown_item": "I could not find that item.",
+    "not_allowed": "That is not allowed.",
+    "generic": "Something went wrong. Please try again.",
+    "network": "Could not reach the server.",
+    "pin_required": "Please enter your PIN.",
+    "bad_pin": "That PIN is not right.",
+    "too_many_attempts": "Too many tries. Wait a minute.",
+    "not_found": "I could not find that.",
+    "validation": "Please check what you filled in.",
+    "bad_request": "Please check what you filled in.",
+    "server_error": "The server had a problem. Try again in a moment.",
+    "conflict": "That plan no longer fits. Please try again.",
+    "exam_in_past": "The exam date is in the past.",
+    "nothing_to_update": "Nothing to update."
+  },
+  "ui": {
+    "appName": "Study Planner",
+    "hi": "Hi {name}!",
+    "streak": "Study streak (days)",
+    "language": "Language",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "dismiss": "Dismiss",
+    "cancel": "Cancel",
+    "save": "Save",
+    "remove": "Remove",
+    "close": "Close",
+    "retry": "Try again",
+    "dayType": {
+      "school": "School day",
+      "weekend": "Weekend",
+      "vacation": "Vacation"
+    },
+    "vacation": {
+      "button": "🏖 Vacation days",
+      "from": "From",
+      "to": "To",
+      "markVacation": "Mark as vacation",
+      "markSchool": "Mark as school days",
+      "saved": "Updated {count} day(s).",
+      "parked": "Updated! {count} homework/prep item(s) moved to catch-up list."
+    },
+    "capacity": {
+      "makeVacation": "Make it a vacation day",
+      "makeSchool": "Make it a school day",
+      "slots": "{used} of {max} study slots used",
+      "free": "{count} slots free",
+      "full": "All slots taken"
+    },
+    "category": {
+      "homework": "Homework",
+      "next_day_prep": "Next-day prep",
+      "exam_prep": "Exam prep"
+    },
+    "checklist": {
+      "title": "{date}",
+      "masked": "Homework and next-day prep are hidden on weekends and vacation days.",
+      "empty": "Nothing planned. Enjoy the free time or add something.",
+      "tick": "Mark as done",
+      "untick": "Mark as not done",
+      "park": "Park",
+      "didntFinish": "I didn't finish everything"
+    },
+    "add": {
+      "button": "+ Add",
+      "category": "Type",
+      "date": "Date",
+      "exam": "Exam",
+      "pickExam": "Pick an exam",
+      "subject": "Subject",
+      "topic": "What do you need to do?",
+      "submit": "Add to plan",
+      "fillAll": "Please fill in everything."
+    },
+    "catchup": {
+      "title": "Catch-up list ({count})",
+      "reschedule": "Move to {date}",
+      "noSlot": "No free slot before the deadline"
+    },
+    "reshuffle": {
+      "title": "Pick a plan",
+      "none": "No plans available right now.",
+      "parked": "catch-up list",
+      "more": "... and {count} more",
+      "unplaced": "{count} will not fit and go to your catch-up list",
+      "apply": "Use this plan",
+      "dismiss": "Not now"
+    },
+    "draft": {
+      "title": "New exam",
+      "subject": "Subject (e.g. Biology)",
+      "examTitle": "Exam title (e.g. Chapter 3 test)",
+      "examDate": "Exam date",
+      "quickTopicPlaceholder": "Add a topic or section (e.g. 3.1 Linear equations) and press Enter",
+      "bulkPaste": "Or paste a list of topics",
+      "topicsPlaceholder": "Topics, one per line or comma separated (e.g. 3.1, 3.4, 3.5)",
+      "spread": "Auto-spread dates",
+      "needDate": "Pick a subject and a future exam date first.",
+      "topic": "Topic",
+      "date": "Study date",
+      "needsDate": "Needs a date",
+      "doesntFit": "Does not fit on this day",
+      "addRow": "+ Add topic",
+      "save": "Save to calendar",
+      "dropped": "{count} topics had no free slot and were left out."
+    },
+    "assistant": {
+      "hello": "Hi! How can I help?",
+      "open": "Open assistant",
+      "collapse": "Collapse assistant",
+      "addExam": "+ Add exam",
+      "wrapUp": "Wrap up day",
+      "wrapUpMsg": "Help me wrap up my day.",
+      "tired": "I'm tired",
+      "tiredMsg": "I'm tired today, can we go easy?",
+      "placeholder": "Ask me anything...",
+      "soon": "The assistant is coming soon. The planner works without it for now.",
+      "failed": "The assistant could not answer. Try again.",
+      "itemAdded": "Added to your plan!"
+    },
+    "nav": {
+      "calendar": "Calendar",
+      "exams": "Exams",
+      "notes": "Notes"
+    },
+    "checkin": {
+      "title": "Today's school check-in",
+      "subtitle": "Add your homework and tomorrow's lessons so your day is set. No 3-item limit for school tasks!",
+      "viaChat": "💬 Add via chat",
+      "skip": "Skip for today",
+      "homeworkQ": "What homework was given today?",
+      "prepQ": "What will be taught tomorrow?",
+      "homeworkPlaceholder": "e.g. Chapter 4 exercises 1–5",
+      "prepPlaceholder": "e.g. Read section 5.2 before class",
+      "addMore": "Add more",
+      "save": "Add {count} task(s) to today",
+      "saved": "Added {count} task(s) to today's plan!"
+    },
+    "notes": {
+      "nav": "Notes",
+      "edit": "Add or edit notes",
+      "placeholder": "Notes (formulas, page numbers, questions, key points...)",
+      "saved": "Notes saved.",
+      "pageTitle": "Subject & Section Notes",
+      "pageSubtitle": "Review and edit your notes grouped by subject and topic.",
+      "back": "Back to Calendar",
+      "allSubjects": "All subjects",
+      "search": "Search subjects, topics or notes...",
+      "onlyWithNotes": "Only items with notes",
+      "empty": "No matching tasks or notes yet."
+    },
+    "examDashboard": {
+      "title": "Exam Progress Dashboard",
+      "subtitle": "Track your exam prep progress and review notes for every topic in scope.",
+      "overall": "Overall exam prep progress",
+      "daysLeft": "{count} day(s) left",
+      "passed": "Exam passed",
+      "progress": "{done} of {total} topics done",
+      "notesCount": "{count} topic(s) with notes",
+      "overdueCount": "{count} need rescheduling",
+      "showTopics": "Show topics & notes",
+      "hideTopics": "Hide topics",
+      "noTopics": "No study topics linked to this exam yet."
+    },
+    "book": {
+      "open": "Book view",
+      "done": "Completed",
+      "dayTasks": "Tasks on {date} ({count})",
+      "examTasks": "{exam} topics ({count})",
+      "subjectTasks": "{subject} tasks ({count})",
+      "addFormula": "Formula",
+      "addDiagram": "Diagram",
+      "aiSummary": "AI Study Notes",
+      "formulaPromptLabel": "Describe the formula in plain words — AI will write it for you:",
+      "formulaPlaceholder": "e.g. quadratic formula, area of a triangle, Ohm's law...",
+      "aiWrite": "Write with AI",
+      "diagramPromptLabel": "Describe the diagram you want — AI will draw it for you:",
+      "diagramPlaceholder": "e.g. water cycle, stages of mitosis, steps to solve an equation...",
+      "aiDraw": "Draw with AI",
+      "quickPick": "Or quick pick:",
+      "canvasPlaceholder": "Start typing your study notes here... Highlight text to make it bold, italic, or highlighted, or click Formula / Diagram above!",
+      "clickToAddNotes": "No notes yet — click to open notebook & add notes, formulas, or diagrams."
+    },
+    "exams": {
+      "open": "Exams",
+      "title": "Your exams",
+      "empty": "No exams yet.",
+      "confirmDelete": "Delete this exam and its unfinished study items?",
+      "overdue": "{count} study items now fall on or after the exam. Check your plan."
+    },
+    "loadError": {
+      "title": "Could not load your planner",
+      "body": "Something went wrong while loading. Check your connection and try again."
+    },
+    "pin": {
+      "title": "Enter your PIN",
+      "label": "PIN",
+      "submit": "Unlock"
+    },
+    "profile": {
+      "title": "Your profile",
+      "welcome": "Welcome! Tell me about you",
+      "name": "Name",
+      "schoolYear": "School year",
+      "subjects": "Subjects (comma separated)",
+      "subjectsHint": "Maths, English, Biology",
+      "notes": "Notes for the assistant",
+      "notesHint": "e.g. finds maths hard, prefers short sessions",
+      "saved": "Profile saved."
+    }
+  }
+}

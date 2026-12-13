@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  checkPlacement, dayInfo, dayLoad, deadlineFor, defaultDayType, DAILY_SLOT_CAP, effectiveDayType,
+  isCategoryAllowed, isDayComplete, isOverdue, maxSlotsFor, nextSchoolDay, overdueItems, visibleItemsOn
+} from '../../shared/utils/rules'
+import { TODAY, exam, item, resetIds, snap } from './helpers'
+
+beforeEach(resetIds)
+
+describe('day types and caps', () => {
+  it('uses weekday defaults', () => {
+    expect(defaultDayType('2026-12-14')).toBe('school')
+    expect(defaultDayType('2026-12-19')).toBe('weekend')
+    expect(defaultDayType('2026-12-20')).toBe('weekend')
+    expect(maxSlotsFor(TODAY, [])).toBe(DAILY_SLOT_CAP)
+    expect(DAILY_SLOT_CAP).toBe(3)
+  })
+  it('applies overrides', () => {
+    const overrides = [{ date: '2026-12-19', dayType: 'school' as const, maxSlots: 1 }, { date: TODAY, dayType: 'vacation' as const, maxSlots: 3 }]
+    expect(effectiveDayType('2026-12-19', overrides)).toBe('school')
+    expect(maxSlotsFor('2026-12-19', overrides)).toBe(1)
+    expect(effectiveDayType(TODAY, overrides)).toBe('vacation')
+    expect(nextSchoolDay('2026-12-18', overrides)).toBe('2026-12-19')
+  })
+  it('masks categories on non-school days', () => {
+    expect(isCategoryAllowed('homework', 'school')).toBe(true)
+    expect(isCategoryAllowed('homework', 'weekend')).toBe(false)
+    expect(isCategoryAllowed('next_day_prep', 'vacation')).toBe(false)
+    expect(isCategoryAllowed('exam_prep', 'weekend')).toBe(true)
+    const s = snap({ items: [item({ scheduledDate: '2026-12-19' }), item({ scheduledDate: '2026-12-19', category: 'exam_prep', examId: 1 })] })
+    expect(visibleItemsOn('2026-12-19', s)).toHaveLength(1)
+  })
+  it('does not count spillover toward the cap', () => {
+    const items = [item(), item({ status: 'spillover' }), item({ status: 'done' })]
+    expect(dayLoad(TODAY, items)).toBe(2)
+    expect(dayInfo(TODAY, snap({ items }))).toMatchObject({ used: 2, free: 1, maxSlots: 3, dayType: 'school' })
+  })
+})
+
+describe('overdue and completion', () => {
+  it('only pending past items are overdue', () => {
+    const a = item({ scheduledDate: '2026-12-13' })
+    const b = item({ scheduledDate: '2026-12-13', status: 'done' })
+    const c = item({ scheduledDate: '2026-12-13', status: 'spillover' })
+    expect(isOverdue(a, TODAY)).toBe(true)
+    expect(overdueItems(snap({ items: [a, b, c] }))).toEqual([a])
+  })
+  it('day complete ignores optional prep and parked items; empty days are not complete', () => {
+    expect(isDayComplete(TODAY, [])).toBe(false)
+    const done = item({ status: 'done' })
+    expect(isDayComplete(TODAY, [done, item({ category: 'next_day_prep' }), item({ status: 'spillover' })])).toBe(true)
+    expect(isDayComplete(TODAY, [done, item()])).toBe(false)
+    expect(isDayComplete(TODAY, [item({ category: 'next_day_prep', status: 'done' })])).toBe(false)
+  })
+})
+
+describe('checkPlacement', () => {
+  const ex = exam({ id: 1, examDate: '2026-12-21' })
+  const prep = { category: 'exam_prep' as const, examId: 1 }
+
+  it('rejects the past', () => {
+    expect(checkPlacement(prep, '2026-12-13', snap({ exams: [ex] }))).toMatchObject({ ok: false, error: 'in_past', message: { key: 'error.in_past' } })
+  })
+  it('keeps homework on its own day', () => {
+    const hw = item({ scheduledDate: TODAY })
+    const s = snap({ items: [hw] })
+    expect(checkPlacement({ category: 'homework', examId: null, itemId: hw.id }, '2026-12-15', s).error).toBe('homework_fixed')
+    expect(checkPlacement({ category: 'homework', examId: null, itemId: hw.id }, TODAY, s).ok).toBe(true)
+    // A brand new homework item can be placed on a different school day.
+    expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-15', s).ok).toBe(true)
+  })
+  it('blocks homework and prep on non-school days but not exam prep', () => {
+    const s = snap({ exams: [ex] })
+    expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-19', s).error).toBe('category_not_allowed')
+    expect(checkPlacement({ category: 'next_day_prep', examId: null }, '2026-12-20', s).error).toBe('category_not_allowed')
+    expect(checkPlacement(prep, '2026-12-19', s).ok).toBe(true)
+  })
+  it('requires exam prep to be strictly before the exam', () => {
+    const s = snap({ exams: [ex] })
+    expect(checkPlacement(prep, '2026-12-20', s).ok).toBe(true)
+    expect(checkPlacement(prep, '2026-12-21', s)).toMatchObject({ ok: false, error: 'after_exam_deadline' })
+    expect(checkPlacement({ category: 'exam_prep', examId: 99 }, TODAY, s).error).toBe('exam_missing')
+    expect(deadlineFor(prep, s)).toBe('2026-12-20')
+    expect(deadlineFor({ category: 'homework', examId: null }, s)).toBeNull()
+  })
+  it('blocks full days, counting reservations, but not the item\'s own slot', () => {
+    const items = [item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15', category: 'exam_prep', examId: 1 })]
+    const s = snap({ exams: [ex], items })
+    expect(checkPlacement(prep, '2026-12-15', s).error).toBe('day_full')
+    expect(checkPlacement({ ...prep, itemId: items[2]!.id }, '2026-12-15', s).ok).toBe(true)
+    const withSpill = snap({ exams: [ex], items: [...items.slice(0, 2), item({ scheduledDate: '2026-12-15', status: 'spillover' })] })
+    expect(checkPlacement(prep, '2026-12-15', withSpill).ok).toBe(true)
+    expect(checkPlacement(prep, '2026-12-15', withSpill, new Map([['2026-12-15', 1]])).error).toBe('day_full')
+  })
+  it('honours a per-date maxSlots override', () => {
+    const s = snap({ exams: [ex], overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }] })
+    expect(checkPlacement(prep, '2026-12-16', s).error).toBe('day_full')
+  })
+  it('allows homework and next-day prep on school days without a 3-item cap', () => {
+    const fullDay = [1, 2, 3].map(() => item({ scheduledDate: '2026-12-15', category: 'homework' }))
+    const s = snap({ exams: [ex], items: fullDay })
+    expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-15', s).ok).toBe(true)
+    expect(checkPlacement({ category: 'next_day_prep', examId: null }, '2026-12-15', s).ok).toBe(true)
+    expect(checkPlacement(prep, '2026-12-15', s).error).toBe('day_full')
+  })
+})

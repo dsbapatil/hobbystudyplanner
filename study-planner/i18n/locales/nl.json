@@ -1,0 +1,257 @@
+{
+  "banner": {
+    "dayComplete": "Dag klaar! Streak: {streak} op rij.",
+    "weekendMode": "Weekendmodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je plekken zijn voor toetsvoorbereiding.",
+    "vacationMode": "Vakantiemodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je plekken zijn voor toetsvoorbereiding.",
+    "behind": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben.",
+    "behindExam": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben. Je volgende toets is {examSubject} op {examDate}.",
+    "allCaughtUp": "Helemaal bij! Top!",
+    "planUpdated": "Planning aangepast. Je ligt weer op schema!",
+    "examSaved": "Toetsplanning opgeslagen in je agenda.",
+    "dayFull": "{date} zit vol. Kies een andere dag, of vraag me een plek te zoeken.",
+    "newExam": "Nieuwe toets: vul het vak, de datum en de onderwerpen in, dan verdeel ik ze voor je.",
+    "didntFinish": "Geen zorgen. Hier kan wat van vandaag nog heen.",
+    "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding is optioneel.",
+    "allDoneToday": "Alles voor vandaag is al klaar!",
+    "agentDraft": "Conceptplanning voor {subject}: check hem en sla hem daarna op in je agenda.",
+    "agentReshuffle": "Zo kun je alles inplannen."
+  },
+  "assistant": {
+    "dayComplete": "Goed gedaan vandaag. Wil je een voorproefje van morgen?",
+    "pickPlan": "Kies het plan dat goed voelt. Je kunt het later altijd nog aanpassen.",
+    "pasteTopics": "Tip: plak je lijst met onderwerpen, een per regel."
+  },
+  "reshuffle": {
+    "fillNext": {
+      "title": "Snel bijwerken",
+      "desc": "Gebruik de eerstvolgende vrije plekken. {placed} van de {total} passen voor de deadline, de laatste op {lastDate}. Wat niet past gaat naar je inhaallijst."
+    },
+    "spread": {
+      "title": "Verspreiden",
+      "desc": "Hooguit een extra onderwerp per dag, zodat geen dag zwaar voelt. {placed} van de {total} passen voor de deadline."
+    },
+    "park": {
+      "title": "Even parkeren",
+      "desc": "Zet alle {total} op je inhaallijst en beslis later."
+    }
+  },
+  "error": {
+    "in_past": "Die dag is al voorbij.",
+    "homework_fixed": "Huiswerk moet op zijn eigen dag gemaakt worden.",
+    "category_not_allowed": "Dat kan alleen op schooldagen.",
+    "day_full": "Die dag heeft al {max} volle studieplekken.",
+    "after_exam_deadline": "Dit moet klaar zijn voor de toets van {subject}.",
+    "exam_missing": "Toetsvoorbereiding heeft een toets nodig.",
+    "unknown_item": "Ik kan dat onderdeel niet vinden.",
+    "not_allowed": "Dat mag niet.",
+    "generic": "Er ging iets mis. Probeer het opnieuw.",
+    "network": "Kon de server niet bereiken.",
+    "pin_required": "Voer je pincode in.",
+    "bad_pin": "Die pincode klopt niet.",
+    "too_many_attempts": "Te veel pogingen. Wacht een minuut.",
+    "not_found": "Ik kon dat niet vinden.",
+    "validation": "Check wat je hebt ingevuld.",
+    "bad_request": "Check wat je hebt ingevuld.",
+    "server_error": "De server had een probleem. Probeer het zo opnieuw.",
+    "conflict": "Dat plan past niet meer. Probeer het opnieuw.",
+    "exam_in_past": "De toetsdatum is al voorbij.",
+    "nothing_to_update": "Niets om bij te werken."
+  },
+  "ui": {
+    "appName": "Studieplanner",
+    "hi": "Hoi {name}!",
+    "streak": "Studiestreak (dagen)",
+    "language": "Taal",
+    "today": "Vandaag",
+    "tomorrow": "Morgen",
+    "yesterday": "Gisteren",
+    "dismiss": "Sluiten",
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "remove": "Verwijderen",
+    "close": "Sluiten",
+    "retry": "Probeer opnieuw",
+    "dayType": {
+      "school": "Schooldag",
+      "weekend": "Weekend",
+      "vacation": "Vakantie"
+    },
+    "vacation": {
+      "button": "🏖 Vakantiedagen",
+      "from": "Van",
+      "to": "Tot en met",
+      "markVacation": "Markeer als vakantie",
+      "markSchool": "Markeer als schooldagen",
+      "saved": "{count} dag(en) bijgewerkt.",
+      "parked": "Bijgewerkt! {count} huiswerk-/voorbereidingsitem(s) naar inhaallijst verplaatst."
+    },
+    "capacity": {
+      "makeVacation": "Maak er een vakantiedag van",
+      "makeSchool": "Maak er een schooldag van",
+      "slots": "{used} van {max} studieplekken gebruikt",
+      "free": "{count} plekken vrij",
+      "full": "Alle plekken zijn vol"
+    },
+    "category": {
+      "homework": "Huiswerk",
+      "next_day_prep": "Voorbereiding voor morgen",
+      "exam_prep": "Toetsvoorbereiding"
+    },
+    "checklist": {
+      "title": "{date}",
+      "masked": "Huiswerk en voorbereiding voor morgen zijn verborgen in het weekend en op vakantiedagen.",
+      "empty": "Niets gepland. Geniet van je vrije tijd of voeg iets toe.",
+      "tick": "Markeer als klaar",
+      "untick": "Markeer als niet klaar",
+      "park": "Parkeren",
+      "didntFinish": "Ik ben niet alles af gekomen"
+    },
+    "add": {
+      "button": "+ Toevoegen",
+      "category": "Soort",
+      "date": "Datum",
+      "exam": "Toets",
+      "pickExam": "Kies een toets",
+      "subject": "Vak",
+      "topic": "Wat moet je doen?",
+      "submit": "Zet in planning",
+      "fillAll": "Vul alles in."
+    },
+    "catchup": {
+      "title": "Inhaallijst ({count})",
+      "reschedule": "Verplaats naar {date}",
+      "noSlot": "Geen vrije plek voor de deadline"
+    },
+    "reshuffle": {
+      "title": "Kies een plan",
+      "none": "Er zijn nu geen plannen beschikbaar.",
+      "parked": "inhaallijst",
+      "more": "... en nog {count}",
+      "unplaced": "{count} passen niet en gaan naar je inhaallijst",
+      "apply": "Gebruik dit plan",
+      "dismiss": "Nu niet"
+    },
+    "draft": {
+      "title": "Nieuwe toets",
+      "subject": "Vak (bijv. Biologie)",
+      "examTitle": "Naam van de toets (bijv. Hoofdstuk 3)",
+      "examDate": "Toetsdatum",
+      "quickTopicPlaceholder": "Voeg een onderwerp toe (bijv. 3.1 Vergelijkingen) en druk op Enter",
+      "bulkPaste": "Of plak een lijst met onderwerpen",
+      "topicsPlaceholder": "Onderwerpen, een per regel of met komma's (bijv. 3.1, 3.4, 3.5)",
+      "spread": "Verdeel datums automatisch",
+      "needDate": "Kies eerst een vak en een toetsdatum in de toekomst.",
+      "topic": "Onderwerp",
+      "date": "Studiedatum",
+      "needsDate": "Heeft een datum nodig",
+      "doesntFit": "Past niet op deze dag",
+      "addRow": "+ Onderwerp toevoegen",
+      "save": "Opslaan in agenda",
+      "dropped": "{count} onderwerpen hadden geen vrije plek en zijn weggelaten."
+    },
+    "assistant": {
+      "hello": "Hoi! Waar kan ik mee helpen?",
+      "open": "Open assistent",
+      "collapse": "Assistent inklappen",
+      "addExam": "+ Toets toevoegen",
+      "wrapUp": "Dag afronden",
+      "wrapUpMsg": "Help me mijn dag af te ronden.",
+      "tired": "Ik ben moe",
+      "tiredMsg": "Ik ben moe vandaag, kunnen we het rustig aan doen?",
+      "placeholder": "Vraag me iets...",
+      "soon": "De assistent komt binnenkort. De planner werkt voorlopig ook zonder.",
+      "failed": "De assistent kon niet antwoorden. Probeer het opnieuw.",
+      "itemAdded": "Toegevoegd aan je planning!"
+    },
+    "nav": {
+      "calendar": "Agenda",
+      "exams": "Toetsen",
+      "notes": "Notities"
+    },
+    "checkin": {
+      "title": "Schooldag check-in",
+      "subtitle": "Voeg je huiswerk en lessen van morgen toe. Geen limiet van 3 voor schooltaken!",
+      "viaChat": "💬 Via chat toevoegen",
+      "skip": "Overslaan voor vandaag",
+      "homeworkQ": "Welk huiswerk heb je vandaag gekregen?",
+      "prepQ": "Wat wordt er morgen behandeld?",
+      "homeworkPlaceholder": "bijv. Hoofdstuk 4 opdracht 1–5",
+      "prepPlaceholder": "bijv. Lees paragraaf 5.2 voor de les",
+      "addMore": "Meer toevoegen",
+      "save": "Zet {count} taak/taken op vandaag",
+      "saved": "{count} taak/taken toegevoegd aan vandaag!"
+    },
+    "notes": {
+      "nav": "Notities",
+      "edit": "Notities bekijken of bewerken",
+      "placeholder": "Notities (formules, bladzijden, vragen, samenvatting...)",
+      "saved": "Notities opgeslagen.",
+      "pageTitle": "Notities per vak & onderdeel",
+      "pageSubtitle": "Bekijk en bewerk je notities per vak en onderwerp.",
+      "back": "Terug naar agenda",
+      "allSubjects": "Alle vakken",
+      "search": "Zoek op vak, onderwerp of notitie...",
+      "onlyWithNotes": "Alleen taken met notities",
+      "empty": "Nog geen taken of notities gevonden."
+    },
+    "examDashboard": {
+      "title": "Toetsvoortgang Dashboard",
+      "subtitle": "Volg je voortgang per toets en bekijk notities van alle onderwerpen.",
+      "overall": "Totale toetsvoorbereiding",
+      "daysLeft": "Nog {count} dag(en)",
+      "passed": "Toets geweest",
+      "progress": "{done} van {total} onderwerpen klaar",
+      "notesCount": "{count} onderwerp(en) met notities",
+      "overdueCount": "{count} opnieuw inplannen",
+      "showTopics": "Toon onderwerpen & notities",
+      "hideTopics": "Verberg onderwerpen",
+      "noTopics": "Nog geen studieonderwerpen gekoppeld aan deze toets."
+    },
+    "book": {
+      "open": "Boekweergave",
+      "done": "Afgerond",
+      "dayTasks": "Taken op {date} ({count})",
+      "examTasks": "{exam} onderwerpen ({count})",
+      "subjectTasks": "{subject} taken ({count})",
+      "addFormula": "Formule",
+      "addDiagram": "Diagram",
+      "aiSummary": "AI Studienotities",
+      "formulaPromptLabel": "Beschrijf de formule in gewone woorden — AI schrijft hem voor je:",
+      "formulaPlaceholder": "bijv. abc-formule, oppervlakte driehoek, wet van Ohm...",
+      "aiWrite": "Schrijf met AI",
+      "diagramPromptLabel": "Beschrijf het diagram dat je wilt — AI tekent het voor je:",
+      "diagramPlaceholder": "bijv. waterkringloop, stappen van mitose, vergelijking oplossen...",
+      "aiDraw": "Teken met AI",
+      "quickPick": "Of kies snel:",
+      "canvasPlaceholder": "Typ hier je studienotities... Selecteer tekst voor vet, cursief of markeren, of klik hierboven op Formule / Diagram!",
+      "clickToAddNotes": "Nog geen notities — klik om je schrift te openen voor notities, formules of diagrammen."
+    },
+    "exams": {
+      "open": "Toetsen",
+      "title": "Je toetsen",
+      "empty": "Nog geen toetsen.",
+      "confirmDelete": "Deze toets en de onafgeronde studieonderdelen verwijderen?",
+      "overdue": "{count} studieonderdelen vallen nu op of na de toets. Check je planning."
+    },
+    "loadError": {
+      "title": "Kon je planner niet laden",
+      "body": "Er ging iets mis bij het laden. Check je verbinding en probeer het opnieuw."
+    },
+    "pin": {
+      "title": "Voer je pincode in",
+      "label": "Pincode",
+      "submit": "Ontgrendel"
+    },
+    "profile": {
+      "title": "Je profiel",
+      "welcome": "Welkom! Vertel iets over jezelf",
+      "name": "Naam",
+      "schoolYear": "Leerjaar",
+      "subjects": "Vakken (gescheiden door komma)",
+      "subjectsHint": "Wiskunde, Engels, Biologie",
+      "notes": "Notities voor de assistent",
+      "notesHint": "bijv. vindt wiskunde moeilijk, houdt van korte sessies",
+      "saved": "Profiel opgeslagen."
+    }
+  }
+}

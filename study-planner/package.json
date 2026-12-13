@@ -1,0 +1,43 @@
+{
+  "name": "study-planner",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:gemini": "node --env-file=.env --experimental-strip-types scripts/test-gemini.ts",
+    "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
+    "db:reset-legacy": "node --env-file=.env scripts/db-reset-legacy.mjs"
+  },
+  "dependencies": {
+    "@fullcalendar/core": "^6.1.22",
+    "@fullcalendar/daygrid": "^6.1.22",
+    "@fullcalendar/interaction": "^6.1.22",
+    "@fullcalendar/vue3": "^6.1.22",
+    "@google/genai": "^3.9.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "@nuxtjs/i18n": "^10.8.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "canvas-confetti": "^1.9.4",
+    "katex": "^0.19.1",
+    "marked": "^18.4.1",
+    "mermaid": "^12.4.1",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/katex": "^0.16.8",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  }
+}
