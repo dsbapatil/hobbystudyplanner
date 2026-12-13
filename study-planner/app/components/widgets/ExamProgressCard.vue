@@ -33,7 +33,6 @@ const sortedItems = computed(() => [...props.items].sort((a, b) => a.scheduledDa
 const showAdd = ref(false)
 const addForm = reactive({ topic: '', date: '', notes: '' })
 const addError = ref('')
-const addDayFull = ref(false)
 const addBusy = ref(false)
 
 const suggestedFreeDate = computed(() =>
@@ -54,23 +53,20 @@ function toggleAdd() {
     addForm.notes = ''
     addForm.date = defaultAddDate()
     addError.value = ''
-    addDayFull.value = false
   }
 }
 
-async function submitAdd(overrideCap = false) {
+async function submitAdd() {
   if (!snapshot.value || addBusy.value) return
   addError.value = ''
-  addDayFull.value = false
   const topic = addForm.topic.trim()
   if (!topic || !addForm.date) {
     addError.value = t('ui.add.fillAll')
     return
   }
   const check = checkPlacement({ category: 'exam_prep', examId: props.exam.id }, addForm.date, snapshot.value)
-  if (!check.ok && !(check.error === 'day_full' && overrideCap)) {
+  if (!check.ok) {
     addError.value = tt(check.message)
-    addDayFull.value = check.error === 'day_full'
     return
   }
   addBusy.value = true
@@ -80,8 +76,7 @@ async function submitAdd(overrideCap = false) {
     category: 'exam_prep',
     topicOrSection: topic,
     examId: props.exam.id,
-    notes: addForm.notes.trim() || undefined,
-    overrideCap
+    notes: addForm.notes.trim() || undefined
   })
   addBusy.value = false
   if (ok) {
@@ -99,7 +94,6 @@ const editMaxDate = computed(() => {
   return addDays(ex?.examDate ?? props.exam.examDate, -1)
 })
 const editError = ref('')
-const editDayFull = ref(false)
 const editBusy = ref(false)
 
 function startEdit(item: StudyItem) {
@@ -108,19 +102,16 @@ function startEdit(item: StudyItem) {
   editForm.date = item.scheduledDate
   editForm.examId = item.examId ?? props.exam.id
   editError.value = ''
-  editDayFull.value = false
 }
 
 function cancelEdit() {
   editingId.value = null
   editError.value = ''
-  editDayFull.value = false
 }
 
-async function saveEdit(item: StudyItem, overrideCap = false) {
+async function saveEdit(item: StudyItem) {
   if (!snapshot.value || editBusy.value) return
   editError.value = ''
-  editDayFull.value = false
   const topic = editForm.topic.trim()
   if (!topic || !editForm.date) {
     editError.value = t('ui.add.fillAll')
@@ -137,9 +128,8 @@ async function saveEdit(item: StudyItem, overrideCap = false) {
   }
   if (dateChanged || examChanged) {
     const check = checkPlacement({ category: examChanged ? 'exam_prep' : item.category, examId: examChanged ? editForm.examId : item.examId, itemId: item.id }, editForm.date, snapshot.value)
-    if (!check.ok && !(check.error === 'day_full' && overrideCap)) {
+    if (!check.ok) {
       editError.value = tt(check.message)
-      editDayFull.value = check.error === 'day_full'
       return
     }
   }
@@ -147,8 +137,7 @@ async function saveEdit(item: StudyItem, overrideCap = false) {
   const ok = await updateItem(item, {
     ...(topicChanged ? { topicOrSection: topic } : {}),
     ...(dateChanged ? { scheduledDate: editForm.date } : {}),
-    ...(examChanged && targetExam ? { examId: targetExam.id, subject: targetExam.subject, category: 'exam_prep' as const } : {}),
-    ...(overrideCap ? { overrideCap: true } : {})
+    ...(examChanged && targetExam ? { examId: targetExam.id, subject: targetExam.subject, category: 'exam_prep' as const } : {})
   })
   editBusy.value = false
   if (ok) cancelEdit()
@@ -233,15 +222,6 @@ async function deleteTopic(item: StudyItem) {
           <button class="btn btn-primary !min-h-10 !px-4 text-xs" type="submit" :disabled="addBusy">
             {{ t('ui.add.submit') }}
           </button>
-          <button
-            v-if="addDayFull"
-            class="btn btn-soft !min-h-10 !px-3 text-xs"
-            type="button"
-            :disabled="addBusy"
-            @click="submitAdd(true)"
-          >
-            {{ t('ui.examDashboard.addAnyway') }}
-          </button>
           <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="showAdd = false">
             {{ t('ui.cancel') }}
           </button>
@@ -279,15 +259,6 @@ async function deleteTopic(item: StudyItem) {
           <div class="flex flex-wrap items-center gap-2">
             <button class="btn btn-primary !min-h-10 !px-4 text-xs" type="submit" :disabled="editBusy">
               {{ t('ui.save') }}
-            </button>
-            <button
-              v-if="editDayFull"
-              class="btn btn-soft !min-h-10 !px-3 text-xs"
-              type="button"
-              :disabled="editBusy"
-              @click="saveEdit(item, true)"
-            >
-              {{ t('ui.examDashboard.saveAnyway') }}
             </button>
             <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="cancelEdit">
               {{ t('ui.cancel') }}

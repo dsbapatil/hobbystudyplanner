@@ -139,7 +139,6 @@ async function onDrop(info: EventDropArg) {
   const check = checkPlacement({ category: item.category, examId: item.examId, itemId: item.id }, date, s)
   if (!check.ok) {
     info.revert()
-    if (check.error === 'day_full') dispatch({ source: 'app', type: 'day_full', date })
     notify(tt(check.message) || errorText(check.error ?? 'not_allowed'))
     return
   }

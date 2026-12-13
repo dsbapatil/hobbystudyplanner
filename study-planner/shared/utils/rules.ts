@@ -83,7 +83,6 @@ export function dayInfo(date: IsoDate, snapshot: ScheduleSnapshot): DayInfo {
     dayType: effectiveDayType(date, snapshot.overrides),
     maxSlots,
     used,
-    free: Math.max(0, maxSlots - used)
   }
 }
 
@@ -129,7 +128,7 @@ export function nextSchoolDay(after: IsoDate, overrides: CalendarDayOverride[]):
 
 // ---------- Placement validation ----------
 
-export type PlacementError = 'in_past' | 'homework_fixed' | 'category_not_allowed' | 'day_full' | 'after_exam_deadline' | 'exam_missing'
+export type PlacementError = 'in_past' | 'homework_fixed' | 'category_not_allowed' | 'after_exam_deadline' | 'exam_missing'
 
 export interface PlacementCheck {
   ok: boolean
@@ -141,19 +140,19 @@ export interface PlacementCheck {
 export interface PlacementInput {
   category: ItemCategory
   examId: number | null
-  /** When moving an existing item, its own slot must not count against the target day. */
+  /** The item being moved, if any (homework stays on its own day). */
   itemId?: number
 }
 
 /**
- * Can an item of this kind be placed (as pending) on `date`?
- * `extraLoad` lets callers reserve slots they have already handed out in the same proposal.
+ * Can an item of this kind be placed (as pending) on `date`? Hard rules only: no past dates, exam prep strictly
+ * before the exam, no homework/prep on vacation days, homework stays on its day. How busy a day is is a soft
+ * judgement (see workload.ts / day-impact.ts), never a rejection.
  */
 export function checkPlacement(
   input: PlacementInput,
   date: IsoDate,
-  snapshot: ScheduleSnapshot,
-  extraLoad: Map<IsoDate, number> = new Map()
+  snapshot: ScheduleSnapshot
 ): PlacementCheck {
   if (date < snapshot.today) {
     return { ok: false, error: 'in_past', message: { key: 'error.in_past' } }
@@ -186,20 +185,6 @@ export function checkPlacement(
         error: 'after_exam_deadline',
         message: { key: 'error.after_exam_deadline', params: { subject: exam.subject } }
       }
-    }
-  }
-
-  // Homework and next-day prep are school-day obligations and are not capped at 3 per day.
-  if (input.category === 'exam_prep') {
-    const ownSlot = snapshot.items.some(
-      (i) => i.id === input.itemId && i.scheduledDate === date && countsTowardCap(i)
-    )
-      ? 1
-      : 0
-    const cap = maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots)
-    const used = dayLoad(date, snapshot.items) - ownSlot + (extraLoad.get(date) ?? 0)
-    if (used >= cap) {
-      return { ok: false, error: 'day_full', message: { key: 'error.day_full', params: { max: cap } } }
     }
   }
 

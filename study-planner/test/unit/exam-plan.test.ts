@@ -37,15 +37,15 @@ describe('distributeTopics', () => {
     expect(dates.filter(Boolean)).toHaveLength(5)
     expect(dates).toEqual([...dates].sort())
   })
-  it('leaves topics without a date when there is no room', () => {
+  it('has no item cap: 7 topics on 2 days all get a date, spread over the lighter days', () => {
     const d = distributeTopics(['A', 'B', 'C', 'D', 'E', 'F', 'G'], mk('2026-12-16'), snap())
-    expect(d.items.filter((i) => i.scheduledDate === null)).toHaveLength(1)
-    expect(d.items.at(-1)!.scheduledDate).toBeNull()
+    expect(d.items.every((i) => i.scheduledDate !== null)).toBe(true)
+    expect(new Set(d.items.map((i) => i.scheduledDate))).toEqual(new Set(['2026-12-14', '2026-12-15']))
   })
   it('returns all null when the exam is today', () => {
     expect(distributeTopics(['A'], mk('2026-12-14'), snap()).items[0]!.scheduledDate).toBeNull()
   })
-  it('respects slots already used and weekend rules', () => {
+  it('prefers the lighter day when another day is loaded, and respects weekend rules', () => {
     const full = [1, 2, 3].map(() => item({ scheduledDate: '2026-12-14', category: 'homework' }))
     const d = distributeTopics(['A'], mk('2026-12-17'), snap({ items: full }))
     expect(d.items[0]!.scheduledDate).toBe('2026-12-15')

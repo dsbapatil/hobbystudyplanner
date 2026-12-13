@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { addDays, weekday } from '#shared/utils/dates'
-import { dayInfo } from '#shared/utils/rules'
 import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes } from '#shared/utils/workload'
 
 // Compact read-only month grid for the exam wizard: where do the draft topics fall?
@@ -50,12 +49,12 @@ const cells = computed<(string | null)[]>(() => {
   return out
 })
 
-/** Days exam prep can't go: past, exam day or later, or no free capacity (same as distributeTopics). */
+/** Days exam prep avoids: past, exam day or later, or a rest day (same as distributeTopics). */
 function blocked(date: string): boolean {
   const s = snapshot.value
   if (date < today.value || date >= props.examDate) return true
   if (!s) return false
-  return dayInfo(date, s).free === 0
+  return dayBudgetMinutes(date, s) === 0
 }
 
 // Jump to the month of a newly selected day (e.g. picked from a topic row).

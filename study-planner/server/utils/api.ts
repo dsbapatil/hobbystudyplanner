@@ -17,7 +17,7 @@ export function ok<T>(data: T): ApiResponse<T> {
   return { ok: true, data }
 }
 
-/** `error` is a stable code the UI translates (day_full, homework_fixed, bad_pin, not_found, validation, ...). */
+/** `error` is a stable code the UI translates (homework_fixed, bad_pin, not_found, validation, ...). */
 export function fail(event: H3Event, status: number, code: string, details?: unknown): ApiResponse<never> {
   setResponseStatus(event, status)
   if (details !== undefined) console.warn(`[api] ${code}`, details)

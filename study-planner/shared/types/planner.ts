@@ -75,7 +75,6 @@ export interface DayInfo {
   dayType: DayType
   maxSlots: number
   used: number
-  free: number
 }
 
 // ---------- UI text (English / Dutch) ----------
@@ -132,6 +131,15 @@ export interface DraftStudyItem {
   estMinutes?: number
 }
 
+/** Existing exam prep that moves off a revision day when the exam is saved. */
+export interface DisplacedMove {
+  itemId: number
+  subject: string
+  topic: string
+  fromDate: IsoDate
+  toDate: IsoDate
+}
+
 export interface SyllabusDraft {
   subject: string
   title: string
@@ -139,6 +147,8 @@ export interface SyllabusDraft {
   items: DraftStudyItem[]
   /** Planned minutes per used day after distribution (existing work + this exam's topics). */
   dayLoads?: Record<IsoDate, number>
+  /** Other exam prep moved off the revision day; applied together with the exam. */
+  displaced?: DisplacedMove[]
 }
 
 /** One edit the student can apply after reviewing it. `summary` is a short plain-text sentence in the student's locale. */
@@ -215,7 +225,6 @@ export type SurfaceEvent =
   // App events
   | { source: 'app'; type: 'app_opened' }
   | { source: 'app'; type: 'item_done' | 'item_progress' | 'item_moved' | 'item_added' | 'item_deleted'; itemId: number }
-  | { source: 'app'; type: 'day_full'; date: IsoDate }
   | { source: 'app'; type: 'day_completed'; date: IsoDate }
   | { source: 'app'; type: 'exam_saved' | 'reshuffle_applied' }
   // Human actions

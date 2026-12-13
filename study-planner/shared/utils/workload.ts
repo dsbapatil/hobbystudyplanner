@@ -1,4 +1,4 @@
-import type { IsoDate, ScheduleSnapshot } from '../types/planner'
+import type { IsoDate, ScheduleSnapshot, StudyItem } from '../types/planner'
 import { maxSlotsFor } from './rules'
 
 // Workload in minutes: used to place new exam topics where there is room, not just where a slot is free.
@@ -35,4 +35,33 @@ export function dayLoadMinutes(date: IsoDate, snapshot: ScheduleSnapshot): numbe
 /** Minutes a day can hold: its slot cap times 40 min (120 on a default day, 0 on a rest day). */
 export function dayBudgetMinutes(date: IsoDate, snapshot: ScheduleSnapshot): number {
   return maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots) * DEFAULT_ITEM_MINUTES
+}
+
+/** Whole default-size sessions a day can still take within its minute budget (0 when at/over budget or on a rest day). */
+export function dayFreeSlots(date: IsoDate, snapshot: ScheduleSnapshot): number {
+  return Math.max(0, Math.floor((dayBudgetMinutes(date, snapshot) - dayLoadMinutes(date, snapshot)) / DEFAULT_ITEM_MINUTES))
+}
+
+/** A rest day has no study budget (max_slots 0). Soft: automatic placement avoids it, an explicit add is allowed. */
+export function isRestBudget(date: IsoDate, snapshot: ScheduleSnapshot): boolean {
+  return dayBudgetMinutes(date, snapshot) === 0
+}
+
+// ---------- Revision sessions ----------
+
+const REVISION_NAME = /revis|herhal|review/i
+
+/** Does this topic name look like a whole-subject revision session? */
+export function isRevisionName(name: string): boolean {
+  return REVISION_NAME.test(name)
+}
+
+/** A pending revision item (exam_prep named like a revision). */
+export function isRevisionItem(i: Pick<StudyItem, 'category' | 'topicOrSection' | 'status'>): boolean {
+  return i.category === 'exam_prep' && i.status === 'pending' && isRevisionName(i.topicOrSection)
+}
+
+/** Dates that hold a pending revision item. A revision day belongs to that one subject. */
+export function revisionDates(snapshot: ScheduleSnapshot): Set<IsoDate> {
+  return new Set(snapshot.items.filter(isRevisionItem).map((i) => i.scheduledDate))
 }

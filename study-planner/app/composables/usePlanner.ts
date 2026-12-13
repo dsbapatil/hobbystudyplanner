@@ -11,6 +11,7 @@ import type {
   SurfaceEvent,
   SurfaceState
 } from '#shared/types/planner'
+import { CROWDED, dayImpact } from '#shared/utils/day-impact'
 import { maxSlotsFor } from '#shared/utils/rules'
 import { applySurfacePatch, resolveSurface } from '#shared/utils/surface'
 import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
@@ -289,11 +290,18 @@ export function usePlanner() {
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'network'
       if (code === 'pin_required') return null
-      if (code === 'day_full' && date) dispatch({ source: 'app', type: 'day_full', date })
       const max = date && snapshot.value ? maxSlotsFor(date, snapshot.value.overrides, snapshot.value.defaultSlots) : 3
       notify(errorText(code, { max, subject: '' }))
       return null
     }
+  }
+
+  /** Gentle, non-blocking hint after adding or moving a task onto a day that is now too much. */
+  function noteIfBusy(date: IsoDate) {
+    const s = snapshot.value
+    if (!s) return
+    const day = dayImpact([date], s, s)[0]
+    if (day && CROWDED.includes(day.status)) notify(t('ui.dayBusy'))
   }
 
   // ----- Mutations -----
@@ -336,12 +344,13 @@ export function usePlanner() {
     topicOrSection: string
     examId?: number | null
     notes?: string
-    overrideCap?: boolean
+    estMinutes?: number
   }): Promise<boolean> {
     const res = await run(() => api.createItem(b), b.scheduledDate)
     if (!res) return false
     await reload()
     dispatch({ source: 'app', type: 'item_added', itemId: res.item.id })
+    noteIfBusy(b.scheduledDate)
     return true
   }
 
@@ -373,7 +382,6 @@ export function usePlanner() {
       subject?: string
       category?: ItemCategory
       examId?: number | null
-      overrideCap?: boolean
     }
   ): Promise<boolean> {
     const res = await run(() => api.patchItem(item.id, patch), patch.scheduledDate ?? item.scheduledDate)
@@ -381,6 +389,7 @@ export function usePlanner() {
     await reload()
     if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) {
       dispatch({ source: 'app', type: 'item_moved', itemId: item.id })
+      noteIfBusy(patch.scheduledDate)
     }
     return true
   }

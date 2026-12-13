@@ -14,7 +14,7 @@ describe('eval cases', () => {
       expect(FIXTURE_NAMES).toContain(c.fixture)
       expect(PROFILE_NAMES).toContain(c.profile)
       expect(c.message.length).toBeGreaterThan(3)
-      expect(c.expect.intent).toBeDefined()
+      expect(c.expect.intent ?? c.expect.moveOrAsk).toBeDefined()
       if (c.expect.replyMustMatch) expect(() => new RegExp(c.expect.replyMustMatch!)).not.toThrow()
     }
     const locales = new Set(EVAL_CASES.map((c) => loadProfile(c.profile).locale))
@@ -65,10 +65,10 @@ describe('eval cases', () => {
 describe('eval checks', () => {
   const base: AgentResult = { reply: { replyText: 'Hello there, you can do it.', intent: 'chat_only' }, aiUnavailable: false, steps: 1, toolCalls: [], warnings: [], promptVersion: 'x' }
 
-  it('rule checker catches an overfilled day and a homework move', () => {
+  it('rule checker catches a draft date after the exam and a homework move', () => {
     const snapshot = loadFixture('full_today')
     const bad = checkProposalRules(snapshot, {
-      reply: { replyText: 'x', intent: 'plan_exam', payload: { syllabusDraft: { subject: 'S', title: 'T', examDate: '2026-12-20', items: [{ topicOrSection: 'a', scheduledDate: '2026-12-14' }] } } }
+      reply: { replyText: 'x', intent: 'plan_exam', payload: { syllabusDraft: { subject: 'S', title: 'T', examDate: '2026-12-20', items: [{ topicOrSection: 'a', scheduledDate: '2026-12-21' }] } } }
     })
     expect(bad.length).toBeGreaterThan(0)
     const hw = checkProposalRules(snapshot, {

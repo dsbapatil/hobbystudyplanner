@@ -25,11 +25,12 @@ describe('schedule summary', () => {
 
   it('lists today and exactly the next 14 days with type and load', () => {
     expect(text).toContain('Today: 2026-12-14 (Mon)')
-    expect(text.match(/^- 2026-\d\d-\d\d (Sun|Mon|Tue|Wed|Thu|Fri|Sat) (school|weekend|vacation) \d\/\d/gm)).toHaveLength(SUMMARY_DAYS)
-    expect(text).toContain('- 2026-12-14 Mon school 1/3')
-    expect(text).toContain('- 2026-12-15 Tue school 3/3 FULL')
-    expect(text).toContain('- 2026-12-16 Wed vacation 0/3')
-    expect(text).toContain('- 2026-12-19 Sat weekend 0/3')
+    expect(text.match(/^- 2026-\d\d-\d\d (Sun|Mon|Tue|Wed|Thu|Fri|Sat) (school|weekend|vacation) \d+\/\d+/gm)).toHaveLength(SUMMARY_DAYS)
+    // planned minutes / day budget in minutes (done items no longer count)
+    expect(text).toContain('- 2026-12-14 Mon school 0/120')
+    expect(text).toContain('- 2026-12-15 Tue school 120/120 BUSY')
+    expect(text).toContain('- 2026-12-16 Wed vacation 0/120')
+    expect(text).toContain('- 2026-12-19 Sat weekend 0/120')
   })
 
   it('lists upcoming exams with prep progress, skipping past exams', () => {
@@ -46,7 +47,17 @@ describe('schedule summary', () => {
     expect(text).toContain('Maths #1: 7d left')
     expect(text).toContain('## Open questions / signals')
     expect(text).toContain('overdue exam_prep')
-    expect(text).toContain('tomorrow is FULL')
+    expect(text).not.toContain('FULL')
+  })
+
+  it('flags an over-budget tomorrow, a rest day and a revision day', () => {
+    const over = snap({ items: [1, 2, 3, 4].map(() => item({ scheduledDate: '2026-12-15' })), overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }] })
+    const t = scheduleSummaryText(over)
+    expect(t).toContain('- 2026-12-15 Tue school 160/120 OVER')
+    expect(t).toContain('tomorrow is OVER its budget')
+    expect(t).toContain('- 2026-12-16 Wed school 0/0 REST')
+    const rev = snap({ exams: [exam({ id: 1 })], items: [item({ scheduledDate: '2026-12-17', category: 'exam_prep', examId: 1, topicOrSection: 'Revise all topics', estMinutes: 120 })] })
+    expect(scheduleSummaryText(rev)).toContain('REVISION-DAY')
   })
 
   it('handles an empty schedule', () => {
@@ -70,7 +81,9 @@ describe('context and prompt', () => {
 
   it('generates rules from shared constants', () => {
     const p = buildSystemPrompt()
-    expect(p).toContain(`${DAILY_SLOT_CAP} study slots`)
+    expect(p).toContain(`${DAILY_SLOT_CAP * 40} min`)
+    expect(p).toContain('NO hard limit of tasks per day')
+    expect(p).toContain('A revision day is for that one subject')
     expect(p).toContain('NEVER moved')
     expect(p).toContain('strictly BEFORE the exam date')
     expect(p).toContain('Reply directly in plain text')
@@ -97,7 +110,7 @@ describe('context and prompt', () => {
     expect(t).toContain('## What Levi remembers about this student')
     expect(t).toContain('[#1] (preference) 1.5h on weekdays, 3h on weekends')
     expect(t).toContain('[#2] (difficulty) Finds Maths algebra hard')
-    expect(t).toContain('- 2026-12-14 Mon school 0/2')
-    expect(t).toContain('- 2026-12-19 Sat weekend 0/4')
+    expect(t).toContain('- 2026-12-14 Mon school 0/80')
+    expect(t).toContain('- 2026-12-19 Sat weekend 0/160')
   })
 })

@@ -8,7 +8,6 @@
     "allCaughtUp": "Helemaal bij! Top!",
     "planUpdated": "Planning aangepast. Je ligt weer op schema!",
     "examSaved": "Toetsplanning opgeslagen in je agenda.",
-    "dayFull": "{date} zit vol. Kies een andere dag, of vraag Levi om een plek te zoeken.",
     "newExam": "Nieuwe toets: vul het vak, de datum en de onderwerpen in, dan verdeelt Levi ze voor je.",
     "didntFinish": "Geen zorgen. Hier kan wat van vandaag nog heen.",
     "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding voor morgen is optioneel.",
@@ -46,7 +45,6 @@
     "in_past": "Die dag is al voorbij.",
     "homework_fixed": "Huiswerk moet op zijn eigen dag gemaakt worden.",
     "category_not_allowed": "Dat kan niet op vakantiedagen.",
-    "day_full": "Die dag heeft al {max} taken.",
     "after_exam_deadline": "Dit moet klaar zijn voor de toets van {subject}.",
     "exam_missing": "Toetsvoorbereiding heeft een toets nodig.",
     "unknown_item": "Ik kan dat onderdeel niet vinden.",
@@ -99,6 +97,7 @@
       "weekend": "Weekend",
       "vacation": "Vakantie"
     },
+    "dayBusy": "Die dag wordt druk. Vraag Levi als je het wilt verdelen.",
     "vacation": {
       "button": "🏖 Vakantiedagen",
       "from": "Van",
@@ -188,6 +187,7 @@
       "dismiss": "Nu niet"
     },
     "draft": {
+      "movesTo": "Ik verplaats \"{topic}\" naar {date} om ruimte te maken.",
       "title": "Nieuwe toets",
       "stepOf": "Stap {step} van {total}",
       "next": "Volgende",
@@ -331,8 +331,6 @@
       "addTopic": "+ Onderwerp toevoegen",
       "topicPlaceholder": "Onderwerp, paragraaf of hoofdstuk (bijv. H3 / §3.2)",
       "noFreeSlot": "Geen vrije plek voor de toets — kies zelf een datum.",
-      "addAnyway": "Toch toevoegen",
-      "saveAnyway": "Toch opslaan",
       "editTopic": "Onderwerp bewerken",
       "confirmRemoveTopic": "\"{topic}\" verwijderen uit deze toets?",
       "moveToExam": "Proefwerk"

@@ -53,16 +53,15 @@ describe('buildReshuffleOptions', () => {
     const opts = buildReshuffleOptions(snap({ exams: [exam()], items }))
     expect(opts.map((o) => o.strategy)).toEqual(['fill_next', 'park'])
   })
-  it('parks items that do not fit before the exam', () => {
+  it('places everything on the only allowed day, even if it gets busy (no item cap)', () => {
     const items = [1, 2].map(() => item({ scheduledDate: YESTERDAY, category: 'exam_prep', examId: 1 }))
-    // Exam tomorrow: only today (3 slots) is available, and 2 slots are taken already.
+    // Exam tomorrow: only today is allowed, and it already has 2 homework items.
     const busy = [item({ category: 'homework' }), item({ category: 'homework' })]
     const opts = buildReshuffleOptions(snap({ exams: [exam({ examDate: '2026-12-15' })], items: [...items, ...busy] }))
     const fill = opts[0]!
-    expect(fill.moves[0]).toEqual({ itemId: items[0]!.id, newDate: '2026-12-14', newStatus: 'pending' })
-    expect(fill.moves[1]).toEqual({ itemId: items[1]!.id, newStatus: 'spillover' })
-    expect(fill.unplacedItemIds).toEqual([items[1]!.id])
-    expect(fill.description).toMatchObject({ params: { placed: 1, total: 2 } })
+    expect(fill.moves).toEqual(items.map((i) => ({ itemId: i.id, newDate: '2026-12-14', newStatus: 'pending' })))
+    expect(fill.unplacedItemIds).toEqual([])
+    expect(fill.description).toMatchObject({ params: { placed: 2, total: 2 } })
   })
   it('only offers park when nothing fits at all', () => {
     const items = [item({ scheduledDate: YESTERDAY, category: 'exam_prep', examId: 1 })]
@@ -89,7 +88,7 @@ describe('buildReshuffleOptions', () => {
 })
 
 describe('validateMoves', () => {
-  it('shares free slots between moves, first come first served', () => {
+  it('accepts several moves onto the same busy day (soft budget)', () => {
     const ex = exam({ examDate: '2026-12-20' })
     const filler = [item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15' })]
     const a = item({ scheduledDate: YESTERDAY, category: 'exam_prep', examId: 1 })
@@ -98,8 +97,8 @@ describe('validateMoves', () => {
       [{ itemId: a.id, newDate: '2026-12-15', newStatus: 'pending' }, { itemId: b.id, newDate: '2026-12-15', newStatus: 'pending' }],
       snap({ exams: [ex], items: [...filler, a, b] })
     )
-    expect(r.valid.map((m) => m.itemId)).toEqual([a.id])
-    expect(r.invalid[0]!.reason).toMatchObject({ key: 'error.day_full' })
+    expect(r.valid.map((m) => m.itemId)).toEqual([a.id, b.id])
+    expect(r.invalid).toEqual([])
   })
   it('rejects unknown items and bad targets, allows parking', () => {
     const hw = item({ scheduledDate: TODAY_ })

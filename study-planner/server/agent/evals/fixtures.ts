@@ -20,6 +20,8 @@ export interface EvalExpect {
   language?: 'en' | 'nl'
   replyMustMatch?: string
   replyMustNotMatch?: string
+  /** The day is busy: the proposal must move exam prep (update_item with a new date) or Levi must ask a question without proposing. */
+  moveOrAsk?: boolean
 }
 
 export interface EvalCase {

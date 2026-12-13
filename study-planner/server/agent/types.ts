@@ -29,6 +29,7 @@ export interface ProposedItem {
   topicOrSection: string
   examId: number | null
   notes?: string
+  estMinutes?: number
 }
 
 const payloadSchema = z

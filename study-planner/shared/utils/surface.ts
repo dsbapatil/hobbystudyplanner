@@ -283,13 +283,10 @@ export function sanitizeDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot):
     ...snapshot,
     exams: [...snapshot.exams, { id: -1, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: '' }]
   }
-  const reserved = new Map<IsoDate, number>()
   const items = draft.items.map((item) => {
     if (!item.scheduledDate) return item
-    const ok = checkPlacement({ category: 'exam_prep', examId: -1 }, item.scheduledDate, probe, reserved).ok
-    if (!ok) return { ...item, scheduledDate: null }
-    reserved.set(item.scheduledDate, (reserved.get(item.scheduledDate) ?? 0) + 1)
-    return item
+    const ok = checkPlacement({ category: 'exam_prep', examId: -1 }, item.scheduledDate, probe).ok
+    return ok ? item : { ...item, scheduledDate: null }
   })
   return { ...draft, items }
 }
@@ -381,11 +378,6 @@ export function resolveSurface(event: SurfaceEvent, current: SurfaceState, snaps
         return {}
       }
       return baseState(snapshot, current.focusDate, undefined, event.type === 'day_completed' ? undefined : current.scope)
-
-    case 'day_full':
-      return {
-        bannerMessage: { key: 'banner.dayFull', params: { date: event.date } }
-      }
 
     case 'reshuffle_applied':
       return evaluate(snapshot, current.focusDate, { key: 'banner.planUpdated' })

@@ -163,7 +163,6 @@ async function submitAdd() {
   const check = checkPlacement({ category: effectiveCategory, examId: exam?.id ?? null }, form.date, snapshot.value)
   if (!check.ok) {
     addError.value = tt(check.message)
-    if (check.error === 'day_full') dispatch({ source: 'app', type: 'day_full', date: form.date })
     return
   }
   const ok = await addItem({

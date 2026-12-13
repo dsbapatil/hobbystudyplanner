@@ -45,7 +45,8 @@ describe('read tools', () => {
     const s = snap({ items: [item({ scheduledDate: '2026-12-14' }), item({ scheduledDate: '2026-12-14', status: 'spillover' })] })
     const out: any = run('get_schedule', { from: '2026-12-14', to: '2026-12-20' }, s).result
     expect(out.days).toHaveLength(7)
-    expect(out.days[0]).toMatchObject({ date: '2026-12-14', type: 'school', load: '1/3', free: 2 })
+    expect(out.days[0]).toMatchObject({ date: '2026-12-14', type: 'school', loadMinutes: 40, budgetMinutes: 120, revision_day: false })
+    expect(out.days[0].items[0]).toMatchObject({ est_minutes: 40 })
     expect(out.days[5]).toMatchObject({ date: '2026-12-19', type: 'weekend' })
   })
 
@@ -118,12 +119,14 @@ describe('propose_exam_plan', () => {
     expect(run('propose_exam_plan', { subject: 'X', title: 'T', exam_date: '2026-12-01', topics: ['a'] }).proposal).toBeUndefined()
   })
 
-  it('reports topics that do not fit instead of overfilling days', () => {
+  it('plans every topic even on loaded days, preferring the lightest day', () => {
     const items = ['2026-12-15', '2026-12-16'].flatMap((d) => [item({ scheduledDate: d }), item({ scheduledDate: d }), item({ scheduledDate: d })])
     const r = run('propose_exam_plan', { subject: 'Bio', title: 'T', exam_date: '2026-12-17', topics: ['a', 'b', 'c', 'd'] }, snap({ items }))
     const out: any = r.result
-    expect(out.unscheduled).toBe(1) // only today has room (3 slots) for 4 topics
-    expect(out.scheduled).toBe(3)
+    expect(out.unscheduled).toBe(0)
+    expect(out.scheduled).toBe(5) // 4 topics + the revision task
+    const onToday = out.items.filter((i: any) => i.date === TODAY).length
+    expect(onToday).toBeGreaterThanOrEqual(3) // today is the only light day
     expect(r.proposal?.intent).toBe('plan_exam')
   })
 
@@ -178,12 +181,28 @@ describe('propose_item', () => {
     expect(vac.result).toMatchObject({ error: 'category_not_allowed', day_type: 'vacation', next_possible_date: '2026-12-20' })
   })
 
-  it('refuses exam_prep on a full day and offers the next free date, while allowing homework', () => {
+  it('adds exam_prep with impact; on a heavy day the proposal is still made, with advice and lighter days', () => {
     const s = snap({ exams: [exam({ id: 5, subject: 'Maths', examDate: '2026-12-21' })], items: [item(), item(), item()] })
+    const light = run('propose_item', { date: '2026-12-15', subject: 'Maths', category: 'exam_prep', topic: 'x' }, s)
+    expect(light.proposal?.proposedItem).toMatchObject({ date: '2026-12-15' })
+    expect((light.result as any).impact[0]).toMatchObject({ date: '2026-12-15', status: 'ok', minutes_after: 40 })
     const r = run('propose_item', { date: TODAY, subject: 'Maths', category: 'exam_prep', topic: 'x' }, s)
-    expect(r.result).toMatchObject({ error: 'day_full', next_possible_date: '2026-12-15' })
+    expect(r.proposal?.proposedItem).toMatchObject({ date: TODAY, estMinutes: 40 })
+    expect(r.result).toMatchObject({ ok: true })
+    expect((r.result as any).advice).toBeTruthy()
+    expect((r.result as any).impact[0]).toMatchObject({ status: 'over', minutes_after: 160 })
+    expect((r.result as any).lighter_days).toContain('2026-12-15')
     const hw = run('propose_item', { date: TODAY, subject: 'Maths', category: 'homework', topic: 'x' }, s)
     expect(hw.ok).toBe(true)
+    expect((hw.result as any).advice).toBeTruthy()
+  })
+
+  it('gives revision sessions the long default, and est_minutes can be set', () => {
+    const s = snap({ exams: [exam({ id: 5, subject: 'Maths', examDate: '2026-12-21' })] })
+    const r = run('propose_item', { date: '2026-12-20', subject: 'Maths', category: 'exam_prep', topic: 'Revise everything' }, s)
+    expect(r.proposal?.proposedItem).toMatchObject({ estMinutes: 120 })
+    const e = run('propose_item', { date: '2026-12-20', subject: 'Maths', category: 'exam_prep', topic: 'Decimals', est_minutes: 60 }, s)
+    expect(e.proposal?.proposedItem).toMatchObject({ estMinutes: 60 })
   })
 
   it('refuses past dates', () => {
@@ -305,11 +324,9 @@ describe('propose_changes', () => {
   })
 
   it('returns the failing op, reason and alternative, and no proposal', () => {
-    const full = base()
-    full.items.push(item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }), item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }), item({ scheduledDate: '2026-12-16', category: 'exam_prep', examId: 1 }))
-    const r = run('propose_changes', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-16' }] }, full)
+    const r = run('propose_changes', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-21' }] }, base())
     expect(r.proposal).toBeUndefined()
-    expect(r.result).toMatchObject({ ok: false, error: 'day_full', op_index: 0, next_possible_date: '2026-12-17' })
+    expect(r.result).toMatchObject({ ok: false, error: 'after_exam_deadline', op_index: 0 })
     expect(run('propose_changes', { changes: [{ op: 'update_item', item_id: 2, date: '2026-12-15' }] }, base()).result).toMatchObject({ error: 'homework_fixed' })
     expect(run('propose_changes', { changes: [{ op: 'delete_item' }] }, base()).result).toMatchObject({ error: 'missing_field', op_index: 0 })
     expect(run('propose_changes', { changes: [{ op: 'delete_item', item_id: 99 }] }, base()).result).toMatchObject({ error: 'not_found' })
@@ -341,14 +358,14 @@ describe('propose_changes', () => {
     const r = run('propose_changes', { changes: [{ op: 'add_exam_topics', exam_id: 1, topics: ['a', 'old', 'b', 'c', 'd', 'e', 'f', 'g'] }] }, s)
     const ch = r.proposal!.proposedChanges!
     expect(ch.every((c) => c.op === 'add_item' && c.item.examId === 1 && c.item.date < '2026-12-16' && c.item.date >= TODAY)).toBe(true)
-    // today has 3 slots, tomorrow (the 15th) 3: but the done item uses one slot today
-    expect(ch).toHaveLength(5)
-    expect((r.result as any).unplaced_topics.map((u: any) => u.topic)).toEqual(['f', 'g'])
+    // No item cap: every new topic gets a date (spread over the lightest days before the exam).
+    expect(ch).toHaveLength(7)
+    expect((r.result as any).unplaced_topics).toBeUndefined()
     expect((r.result as any).already_in_scope).toEqual([{ exam_id: 1, topic: 'old' }])
   })
 
-  it('add_exam_topics with no room at all is an error, never silently dropped', () => {
-    const s = snap({ exams: [exam({ id: 1, examDate: '2026-12-15' })], items: [item(), item(), item({ category: 'exam_prep', examId: 1 })] })
+  it('add_exam_topics with no allowed day at all is an error, never silently dropped', () => {
+    const s = snap({ exams: [exam({ id: 1, examDate: '2026-12-14' })] })
     expect(run('propose_changes', { changes: [{ op: 'add_exam_topics', exam_id: 1, topics: ['a'] }] }, s).result).toMatchObject({ ok: false, error: 'nothing_placeable' })
   })
 

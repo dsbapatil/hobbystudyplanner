@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { addDays, dateRange, daysBetween } from '../../../shared/utils/dates'
 import { countsTowardCap, dayInfo, examById, isCategoryAllowed, isDayComplete, isOverdue, isRequired, itemsOn, overdueItems, SEARCH_HORIZON_DAYS } from '../../../shared/utils/rules'
+import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, revisionDates } from '../../../shared/utils/workload'
 import { computeStreak } from '../../../shared/utils/streak'
 import type { StudyItem } from '../../../shared/types/planner'
 import { defineTool, fail, isoDateArg, ok } from './define'
@@ -25,6 +26,7 @@ export const compactItem = (i: StudyItem) => ({
   topic: i.topicOrSection,
   status: i.status,
   exam_id: i.examId,
+  est_minutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES,
   ...(i.notes.trim() ? { notes: i.notes.trim().slice(0, 300) } : {})
 })
 
@@ -32,18 +34,20 @@ export const getSchedule = defineTool({
   name: 'get_schedule',
   kind: 'read',
   description:
-    'Days between from and to (inclusive, max 31 days) with day type, load (used/max slots) and the items on each day (with id, notes, exam_id).',
+    'Days between from and to (inclusive, max 31 days) with day type, loadMinutes (pending work) vs budgetMinutes (the day\'s soft study budget; 0 = rest day), whether it is a revision_day, and the items on each day (with id, est_minutes, notes, exam_id). Look at this before adding or moving anything onto a date.',
   schema: z.object({ from: isoDateArg.describe('First date, YYYY-MM-DD'), to: isoDateArg.describe('Last date, YYYY-MM-DD') }),
   run: ({ from, to }, { snapshot }) => {
     if (to < from) return fail('invalid_range', 'to must not be before from')
     if (daysBetween(from, to) + 1 > MAX_RANGE_DAYS) return fail('range_too_large', `Ask for at most ${MAX_RANGE_DAYS} days at a time`)
+    const revisions = revisionDates(snapshot)
     const days = dateRange(from, to).map((date) => {
       const info = dayInfo(date, snapshot)
       return {
         date,
         type: info.dayType,
-        load: `${info.used}/${info.maxSlots}`,
-        free: info.free,
+        loadMinutes: dayLoadMinutes(date, snapshot),
+        budgetMinutes: dayBudgetMinutes(date, snapshot),
+        revision_day: revisions.has(date),
         items: itemsOn(date, snapshot.items).map(compactItem)
       }
     })
@@ -104,7 +108,7 @@ export const findFreeSlots = defineTool({
   name: 'find_free_slots',
   kind: 'read',
   description:
-    'Days from today with at least one free slot, earliest first. before_date is exclusive (default: 14 days from today). Homework and next_day_prep fit on school days and weekends (not vacation days); exam_prep fits any day type.',
+    'Lighter days from today (under their minute budget, not rest days, not revision days), earliest first, with loadMinutes, budgetMinutes and roomMinutes. before_date is exclusive (default: 14 days from today). Homework and next_day_prep fit on school days and weekends (not vacation days); exam_prep fits any day type. There is no hard limit per day: a heavier day is allowed but should be avoided.',
   schema: z.object({
     before_date: isoDateArg.optional().describe('Only days strictly before this date, YYYY-MM-DD'),
     count: z.number().int().min(1).max(14).describe('Maximum number of days to return (1-14)')
@@ -113,11 +117,12 @@ export const findFreeSlots = defineTool({
     const requested = before_date ?? addDays(snapshot.today, DEFAULT_FREE_WINDOW_DAYS)
     const horizon = addDays(snapshot.today, SEARCH_HORIZON_DAYS)
     const end = requested < horizon ? requested : horizon
+    const revisions = revisionDates(snapshot)
     const days = dateRange(snapshot.today, addDays(end, -1))
-      .map((d) => dayInfo(d, snapshot))
-      .filter((d) => d.free > 0)
+      .map((d) => ({ info: dayInfo(d, snapshot), load: dayLoadMinutes(d, snapshot), budget: dayBudgetMinutes(d, snapshot) }))
+      .filter((d) => d.budget > d.load && !revisions.has(d.info.date))
       .slice(0, count)
-      .map((d) => ({ date: d.date, type: d.dayType, free: d.free, max: d.maxSlots, homework_allowed: isCategoryAllowed('homework', d.dayType) }))
+      .map((d) => ({ date: d.info.date, type: d.info.dayType, loadMinutes: d.load, budgetMinutes: d.budget, roomMinutes: d.budget - d.load, homework_allowed: isCategoryAllowed('homework', d.info.dayType) }))
     return ok({ days })
   }
 })

@@ -60,7 +60,7 @@ function place(
       moves.push({ itemId: item.id, newDate: date, newStatus: 'pending' })
       dates.push(date)
     } else {
-      // No room before the deadline: never break the cap automatically, park it instead.
+      // No allowed date before the deadline: park it instead.
       unplacedItemIds.push(item.id)
       moves.push({ itemId: item.id, newStatus: 'spillover' })
     }
@@ -134,9 +134,8 @@ export interface MoveValidation {
   invalid: Array<{ move: ItemMove; reason: UiText }>
 }
 
-/** Checks a set of moves together (they share the free slots). Order matters: first come, first served. */
+/** Checks a set of moves against the hard rules (busy days are fine). */
 export function validateMoves(moves: ItemMove[], snapshot: ScheduleSnapshot): MoveValidation {
-  const reserved = new Map<IsoDate, number>()
   const result: MoveValidation = { valid: [], invalid: [] }
 
   for (const move of moves) {
@@ -150,12 +149,11 @@ export function validateMoves(moves: ItemMove[], snapshot: ScheduleSnapshot): Mo
       continue
     }
     const date = move.newDate ?? item.scheduledDate
-    const check = checkPlacement({ category: item.category, examId: item.examId, itemId: item.id }, date, snapshot, reserved)
+    const check = checkPlacement({ category: item.category, examId: item.examId, itemId: item.id }, date, snapshot)
     if (!check.ok) {
       result.invalid.push({ move, reason: check.message ?? { key: 'error.not_allowed' } })
       continue
     }
-    if (date !== item.scheduledDate || item.status === 'spillover') reserve(reserved, date)
     result.valid.push(move)
   }
   return result

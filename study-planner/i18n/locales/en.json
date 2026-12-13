@@ -8,7 +8,6 @@
     "allCaughtUp": "All caught up. Nice!",
     "planUpdated": "Plan updated. You are back on track!",
     "examSaved": "Exam plan saved to your calendar.",
-    "dayFull": "{date} is full. Try another day, or ask Levi to find a spot.",
     "newExam": "New exam: add the subject, date and topics, and Levi will spread them out for you.",
     "didntFinish": "No worries. Here is where today's leftovers can go.",
     "nothingToMove": "Nothing to move today. Homework stays on its day and prep for tomorrow is optional.",
@@ -46,7 +45,6 @@
     "in_past": "That day is already in the past.",
     "homework_fixed": "Homework has to be done on its own day.",
     "category_not_allowed": "That is not allowed on vacation days.",
-    "day_full": "That day already has its {max} tasks filled.",
     "after_exam_deadline": "This has to be done before the {subject} exam.",
     "exam_missing": "Exam prep needs an exam.",
     "unknown_item": "I could not find that item.",
@@ -99,6 +97,7 @@
       "weekend": "Weekend",
       "vacation": "Vacation"
     },
+    "dayBusy": "That day is getting busy. Ask Levi if you want to spread things out.",
     "vacation": {
       "button": "🏖 Vacation days",
       "from": "From",
@@ -188,6 +187,7 @@
       "dismiss": "Not now"
     },
     "draft": {
+      "movesTo": "I'll move \"{topic}\" to {date} to make room.",
       "title": "New exam",
       "stepOf": "Step {step} of {total}",
       "next": "Next",
@@ -331,8 +331,6 @@
       "addTopic": "+ Add topic",
       "topicPlaceholder": "Topic, paragraph, or chapter (e.g. Ch. 3 / §3.2)",
       "noFreeSlot": "No free spot before the exam — pick a date to fit it in.",
-      "addAnyway": "Add anyway",
-      "saveAnyway": "Save anyway",
       "editTopic": "Edit topic",
       "confirmRemoveTopic": "Remove \"{topic}\" from this exam?",
       "moveToExam": "Exam"

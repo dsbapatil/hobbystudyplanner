@@ -25,7 +25,7 @@ Env (server-only, `.env` is git-ignored, never print or commit it): `DATABASE_UR
 
 - `shared/` — pure TS imported by client, server and tests (`#shared/...` in app/server, relative paths in `server/agent` so evals run outside Nuxt).
   - `types/planner.ts`: the ontology (Exam, StudyItem, ScheduleSnapshot, SurfaceState, proposals).
-  - `utils/rules.ts`: the deterministic rules (cap, day masks, `checkPlacement`). `reshuffle.ts`, `slots.ts`, `exam-plan.ts`, `streak.ts`, `dates.ts`, `palette.ts`.
+  - `utils/rules.ts`: the deterministic rules (day masks, `checkPlacement`). `reshuffle.ts`, `slots.ts`, `exam-plan.ts`, `streak.ts`, `dates.ts`, `palette.ts`.
   - `utils/surface.ts`: `resolveSurface(event, state, snapshot) -> patch`, the single pure resolver for every UI trigger.
 - `server/api/**` — Nitro routes, always `defineApiHandler`, always return `{ ok: true, data } | { ok: false, error: <code> }` (`ok()`/`fail()`/`ApiError` in `server/utils/api.ts`). Bodies validated with zod (`parseBody`).
 - `server/middleware/pin.ts` — blocks `/api/**` without a valid session cookie (`sp_auth` = profileId + HMAC; public: `/api/auth/profiles`, `/api/auth/pin`, `/api/auth/logout`) and sets `event.context.profileId`; handlers call `requireProfileId(event)` and scope every query by it.
@@ -36,7 +36,7 @@ Env (server-only, `.env` is git-ignored, never print or commit it): `DATABASE_UR
 
 ## Domain rules (do not break; enforced in `shared/utils/rules.ts`)
 
-- Day cap: 3 items/day (~2 h, ~40 min each), a hard block; `calendar_days.max_slots` overrides per date. `spillover` items use no slot.
+- No hard per-day item cap. Each day has a soft study budget in minutes (`max_slots` × 40, default 120; `max_slots` 0 = rest day; `calendar_days.max_slots` overrides per date). Automatic placement prefers days under budget (avoiding rest days and revision days); Levi checks day impact (`dayImpact` in `shared/utils/day-impact.ts`) and makes room or asks the student. A revision day (a whole-subject revision item) belongs to that subject: no other exam prep there. `spillover` items use no study time.
 - Day types: `school` | `weekend` | `vacation` (default by weekday; overrides in `calendar_days`).
 - `homework`: school days and weekends (masked on vacation days), fixed to its date, never moved; overdue -> auto-parked (`spillover`).
 - `next_day_prep`: school days and weekends (masked on vacation days), optional (not needed for day-complete/streak); overdue -> auto-parked.
@@ -49,7 +49,7 @@ Env (server-only, `.env` is git-ignored, never print or commit it): `DATABASE_UR
 
 - DB `snake_case`, TS `camelCase`. **Every DATE column must be selected `::text`** or the driver returns JS `Date` objects.
 - Multi-row writes (`exams/confirm`, `reshuffle/apply`) must be all-or-nothing.
-- Rules and the resolver emit `UiText` (`{ key, params }`) translation keys; the agent replies in `profile.locale` as plain text. API errors are stable codes (`day_full`, `homework_fixed`, `after_exam_date`, `bad_pin`, ...) the UI translates, so add keys to both locale files when adding a code.
+- Rules and the resolver emit `UiText` (`{ key, params }`) translation keys; the agent replies in `profile.locale` as plain text. API errors are stable codes (`homework_fixed`, `after_exam_date`, `bad_pin`, ...) the UI translates, so add keys to both locale files when adding a code.
 - Components never set surface mode/widgets directly: mutation -> API -> reload snapshot -> dispatch event to `resolveSurface` -> apply patch (all in `usePlanner`).
 - New business rules go in `shared/` with a unit test in `test/unit/` (helpers in `test/unit/helpers.ts`, fixed `TODAY = 2026-12-14`, a Monday). Agent tests mock Gemini; only `evals/run.ts` hits the real API.
 - Spec drift: `notes` on items, `notes.vue`, `TaskBookModal` and `DailyCheckinCard` postdate the spec's 4-table/6-widget description; check code first if they disagree. Model name is set only in `server/agent/config.ts`.

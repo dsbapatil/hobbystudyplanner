@@ -17,6 +17,7 @@ import type { AgentResult } from '../types'
 import type { CalendarDayOverride, Exam, IsoDate, ScheduleSnapshot, StudentProfile, StudyItem, SyllabusDraft } from '../../../shared/types/planner'
 import { addDays, dateRange, weekday } from '../../../shared/utils/dates'
 import { dayInfo, isRestDay } from '../../../shared/utils/rules'
+import { dayBudgetMinutes, dayLoadMinutes } from '../../../shared/utils/workload'
 import { planChanges } from '../../../shared/utils/changes'
 import { sanitizeDraft } from '../../../shared/utils/surface'
 import { colorForSubject } from '../../../shared/utils/palette'
@@ -456,13 +457,15 @@ export function evaluateScenario(run: ScenarioRun): Report {
     }
   }
   for (const i of snapshot.items) perDay.set(i.scheduledDate, (perDay.get(i.scheduledDate) ?? 0) + 1)
-  for (const [date, n] of perDay) {
-    const info = dayInfo(date, snapshot)
-    if (n > 3 || info.used > info.maxSlots) problems.push(`${date}: ${n} items (max ${info.maxSlots})`)
+  // No hard item cap: a day only counts as a problem when it is far over its minute budget (soft, 1.5x).
+  for (const date of perDay.keys()) {
+    const load = dayLoadMinutes(date, snapshot)
+    const budget = dayBudgetMinutes(date, snapshot)
+    if (load > budget * 1.5) problems.push(`${date}: ${load} min planned (budget ${budget})`)
   }
   checks.push({
     id: 'valid_items',
-    name: 'Prep items exist, are before the exam, off rest days, within the daily cap',
+    name: 'Prep items exist, are before the exam, off rest days, no day far over its budget',
     pass: problems.length === 0,
     detail: problems.length ? problems.slice(0, 8).join('; ') + (problems.length > 8 ? ` (+${problems.length - 8} more)` : '') : `${snapshot.items.length} items valid`
   })

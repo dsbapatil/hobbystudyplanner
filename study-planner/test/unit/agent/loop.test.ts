@@ -210,13 +210,14 @@ describe('runAgent', () => {
       }
     ])
     expect(r.reply.intent).toBe('plan_exam')
-    // Mon-Fri (5 school days * 2 = 10) + Sat 19 Dec (4 weekend slots) = 14 slots total; no weekday gets >2 items.
+    // School days have an 80-minute budget (2 sessions), the weekend 160: the plan fills budgets before overloading any day.
     const counts = new Map<string, number>()
     for (const it of r.reply.payload!.syllabusDraft!.items) {
       if (it.scheduledDate) counts.set(it.scheduledDate, (counts.get(it.scheduledDate) ?? 0) + 1)
     }
     expect(counts.get('2026-12-14')).toBe(2)
-    expect(counts.get('2026-12-19')).toBe(4)
+    expect(r.reply.payload!.syllabusDraft!.items.every((i) => i.scheduledDate)).toBe(true)
+    expect([...counts.entries()].filter(([d]) => d >= '2026-12-14' && d <= '2026-12-18').every(([, n]) => n <= 3)).toBe(true)
   })
 
   it('stays chat_only when no proposal tool was called', async () => {

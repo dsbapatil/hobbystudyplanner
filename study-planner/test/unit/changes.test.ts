@@ -38,12 +38,12 @@ describe('resolveItemPatch', () => {
     expect(resolveItemPatch(hw, { topicOrSection: ' New  topic ' }, { ...s(), items: [hw] })).toMatchObject({ ok: true, next: { topicOrSection: 'New topic', scheduledDate: TODAY } })
   })
 
-  it('moving or reclassifying re-runs placement (cap, vacation mask, exam date, past)', () => {
+  it('moving or reclassifying re-runs placement (vacation mask, exam date, past; busy days are fine)', () => {
     const p = item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-15' })
     const full = [item({ scheduledDate: '2026-12-16' }), item({ scheduledDate: '2026-12-16' }), item({ scheduledDate: '2026-12-16' })]
     const base = { ...s(), items: [p, ...full], overrides: [{ date: '2026-12-17', dayType: 'vacation' as const, maxSlots: 3 }] }
-    expect(resolveItemPatch(p, { scheduledDate: '2026-12-16' }, base)).toMatchObject({ error: 'day_full' })
-    expect(resolveItemPatch(p, { scheduledDate: '2026-12-16' }, base, { overrideCap: true })).toMatchObject({ ok: true })
+    // A 4th item on a day is allowed: no hard cap.
+    expect(resolveItemPatch(p, { scheduledDate: '2026-12-16' }, base)).toMatchObject({ ok: true })
     expect(resolveItemPatch(p, { scheduledDate: '2026-12-21' }, base)).toMatchObject({ error: 'after_exam_deadline' })
     expect(resolveItemPatch(p, { scheduledDate: '2026-12-10' }, base)).toMatchObject({ error: 'in_past' })
     expect(resolveItemPatch(p, { scheduledDate: '2026-12-17' }, base)).toMatchObject({ ok: true }) // exam_prep ok on vacation
@@ -120,17 +120,19 @@ describe('validateChanges', () => {
     expect(errOf(validateChanges(Array.from({ length: 21 }, () => add('2026-12-16')), base()))).toBe('20:too_many_changes')
   })
 
-  it('later changes see earlier ones (day cap fills up)', () => {
+  it('later changes see earlier ones, and a 4th item on the same day is allowed', () => {
     const s = snap({ exams: [exam({ id: 1 })] })
     const prep = (d: string) => add(d, { category: 'exam_prep', examId: 1 })
     expect(validateChanges([prep('2026-12-15'), prep('2026-12-15'), prep('2026-12-15')], s)).toEqual({ ok: true })
-    expect(errOf(validateChanges([prep('2026-12-15'), prep('2026-12-15'), prep('2026-12-15'), prep('2026-12-15')], s))).toBe('3:day_full')
+    expect(validateChanges([prep('2026-12-15'), prep('2026-12-15'), prep('2026-12-15'), prep('2026-12-15')], s)).toEqual({ ok: true })
+    // ...but later changes still see earlier ones: a date after the exam moved earlier is rejected.
+    expect(errOf(validateChanges([{ op: 'update_exam', summary: S, examId: 1, patch: { examDate: '2026-12-15' } }, prep('2026-12-15')], s))).toBe('1:after_exam_deadline')
   })
 
-  it('a delete frees a slot for a later change; a deleted item cannot be edited again', () => {
+  it('a deleted item cannot be edited again', () => {
     const s = snap({ exams: [exam({ id: 1 })], items: [1, 2, 3].map(() => item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-15' })) })
     const prep = add('2026-12-15', { category: 'exam_prep', examId: 1 })
-    expect(errOf(validateChanges([prep], s))).toBe('0:day_full')
+    expect(validateChanges([prep], s)).toEqual({ ok: true })
     expect(validateChanges([{ op: 'delete_item', summary: S, itemId: 1 }, prep], s)).toEqual({ ok: true })
     expect(errOf(validateChanges([{ op: 'delete_item', summary: S, itemId: 1 }, upd(1, { notes: 'x' })], s))).toBe('1:not_found')
   })

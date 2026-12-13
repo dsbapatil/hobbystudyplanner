@@ -1,6 +1,7 @@
 import type { ScheduleSnapshot, StudentProfile } from '../../shared/types/planner'
 import { addDays, daysBetween, weekday } from '../../shared/utils/dates'
 import { dayInfo, isOverdue, isRestDay, itemsOn, overdueItems } from '../../shared/utils/rules'
+import { dayBudgetMinutes, dayLoadMinutes, revisionDates } from '../../shared/utils/workload'
 import { computeStreak } from '../../shared/utils/streak'
 import { examInsights } from '../../shared/utils/insights'
 import { formatSkillsForPrompt, preloadedSkills } from './skills'
@@ -64,13 +65,16 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
     }
   }
 
-  lines.push('', `Next ${SUMMARY_DAYS} days (date, weekday, day type, load used/max):`)
+  lines.push('', `Next ${SUMMARY_DAYS} days (date, weekday, day type, planned minutes / day budget in minutes):`)
 
   for (let i = 0; i < SUMMARY_DAYS; i++) {
     const d = addDays(today, i)
     const info = dayInfo(d, snapshot)
-    const suffix = info.maxSlots === 0 ? ' REST' : info.free === 0 ? ' FULL' : ''
-    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} ${info.used}/${info.maxSlots}${suffix}`)
+    const load = dayLoadMinutes(d, snapshot)
+    const budget = dayBudgetMinutes(d, snapshot)
+    const suffix = budget === 0 ? ' REST' : load > budget ? ' OVER' : load >= budget * 0.85 ? ' BUSY' : ''
+    const rev = revisionDates(snapshot).has(d) ? ' REVISION-DAY' : ''
+    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} ${load}/${budget}${suffix}${rev}`)
   }
 
   lines.push('', 'Upcoming exams:')
@@ -94,17 +98,17 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   if (insights.length === 0) lines.push('- no upcoming exams')
   for (const x of insights) {
     lines.push(
-      `- ${x.subject} #${x.id}: ${x.daysLeft}d left, ${x.prepRemaining} left vs ${x.roomSlots} slots of room, risk ${x.risk}${x.overdue ? `, ${x.overdue} overdue` : ''}${x.noPlan ? ', NO PLAN' : ''}`
+      `- ${x.subject} #${x.id}: ${x.daysLeft}d left, ${x.prepRemaining} left vs room for ~${x.roomSlots} sessions, risk ${x.risk}${x.overdue ? `, ${x.overdue} overdue` : ''}${x.noPlan ? ', NO PLAN' : ''}`
     )
   }
 
   const signals: string[] = []
   for (const x of insights) if (x.noPlan) signals.push(`${x.subject} exam on ${x.examDate} has no study plan yet`)
-  for (const x of insights) if (x.risk !== 'ok' && !x.noPlan) signals.push(`${x.subject} exam is ${x.risk === 'at_risk' ? 'AT RISK (not enough free slots)' : 'tight'} (${x.prepRemaining} left, ${x.roomSlots} slots of room)`)
+  for (const x of insights) if (x.risk !== 'ok' && !x.noPlan) signals.push(`${x.subject} exam is ${x.risk === 'at_risk' ? 'AT RISK (not enough room before the exam)' : 'tight'} (${x.prepRemaining} left, room for ~${x.roomSlots} sessions)`)
   if (movable > 0) signals.push(`${movable} overdue exam_prep item(s) could be rescheduled`)
-  const tomorrow = dayInfo(addDays(today, 1), snapshot)
-  if (tomorrow.maxSlots === 0) signals.push('tomorrow is a REST day')
-  else if (tomorrow.free === 0) signals.push('tomorrow is FULL')
+  const tmr = addDays(today, 1)
+  if (dayBudgetMinutes(tmr, snapshot) === 0) signals.push('tomorrow is a REST day')
+  else if (dayLoadMinutes(tmr, snapshot) > dayBudgetMinutes(tmr, snapshot)) signals.push('tomorrow is OVER its budget')
   lines.push('', '## Open questions / signals')
   if (signals.length === 0) lines.push('- none')
   for (const sg of signals.slice(0, 6)) lines.push(`- ${sg}`)

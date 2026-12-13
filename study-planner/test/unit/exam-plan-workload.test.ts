@@ -48,10 +48,15 @@ describe('distributeTopics (workload-aware)', () => {
     expect(d.items.map((i) => i.scheduledDate)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'])
     expect(d.items.map((i) => i.topicOrSection)).toEqual(['A', 'B', 'C', 'D'])
   })
-  it('returns null date when nothing is free and carries estMinutes', () => {
-    const s = snap({ items: [...heavy('2026-12-14', 3), ...heavy('2026-12-15', 3), ...heavy('2026-12-16', 3), ...heavy('2026-12-17', 3)] })
+  it('uses the least overloaded day when every day is over budget, and carries estMinutes', () => {
+    const s = snap({ items: [...heavy('2026-12-14', 3), ...heavy('2026-12-15', 2), ...heavy('2026-12-16', 3), ...heavy('2026-12-17', 3)] })
     const d = distributeTopics([{ name: 'A', estMinutes: 90 }], EXAM, s)
-    expect(d.items[0]).toMatchObject({ scheduledDate: null, estMinutes: 90 })
+    expect(d.items[0]).toMatchObject({ scheduledDate: '2026-12-15', estMinutes: 90 })
+  })
+  it('avoids rest days while another day is allowed', () => {
+    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'school', maxSlots: 0 }] })
+    const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, s)
+    expect(d.items.every((i) => i.scheduledDate !== '2026-12-14')).toBe(true)
   })
   it('accepts string[] and defaults to 40 minutes', () => {
     const d = distributeTopics(['A'], EXAM, snap())
@@ -62,11 +67,11 @@ describe('distributeTopics (workload-aware)', () => {
 describe('AI plan', () => {
   const input = { ...EXAM, topics: [{ name: 'Cells' }, { name: 'DNA', estMinutes: 90 }, { name: 'Evolution' }] }
 
-  it('builds context with every day incl. exam day and availability', () => {
+  it('builds context with every day incl. exam day, rest and availability', () => {
     const s = snap({ items: heavy('2026-12-15', 3), exams: [{ id: 5, subject: 'Maths', title: 'M', examDate: '2026-12-19', color: '' }] })
     const ctx = buildPlanContext(input, s)
     expect(ctx.days.map((d) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'])
-    expect(ctx.days[1]).toMatchObject({ available: false, freeSlots: 0, loadMinutes: 180, weekday: 'Tue' })
+    expect(ctx.days[1]).toMatchObject({ available: true, rest: false, revisionDay: false, loadMinutes: 180, budgetMinutes: 120, weekday: 'Tue' })
     expect(ctx.days[4]!.available).toBe(false)
     expect(ctx.otherExams).toEqual([{ subject: 'Maths', date: '2026-12-19' }])
     expect(ctx.topics[1]).toMatchObject({ studentMinutes: 90 })
@@ -95,8 +100,8 @@ describe('AI plan', () => {
     expect(by.Evolution!.estMinutes).toBe(120)
   })
 
-  it('repairs AI dates on a full day, after the exam, or invalid', () => {
-    const s = snap({ items: heavy('2026-12-14', 3) })
+  it('repairs AI dates after the exam or invalid, and replaces a rest day', () => {
+    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'school', maxSlots: 0 }] })
     const r = validateAiPlan(
       { items: [{ index: 0, date: '2026-12-14' }, { index: 1, date: '2026-12-19' }, { index: 2, date: 'garbage' }], summary: 'x' },
       input,
@@ -110,12 +115,21 @@ describe('AI plan', () => {
     const mixed = validateAiPlan({ items: [{ index: 0, date: '2026-12-16' }, { index: 1, date: '2026-12-19' }], summary: 's' }, input, s)
     expect(mixed.source).toBe('mixed')
     expect(mixed.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).toBe('2026-12-16')
+    const restDate = validateAiPlan({ items: [{ index: 0, date: '2026-12-14' }], summary: 's' }, input, s)
+    expect(restDate.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).not.toBe('2026-12-14')
   })
 
-  it('respects slot caps across accepted AI items', () => {
+  it('keeps AI dates on busy days (the budget is soft)', () => {
+    const busy = snap({ items: heavy('2026-12-15', 3) })
+    const r = validateAiPlan({ items: [{ index: 0, date: '2026-12-15' }, { index: 1, date: '2026-12-16' }, { index: 2, date: '2026-12-16' }], summary: 's' }, input, busy)
+    expect(r.source).toBe('ai')
+    expect(r.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).toBe('2026-12-15')
+  })
+
+  it('accepts several AI topics on one day (no item cap)', () => {
     const three = { ...EXAM, topics: ['a', 'b', 'c', 'd'].map((name) => ({ name })) }
     const r = validateAiPlan({ items: three.topics.map((_, index) => ({ index, date: '2026-12-14' })), summary: null }, three, snap())
-    expect(r.draft.items.filter((i) => i.scheduledDate === '2026-12-14')).toHaveLength(3)
+    expect(r.draft.items.filter((i) => i.scheduledDate === '2026-12-14')).toHaveLength(4)
   })
 
   it('falls back completely when the model throws or returns junk', async () => {

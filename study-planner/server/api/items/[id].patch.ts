@@ -11,8 +11,7 @@ const bodySchema = z
     notes: z.string().max(4000).optional(),
     subject: z.string().trim().min(1).max(64).optional(),
     category: z.enum(['homework', 'next_day_prep', 'exam_prep']).optional(),
-    examId: z.number().int().positive().nullable().optional(),
-    overrideCap: z.boolean().optional()
+    examId: z.number().int().positive().nullable().optional()
   })
   .refine(
     (b) =>
@@ -24,13 +23,13 @@ const bodySchema = z
 export default defineApiHandler(async (event) => {
   const profileId = requireProfileId(event)
   const id = parseId(event)
-  const { today, overrideCap, ...patch } = await parseBody(event, bodySchema)
+  const { today, ...patch } = await parseBody(event, bodySchema)
   const snapshot = await loadSnapshot(profileId, today)
   const item = snapshot.items.find((i) => i.id === id)
   if (!item) return fail(event, 404, 'not_found')
 
-  // Category, exam link, date and cap rules live in shared/utils/changes.ts (also used by /api/changes/apply).
-  const r = resolveItemPatch(item, patch, snapshot, { overrideCap })
+  // Category, exam link and date rules live in shared/utils/changes.ts (also used by /api/changes/apply).
+  const r = resolveItemPatch(item, patch, snapshot)
   if (!r.ok) return fail(event, errorStatus(r.error), r.error)
 
   const rows = await updateItemQuery(useDb(), profileId, r.next)

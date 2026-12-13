@@ -1,9 +1,11 @@
 import { z } from 'zod'
-import type { IsoDate, ItemMove, ProposedChange, ReshuffleOption, ScheduleSnapshot, UiText } from '../../../shared/types/planner'
+import type { IsoDate, ItemMove, ProposedChange, ReshuffleOption, ScheduleSnapshot, StudyItem, UiText } from '../../../shared/types/planner'
 import { MAX_CHANGES, planChange, validateChanges } from '../../../shared/utils/changes'
-import { summarizeChange } from '../../../shared/utils/change-summary'
+import { summarizeChange, summarizeMoveForRoom } from '../../../shared/utils/change-summary'
+import { CROWDED, dayImpact, impactAdvice, lighterDays, touchedDates, type DayImpact } from '../../../shared/utils/day-impact'
 import { addDays, daysBetween } from '../../../shared/utils/dates'
-import { planWithRevision } from '../../../shared/utils/exam-plan'
+import { defaultNewItemMinutes, planWithRevision, revisionMinutes } from '../../../shared/utils/exam-plan'
+import { isRevisionName } from '../../../shared/utils/workload'
 import { buildReshuffleOptions } from '../../../shared/utils/reshuffle'
 import { checkPlacement, examById, effectiveDayType, itemsOn, countsTowardCap } from '../../../shared/utils/rules'
 import { findFirstFreeDate, reserve } from '../../../shared/utils/slots'
@@ -19,7 +21,7 @@ export const proposeExamPlan = defineTool({
   name: 'propose_exam_plan',
   kind: 'propose',
   description:
-    'Propose a study plan for a new exam. You only supply the ordered topic list (one study session of about 40 minutes each); code assigns the dates so the daily cap, day types and the exam deadline are respected. Shows a draft the student must save.',
+    'Propose a study plan for a new exam. You only supply the ordered topic list (one study session of about 40 minutes each); code assigns the dates (preferring lighter days, avoiding rest days and revision days) so the day types and the exam deadline are respected. Shows a draft the student must save.',
   schema: z.object({
     subject: z.string().min(1).max(60),
     title: z.string().min(1).max(80).describe('e.g. "Chapter 4 test"'),
@@ -43,10 +45,11 @@ export const proposeExamPlan = defineTool({
         days_until_exam: daysBetween(snapshot.today, exam_date),
         scheduled: draft.items.length - unscheduled,
         unscheduled,
+        ...(draft.displaced?.length ? { will_move_to_make_room: draft.displaced.map((d) => ({ topic: d.topic, from: d.fromDate, to: d.toDate })) } : {}),
         items: draft.items.map((i) => ({ topic: i.topicOrSection, date: i.scheduledDate })),
         note:
           unscheduled > 0
-            ? 'Some topics have no free slot before the exam. Tell the student plainly; they can pick a day themselves, drop topics or move the exam prep elsewhere.'
+            ? 'Some topics have no allowed day before the exam. Tell the student plainly; they can pick a day themselves, drop topics or move the exam prep elsewhere.'
             : 'Draft ready. Not saved: the student must review and save it.'
       },
       proposal: { intent: 'plan_exam', targetMode: 'exam_planning', payload: { syllabusDraft: draft } }
@@ -58,7 +61,7 @@ export const proposeReshuffle = defineTool({
   name: 'propose_reshuffle',
   kind: 'propose',
   description:
-    'Build 2-3 deterministic options (fill next free slots, spread out, park) for overdue exam_prep items. Optionally restrict to item_ids. Homework and next_day_prep are never moved. The student picks an option and presses Apply.',
+    'Build 2-3 deterministic options (fill the lightest next days, spread out, park) for overdue exam_prep items. Optionally restrict to item_ids. Homework and next_day_prep are never moved. The student picks an option and presses Apply.',
   schema: z.object({ item_ids: z.array(z.number().int()).max(40).optional() }),
   run: ({ item_ids }, { snapshot }) => {
     const options = buildReshuffleOptions(snapshot, { itemIds: item_ids })
@@ -93,15 +96,16 @@ export const proposeItem = defineTool({
   name: 'propose_item',
   kind: 'propose',
   description:
-    'Pre-check a single new study item against the rules (past dates, no homework/next_day_prep on vacation days, daily cap, exam deadline). If allowed it becomes a proposal the student confirms; if not, you get the reason and alternative dates.',
+    'Pre-check a single new study item against the rules (past dates, no homework/next_day_prep on vacation days, exam deadline) and look at the impact on that day (impact). There is no hard per-day limit: if the day gets too heavy you get advice and lighter_days, and the proposal is still made; you decide from context. To make room, call propose_changes instead (add_item plus update_item moves), or ask the student first. A revision session defaults to about 120 minutes. If allowed it becomes a proposal the student confirms; if not, you get the reason and alternative dates.',
   schema: z.object({
     date: isoDateArg,
     subject: z.string().min(1).max(60),
     category: z.enum(['homework', 'next_day_prep', 'exam_prep']),
     topic: z.string().min(1).max(120),
-    exam_id: z.number().int().optional().describe('For exam_prep: the exam id (default: the next exam of that subject)')
+    exam_id: z.number().int().optional().describe('For exam_prep: the exam id (default: the next exam of that subject)'),
+    est_minutes: z.number().int().min(15).max(240).optional().describe('Estimated minutes (default 40; a revision session defaults to about 120)')
   }),
-  run: ({ date, subject, category, topic, exam_id }, { snapshot }) => {
+  run: ({ date, subject, category, topic, exam_id, est_minutes }, { snapshot }) => {
     let examId: number | null = null
     if (category === 'exam_prep') {
       const exam =
@@ -122,12 +126,43 @@ export const proposeItem = defineTool({
         next_possible_date: alt
       })
     }
+    const estMinutes = est_minutes ?? defaultNewItemMinutes(topic, date, snapshot)
+    const created: StudyItem = { id: -1, scheduledDate: date, subject: text(subject), category, topicOrSection: text(topic), status: 'pending', examId, notes: '', estMinutes }
+    const after: ScheduleSnapshot = { ...snapshot, items: [...snapshot.items, created] }
+    const impact = dayImpact([date], snapshot, after)
+    const crowded = impact.some((d) => CROWDED.includes(d.status))
+    const advice = impactAdvice(impact)
     return {
-      result: { ok: true, item: { date, subject: text(subject), category, topic: text(topic), exam_id: examId }, note: 'Allowed. Not saved: the student must confirm.' },
-      proposal: { intent: 'add_item', proposedItem: { date, subject: text(subject), category, topicOrSection: text(topic), examId } }
+      result: {
+        ok: true,
+        item: { date, subject: text(subject), category, topic: text(topic), exam_id: examId },
+        impact: impact.map(impactForModel),
+        ...(advice
+          ? {
+              advice: `${advice} (With propose_item nothing can move: to make room call propose_changes instead, or ask.)`,
+              lighter_days: lighterDays(after, examById(examId, snapshot.exams)?.examDate ?? addDays(snapshot.today, 14))
+            }
+          : {}),
+        note: 'Allowed. Not saved: the student must confirm.'
+      },
+      proposal: { intent: 'add_item', proposedItem: { date, subject: text(subject), category, topicOrSection: text(topic), examId, estMinutes } }
     }
   }
 })
+
+/** snake_case view of a day impact for the model. */
+function impactForModel(d: DayImpact) {
+  return {
+    date: d.date,
+    status: d.status,
+    items_before: d.itemsBefore,
+    items_after: d.itemsAfter,
+    minutes_before: d.minutesBefore,
+    minutes_after: d.minutesAfter,
+    budget_minutes: d.budgetMinutes,
+    movable_items: d.movableItems.map((m) => ({ item_id: m.id, subject: m.subject, topic: m.topic, est_minutes: m.estMinutes }))
+  }
+}
 
 function explainPlacementError(error: string, category: string, date: IsoDate, overrides: import('../../../shared/types/planner').CalendarDayOverride[]): string {
   switch (error) {
@@ -135,8 +170,6 @@ function explainPlacementError(error: string, category: string, date: IsoDate, o
       return 'That date is in the past.'
     case 'category_not_allowed':
       return `${category} is not allowed on vacation days; ${date} is a ${effectiveDayType(date, overrides)} day.`
-    case 'day_full':
-      return 'That day is already full (daily cap reached).'
     case 'after_exam_deadline':
       return 'Exam prep must be strictly before the exam date.'
     default:
@@ -153,7 +186,7 @@ export const proposeLightenDay = defineTool({
   name: 'propose_lighten_day',
   kind: 'propose',
   description:
-    'Lighten a day by moving 1-2 of its pending exam_prep items to later free slots (before their exam). Never moves homework or next_day_prep. Returns one option the student can apply.',
+    'Lighten a day by moving 1-2 of its pending exam_prep items to lighter later days (before their exam). Never moves homework or next_day_prep. Returns one option the student can apply.',
   schema: z.object({ date: isoDateArg.describe('The day to lighten, usually today') }),
   run: ({ date }, { snapshot, profile }) => {
     if (date < snapshot.today) return fail('in_past', 'Cannot lighten a day in the past.')
@@ -182,7 +215,7 @@ export const proposeLightenDay = defineTool({
       moves.push({ itemId: it.id, newDate: target, newStatus: 'pending' })
     }
     if (moves.length === 0) {
-      return { result: { ok: true, moved: 0, note: 'No free slot before the exams to move anything to. Be honest about it; do not propose skipping.' } }
+      return { result: { ok: true, moved: 0, note: 'No lighter day before the exams to move anything to. Be honest about it; do not propose skipping.' } }
     }
     const t = LIGHTEN_TEXT[profile.locale]
     const option: ReshuffleOption = {
@@ -292,7 +325,8 @@ const opSchema = z.object({
   start_date: isoDateArg.optional().describe('set_day: first day'),
   end_date: isoDateArg.optional().describe('set_day: last day (default: start_date)'),
   day_type: z.enum(['school', 'weekend', 'vacation']).optional().describe('set_day: new day type'),
-  max_slots: z.number().int().min(0).max(20).optional().describe('set_day: max study sessions that day (0 = rest day)'),
+  max_slots: z.number().int().min(0).max(20).optional().describe('set_day: planned study sessions that day (about 40 minutes each, the day\'s soft budget; 0 = rest day)'),
+  est_minutes: z.number().int().min(15).max(240).optional().describe('add_item: estimated minutes (default 40; a revision session defaults to about 120)'),
   from: z.string().min(1).max(60).optional().describe('rename_subject: current subject name'),
   to: z.string().min(1).max(60).optional().describe('rename_subject: new subject name')
 })
@@ -302,7 +336,6 @@ const ERROR_TEXT: Record<string, string> = {
   in_past: 'That date is in the past.',
   homework_fixed: 'Homework is fixed to its own day and cannot be moved.',
   category_not_allowed: 'Homework and next_day_prep are not allowed on vacation days.',
-  day_full: 'That day is already full (daily cap reached).',
   after_exam_deadline: 'Exam prep must be strictly before the exam date.',
   exam_missing: 'exam_prep needs an existing exam (use an exam_id from get_exams).',
   not_found: 'No item or exam with that id. Look it up with get_schedule or get_exams.',
@@ -346,7 +379,10 @@ function toChangeBody(o: Op, snapshot: ScheduleSnapshot): Omit<ProposedChange, '
         examId = exam.id
         subject = exam.subject
       }
-      return { op: 'add_item', item: { date: need(o.date, 'date'), subject: text(subject), category, topicOrSection: text(need(o.topic, 'topic')), examId, ...(o.notes ? { notes: o.notes } : {}) } }
+      const date = need(o.date, 'date')
+      const topic = text(need(o.topic, 'topic'))
+      const estMinutes = o.est_minutes ?? (isRevisionName(topic) ? revisionMinutes(date, snapshot) : undefined)
+      return { op: 'add_item', item: { date, subject: text(subject), category, topicOrSection: topic, examId, ...(o.notes ? { notes: o.notes } : {}), ...(estMinutes != null ? { estMinutes } : {}) } }
     }
     case 'update_item': {
       const patch: Extract<ProposedChange, { op: 'update_item' }>['patch'] = {}
@@ -403,7 +439,7 @@ export const proposeChanges = defineTool({
   name: 'propose_changes',
   kind: 'propose',
   description:
-    `Propose edits to the plan: add/edit/delete study items (reschedule an exam_prep item, change topic, notes, subject, category, exam link or status), edit/delete exams, add topics to an exam's scope (add_exam_topics, code assigns dates), set day type / max sessions for a day or date range (vacation, rest day, light day), rename a subject. Up to ${MAX_CHANGES} ops, validated in order against the planning rules. Nothing is saved: the student must press Apply. Use ids from get_schedule / get_exams. On error you get the failing op index, a reason and (for dates) the next possible date.`,
+    `Propose edits to the plan: add/edit/delete study items (reschedule an exam_prep item, change topic, notes, subject, category, exam link or status), edit/delete exams, add topics to an exam's scope (add_exam_topics, code assigns dates), set day type / max sessions for a day or date range (vacation, rest day, light day), rename a subject. Up to ${MAX_CHANGES} ops, validated in order against the planning rules. The result includes impact for every day touched; if a day gets too heavy (over its minutes, a rest day, or a revision day with other exam prep) add update_item moves of exam_prep items to lighter days in the SAME proposal, or ask the student. Nothing is saved: the student must press Apply. Use ids from get_schedule / get_exams. On error you get the failing op index, a reason and (for dates) the next possible date.`,
   schema: z.object({ changes: z.array(opSchema).min(1).max(MAX_CHANGES).describe('Ops in the order they should apply') }),
   run: ({ changes }, { snapshot, profile }) => {
     const locale = profile.locale
@@ -472,19 +508,40 @@ export const proposeChanges = defineTool({
       return fail('nothing_placeable', 'No change could be proposed.', {
         unplaced_topics: unplaced,
         already_in_scope: skipped,
-        note: 'There is no free slot before the exam for these topics (or they already exist). Tell the student honestly; do not propose skipping rules.'
+        note: 'There is no allowed day before the exam for these topics (or they already exist). Tell the student honestly; do not propose skipping rules.'
       })
     }
     // Safety net: the whole list must validate again from the original snapshot.
     const final = validateChanges(proposed, snapshot, { subjects: profile.subjects })
     if (!final.ok) return reject(final.index, final.error, ERROR_TEXT[final.error] ?? final.error)
 
+    // A move off a day that receives something new in this proposal is "making room": say so in plain words.
+    const addDates = new Set(proposed.flatMap((c) => (c.op === 'add_item' ? [c.item.date] : [])))
+    for (const c of proposed) {
+      if (c.op !== 'update_item' || !c.patch.scheduledDate) continue
+      const orig = snapshot.items.find((i) => i.id === c.itemId)
+      if (orig && addDates.has(orig.scheduledDate) && orig.scheduledDate !== c.patch.scheduledDate) {
+        c.summary = summarizeMoveForRoom(orig.topicOrSection, c.patch.scheduledDate, locale)
+      }
+    }
+
+    const impact = dayImpact(touchedDates(snapshot, working), snapshot, working)
+    const advice = impactAdvice(impact)
+    const limit = impact
+      .filter((d) => CROWDED.includes(d.status))
+      .flatMap((d) => d.movableItems.map((m) => examById(snapshot.items.find((i) => i.id === m.id)?.examId ?? null, snapshot.exams)?.examDate))
+      .filter((d): d is IsoDate => !!d)
+      .sort()
+      .at(-1)
+
     return {
       result: {
         ok: true,
         count: proposed.length,
         changes: proposed.map((c) => ({ op: c.op, summary: c.summary })),
-        ...(unplaced.length ? { unplaced_topics: unplaced, unplaced_note: 'No free slot before the exam for these topics. Tell the student.' } : {}),
+        impact: impact.map(impactForModel),
+        ...(advice ? { advice, lighter_days: lighterDays(working, limit ?? addDays(snapshot.today, 14)) } : {}),
+        ...(unplaced.length ? { unplaced_topics: unplaced, unplaced_note: 'No allowed day before the exam for these topics. Tell the student.' } : {}),
         ...(skipped.length ? { already_in_scope: skipped } : {}),
         note: 'Shown to the student as a list to review. NOT applied until they press Apply.'
       },

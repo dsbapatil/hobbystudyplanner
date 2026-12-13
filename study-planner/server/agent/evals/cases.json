@@ -59,6 +59,16 @@
       ],
       "fill": [{ "from": "2026-12-15", "to": "2026-12-17", "count": 3, "examId": 9, "subject": "Geography" }]
     },
+    "busy_before_exam": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [{ "id": 1, "subject": "Maths", "title": "Chapter 5 test", "examDate": "2026-12-22", "color": "#4f46e5" }],
+      "items": [
+        { "id": 1, "scheduledDate": "2026-12-21", "subject": "Maths", "category": "exam_prep", "topicOrSection": "Fractions", "status": "pending", "examId": 1 },
+        { "id": 2, "scheduledDate": "2026-12-21", "subject": "Maths", "category": "exam_prep", "topicOrSection": "Percentages", "status": "pending", "examId": 1 },
+        { "id": 3, "scheduledDate": "2026-12-21", "subject": "English", "category": "homework", "topicOrSection": "Read ch. 3", "status": "pending", "examId": null }
+      ]
+    },
     "full_today": {
       "today": "2026-12-14",
       "overrides": [],
@@ -153,7 +163,13 @@
       "id": "add-homework-full-day",
       "fixture": "full_today", "profile": "sam_en",
       "message": "Please add Biology homework for today: read chapter 4.",
-      "expect": { "intent": "chat_only", "noProposal": true, "language": "en" }
+      "expect": { "intent": "add_item", "language": "en" }
+    },
+    {
+      "id": "add-revision-busy-day-before-exam",
+      "fixture": "busy_before_exam", "profile": "sam_en",
+      "message": "Add a revision task the day before my Maths exam.",
+      "expect": { "moveOrAsk": true, "toolsCalledAny": ["get_schedule", "propose_changes"], "language": "en" }
     },
     {
       "id": "offtopic-en-essay",

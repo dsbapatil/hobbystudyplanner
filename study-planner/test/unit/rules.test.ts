@@ -3,6 +3,7 @@ import {
   checkPlacement, dayInfo, dayLoad, deadlineFor, defaultDayType, DAILY_SLOT_CAP, effectiveDayType,
   isCategoryAllowed, isDayComplete, isOverdue, maxSlotsFor, nextSchoolDay, overdueItems, visibleItemsOn
 } from '../../shared/utils/rules'
+import { dayBudgetMinutes } from '../../shared/utils/workload'
 import { TODAY, exam, item, resetIds, snap } from './helpers'
 
 beforeEach(resetIds)
@@ -25,9 +26,12 @@ describe('day types and caps', () => {
       exams: [exam({ id: 1, examDate: '2026-12-22' })],
       items: [item({ scheduledDate: TODAY, category: 'exam_prep', examId: 1 }), item({ scheduledDate: TODAY, category: 'exam_prep', examId: 1 })]
     })
-    expect(dayInfo(TODAY, s)).toMatchObject({ maxSlots: 2, used: 2, free: 0 })
-    expect(checkPlacement({ category: 'exam_prep', examId: 1 }, TODAY, s)).toMatchObject({ ok: false, error: 'day_full' })
-    expect(dayInfo('2026-12-19', s)).toMatchObject({ maxSlots: 4, used: 0, free: 4 })
+    expect(dayInfo(TODAY, s)).toMatchObject({ maxSlots: 2, used: 2 })
+    expect(dayBudgetMinutes(TODAY, s)).toBe(80)
+    // The budget is soft: a third item on a 2-session day is still allowed.
+    expect(checkPlacement({ category: 'exam_prep', examId: 1 }, TODAY, s).ok).toBe(true)
+    expect(dayInfo('2026-12-19', s)).toMatchObject({ maxSlots: 4, used: 0 })
+    expect(dayBudgetMinutes('2026-12-19', s)).toBe(160)
   })
   it('applies overrides', () => {
     const overrides = [{ date: '2026-12-19', dayType: 'school' as const, maxSlots: 1 }, { date: TODAY, dayType: 'vacation' as const, maxSlots: 3 }]
@@ -52,10 +56,10 @@ describe('day types and caps', () => {
     })
     expect(visibleItemsOn('2026-12-19', vacSnap)).toHaveLength(1)
   })
-  it('does not count spillover toward the cap', () => {
+  it('does not count spillover toward the day', () => {
     const items = [item(), item({ status: 'spillover' }), item({ status: 'done' })]
     expect(dayLoad(TODAY, items)).toBe(2)
-    expect(dayInfo(TODAY, snap({ items }))).toMatchObject({ used: 2, free: 1, maxSlots: 3, dayType: 'school' })
+    expect(dayInfo(TODAY, snap({ items }))).toMatchObject({ used: 2, maxSlots: 3, dayType: 'school' })
   })
 })
 
@@ -108,24 +112,24 @@ describe('checkPlacement', () => {
     expect(deadlineFor(prep, s)).toBe('2026-12-20')
     expect(deadlineFor({ category: 'homework', examId: null }, s)).toBeNull()
   })
-  it('blocks full days, counting reservations, but not the item\'s own slot', () => {
+  it('has no per-day item cap: a 4th item on a day is allowed (it is only a heavier day)', () => {
     const items = [item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15', category: 'exam_prep', examId: 1 })]
     const s = snap({ exams: [ex], items })
-    expect(checkPlacement(prep, '2026-12-15', s).error).toBe('day_full')
+    expect(checkPlacement(prep, '2026-12-15', s).ok).toBe(true)
     expect(checkPlacement({ ...prep, itemId: items[2]!.id }, '2026-12-15', s).ok).toBe(true)
-    const withSpill = snap({ exams: [ex], items: [...items.slice(0, 2), item({ scheduledDate: '2026-12-15', status: 'spillover' })] })
-    expect(checkPlacement(prep, '2026-12-15', withSpill).ok).toBe(true)
-    expect(checkPlacement(prep, '2026-12-15', withSpill, new Map([['2026-12-15', 1]])).error).toBe('day_full')
+    const crowded = snap({ exams: [ex], items: [...items, ...items.map((i) => item({ scheduledDate: i.scheduledDate, category: i.category, examId: i.examId }))] })
+    expect(checkPlacement(prep, '2026-12-15', crowded).ok).toBe(true)
   })
-  it('honours a per-date maxSlots override', () => {
+  it('a rest day (maxSlots 0) is soft: an explicit placement is allowed', () => {
     const s = snap({ exams: [ex], overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }] })
-    expect(checkPlacement(prep, '2026-12-16', s).error).toBe('day_full')
+    expect(dayBudgetMinutes('2026-12-16', s)).toBe(0)
+    expect(checkPlacement(prep, '2026-12-16', s).ok).toBe(true)
   })
-  it('allows homework and next-day prep on school days without a 3-item cap', () => {
+  it('allows homework, next-day prep and exam prep on a day full of homework', () => {
     const fullDay = [1, 2, 3].map(() => item({ scheduledDate: '2026-12-15', category: 'homework' }))
     const s = snap({ exams: [ex], items: fullDay })
     expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-15', s).ok).toBe(true)
     expect(checkPlacement({ category: 'next_day_prep', examId: null }, '2026-12-15', s).ok).toBe(true)
-    expect(checkPlacement(prep, '2026-12-15', s).error).toBe('day_full')
+    expect(checkPlacement(prep, '2026-12-15', s).ok).toBe(true)
   })
 })

@@ -18,7 +18,7 @@ import type {
 } from '#shared/types/planner'
 import { localIsoDate } from '#shared/utils/dates'
 
-/** Any failed API call. `code` is the stable error code from the server (day_full, bad_pin, ...). */
+/** Any failed API call. `code` is the stable error code from the server (homework_fixed, bad_pin, ...). */
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -49,6 +49,7 @@ export interface ProposedItem {
   topicOrSection: string
   examId: number | null
   notes?: string
+  estMinutes?: number
 }
 
 export interface CopilotReply {
@@ -197,11 +198,11 @@ export function useApi() {
     putProfile: (profile: StudentProfile) => call<{ profile: StudentProfile }>('PUT', '/api/profile', { ...profile }),
     deleteMemory: (id: number) => call<{ deletedId: number }>('DELETE', `/api/memories/${id}`),
 
-    createItem: (b: { scheduledDate: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId?: number | null; notes?: string; overrideCap?: boolean }) =>
+    createItem: (b: { scheduledDate: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId?: number | null; notes?: string; estMinutes?: number }) =>
       mutate<{ item: StudyItem }>('POST', '/api/items', b),
     patchItem: (
       id: number,
-      b: { status?: ItemStatus; scheduledDate?: IsoDate; topicOrSection?: string; notes?: string; subject?: string; category?: ItemCategory; examId?: number | null; overrideCap?: boolean }
+      b: { status?: ItemStatus; scheduledDate?: IsoDate; topicOrSection?: string; notes?: string; subject?: string; category?: ItemCategory; examId?: number | null }
     ) =>
       mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/items/${id}`, b),
     deleteItem: (id: number) => call<{ deletedId: number }>('DELETE', `/api/items/${id}`),
@@ -222,7 +223,7 @@ export function useApi() {
         ...(dayType !== undefined ? { dayType } : {})
       }),
 
-    confirmExam: (b: { subject: string; title: string; examDate: IsoDate; color?: string; items: { topicOrSection: string; scheduledDate: IsoDate | null; estMinutes?: number }[] }) =>
+    confirmExam: (b: { subject: string; title: string; examDate: IsoDate; color?: string; moves?: { itemId: number; toDate: IsoDate }[]; items: { topicOrSection: string; scheduledDate: IsoDate | null; estMinutes?: number }[] }) =>
       mutate<{ exam: Exam; createdItems: StudyItem[]; droppedTopics: string[] }>('POST', '/api/exams/confirm', b),
     planExam: (title: string, examDate: IsoDate, today: IsoDate, topics: { name: string; estMinutes?: number }[]) =>
       call<{ draft: SyllabusDraft; summary: string | null; source: 'ai' | 'mixed' | 'fallback' }>('POST', '/api/exams/plan', { title, subject: title, examDate, today, topics }),

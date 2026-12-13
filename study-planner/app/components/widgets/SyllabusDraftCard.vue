@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { DraftStudyItem, SyllabusDraft } from '#shared/types/planner'
+import type { DisplacedMove, DraftStudyItem, SyllabusDraft } from '#shared/types/planner'
 import { addDays } from '#shared/utils/dates'
-import { planWithRevision } from '#shared/utils/exam-plan'
+import { isRevisionName, planWithRevision } from '#shared/utils/exam-plan'
 import { colorForSubject } from '#shared/utils/palette'
 import { sanitizeDraft } from '#shared/utils/surface'
 
@@ -14,6 +14,12 @@ const api = useApi()
 const topics = ref<Array<{ name: string }>>([])
 const estimating = ref(false)
 const planSummary = ref<string | null>(null)
+// Other exam prep that moves off the revision day when this exam is saved.
+const displaced = ref<DisplacedMove[]>([])
+const activeMoves = computed(() => {
+  const rev = rows.value.find((r) => isRevisionName(r.topicOrSection) && r.scheduledDate)
+  return rev ? displaced.value.filter((m) => m.fromDate === rev.scheduledDate) : []
+})
 const newTopic = ref('')
 const rows = ref<DraftStudyItem[]>([])
 const step = ref<1 | 2 | 3>(1)
@@ -35,6 +41,7 @@ watch(
     form.title = d.title
     form.examDate = d.examDate
     rows.value = d.items.map((i) => ({ ...i }))
+    displaced.value = d.displaced ?? []
     topics.value = []
     newTopic.value = ''
     planSummary.value = null
@@ -111,7 +118,7 @@ async function buildPlan() {
       today.value,
       topics.value.map((x) => ({ name: x.name }))
     )
-    result = { ...exam, items: res.draft.items }
+    result = { ...exam, items: res.draft.items, displaced: res.draft.displaced }
     planSummary.value = res.source === 'fallback' ? null : res.summary
   } catch {
     // Never leave the student stuck: plan locally with the default minutes.
@@ -120,6 +127,7 @@ async function buildPlan() {
     estimating.value = false
   }
   rows.value = result.items.map((i) => ({ ...i, estMinutes: i.estMinutes ?? DEFAULT_MINUTES }))
+  displaced.value = result.displaced ?? []
   adjustDates.value = result.items.some((i) => !i.scheduledDate)
   step.value = 3
 }
@@ -132,7 +140,7 @@ function addRow() {
 async function save() {
   saving.value = true
   const items = rows.value.filter((r) => r.topicOrSection.trim()).map((r) => ({ topicOrSection: r.topicOrSection.trim(), scheduledDate: r.scheduledDate, estMinutes: r.estMinutes ?? DEFAULT_MINUTES }))
-  await saveExam({ subject: form.subject.trim(), title: form.title.trim(), examDate: form.examDate, items })
+  await saveExam({ subject: form.subject.trim(), title: form.title.trim(), examDate: form.examDate, items, ...(activeMoves.value.length ? { moves: activeMoves.value.map((m) => ({ itemId: m.itemId, toDate: m.toDate })) } : {}) })
   saving.value = false
 }
 </script>
@@ -195,6 +203,7 @@ async function save() {
         <span class="text-xl leading-none" aria-hidden="true">💡</span>
         <div class="space-y-1">
           <p v-if="planSummary" class="font-semibold">{{ planSummary }}</p>
+          <p v-for="m in activeMoves" :key="m.itemId">{{ t('ui.draft.movesTo', { topic: m.topic, date: formatDate(m.toDate) }) }}</p>
           <p>{{ t('ui.draft.datesExplain') }}</p>
         </div>
       </div>

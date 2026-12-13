@@ -1,7 +1,7 @@
 import type { PlanContext } from '../../../shared/utils/exam-plan-ai'
 
 /** Bump on every change to the exam-plan prompt. */
-export const EXAM_PLAN_PROMPT_VERSION = '2026-12-14.2'
+export const EXAM_PLAN_PROMPT_VERSION = '2026-12-15.1'
 
 export function buildExamPlanSystemPrompt(locale: 'en' | 'nl'): string {
   const lang = locale === 'nl' ? 'Dutch' : 'English'
@@ -10,9 +10,9 @@ export function buildExamPlanSystemPrompt(locale: 'en' | 'nl'): string {
 Your job: for every topic choose a date and, for topics without "studentMinutes", an estimate of realistic study time (30 to 120 minutes, multiples of 5, by complexity: simple recap 30, normal 45-60, hard or long 90-120).
 
 Rules:
-- Only use dates where "available" is true. Days with "available": false are context only (they are full, rest days or the exam day); use them to avoid stacking heavy topics right before or after a packed day, never to place a topic.
-- Never put more topics on a day than its "freeSlots".
-- Prefer to keep a day's loadMinutes plus the new topics within "budgetMinutes". Put harder or longer topics on lighter days.
+- Only use dates where "available" is true. Days with "available": false are context only (rest days, the exam day or later, or days outside the rules); use them to avoid stacking heavy topics right before or after a packed day, never to place a topic.
+- There is no fixed number of topics per day. Judge by minutes: keep a day's loadMinutes plus the new topics within "budgetMinutes" when you can, and put harder or longer topics on lighter days. Avoid days with "rest": true and days with "revisionDay": true.
+- A revision day is for that one subject: do not put exam prep of another exam on a day with "revisionDay": true; use other days.
 - Keep topics in a sensible learning order (foundations first, so topic index order should mostly follow date order).
 - Spread topics over the whole period, not all at the start.
 - The day before the exam is reserved for a full revision session over all topics, which code adds automatically. Do NOT schedule any new topic on that day (code moves any that you put there); plan the topics so they are all finished before it.

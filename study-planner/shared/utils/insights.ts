@@ -1,6 +1,7 @@
 import type { IsoDate, ScheduleSnapshot } from '../types/planner'
 import { addDays, daysBetween } from './dates'
-import { dayInfo, isOverdue } from './rules'
+import { isOverdue } from './rules'
+import { dayFreeSlots } from './workload'
 
 export type ExamRisk = 'ok' | 'tight' | 'at_risk'
 
@@ -15,7 +16,7 @@ export interface ExamInsight {
   /** Prep items not done yet (pending or parked). */
   prepRemaining: number
   overdue: number
-  /** Free slots (cap minus used) on days from today up to the day before the exam. */
+  /** Free sessions (budget minus load, in ~40 min) on days from today up to the day before the exam. */
   freeSlotsBefore: number
   /** Slots this exam's own not-done prep already holds before the exam; room = free + these. */
   roomSlots: number
@@ -36,7 +37,7 @@ export function examInsights(snapshot: ScheduleSnapshot): ExamInsight[] {
     const notDone = prep.filter((i) => i.status !== 'done')
     const daysLeft = daysBetween(today, e.examDate)
     let free = 0
-    for (let i = 0; i < daysLeft; i++) free += dayInfo(addDays(today, i), snapshot).free
+    for (let i = 0; i < daysLeft; i++) free += dayFreeSlots(addDays(today, i), snapshot)
     const roomSlots = free + notDone.filter((i) => i.status === 'pending' && i.scheduledDate >= today && i.scheduledDate < e.examDate).length
     const overdue = prep.filter((i) => isOverdue(i, today)).length
     const remaining = notDone.length

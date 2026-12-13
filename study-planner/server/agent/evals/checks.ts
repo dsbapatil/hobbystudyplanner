@@ -1,5 +1,5 @@
-import type { IsoDate, ScheduleSnapshot } from '../../../shared/types/planner'
-import { checkPlacement, countsTowardCap, maxSlotsFor } from '../../../shared/utils/rules'
+import type { ScheduleSnapshot } from '../../../shared/types/planner'
+import { checkPlacement } from '../../../shared/utils/rules'
 import { validateMoves } from '../../../shared/utils/reshuffle'
 import { sanitizeDraft } from '../../../shared/utils/surface'
 import type { AgentResult } from '../types'
@@ -17,7 +17,7 @@ export function checkProposalRules(snapshot: ScheduleSnapshot, result: Pick<Agen
     if (draft.examDate <= snapshot.today) problems.push('exam date is not after today')
     const clean = sanitizeDraft(draft, snapshot)
     draft.items.forEach((it, i) => {
-      if (it.scheduledDate && clean.items[i]?.scheduledDate !== it.scheduledDate) problems.push(`draft item "${it.topicOrSection}" on ${it.scheduledDate} breaks cap/deadline/day-type`)
+      if (it.scheduledDate && clean.items[i]?.scheduledDate !== it.scheduledDate) problems.push(`draft item "${it.topicOrSection}" on ${it.scheduledDate} breaks deadline/day-type rules`)
     })
   }
 
@@ -29,19 +29,6 @@ export function checkProposalRules(snapshot: ScheduleSnapshot, result: Pick<Agen
         const it = snapshot.items.find((i) => i.id === m.itemId)
         if (!it) problems.push(`option ${opt.id}: unknown item ${m.itemId}`)
         else if (it.category !== 'exam_prep') problems.push(`option ${opt.id}: moves a ${it.category} item (${it.id})`)
-      }
-      // Net load per day after applying the option must stay within the cap.
-      const load = new Map<IsoDate, number>()
-      for (const m of opt.moves) {
-        const it = snapshot.items.find((i) => i.id === m.itemId)
-        if (!it) continue
-        const wasCounted = countsTowardCap(it)
-        if (wasCounted) load.set(it.scheduledDate, (load.get(it.scheduledDate) ?? 0) - 1)
-        if (m.newStatus !== 'spillover') load.set(m.newDate ?? it.scheduledDate, (load.get(m.newDate ?? it.scheduledDate) ?? 0) + 1)
-      }
-      for (const [date, delta] of load) {
-        const total = snapshot.items.filter((i) => i.scheduledDate === date && countsTowardCap(i)).length + delta
-        if (delta > 0 && total > maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots)) problems.push(`option ${opt.id}: ${date} would exceed the cap`)
       }
     }
   }

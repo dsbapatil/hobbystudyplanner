@@ -324,7 +324,8 @@ async function confirmProposedItem() {
     category: item.category,
     topicOrSection: item.topicOrSection,
     examId: item.examId,
-    notes: item.notes
+    notes: item.notes,
+    estMinutes: item.estMinutes
   })
   confirmingItem.value = false
   if (ok) {

@@ -3,7 +3,7 @@ import type { IsoDate, ScheduleSnapshot, StudyItem, SyllabusDraft } from '../typ
 import { dateRange, weekday } from './dates'
 import { addRevisionToDraft, assignTopics, findRevisionDay } from './exam-plan'
 import { checkPlacement, effectiveDayType } from './rules'
-import { listFreeDays } from './slots'
+import { listPlacementDays } from './slots'
 import { clampTopicMinutes, dayBudgetMinutes, dayLoadMinutes, DEFAULT_ITEM_MINUTES } from './workload'
 
 // AI-assisted exam planning. Gemini proposes minutes + dates from a compact context; this file builds that
@@ -36,8 +36,11 @@ export interface PlanContext {
     dayType: string
     budgetMinutes: number
     loadMinutes: number
-    freeSlots: number
-    /** false = topics cannot go here (full, rest day, exam day...); context only. */
+    /** Rest day (budget 0): avoid. */
+    rest: boolean
+    /** Holds another exam's revision session: avoid. */
+    revisionDay: boolean
+    /** false = topics cannot go here (past, exam day or later, vacation rules); context only. */
     available: boolean
     items: Array<{ subject: string; category: string; estMinutes: number; status: string }>
   }>
@@ -65,7 +68,7 @@ function withDraftExam(input: PlanInput, snapshot: ScheduleSnapshot): ScheduleSn
 /** Compact context for the model: eligible days with their existing workload, other exams and the topics. */
 export function buildPlanContext(input: PlanInput, snapshot: ScheduleSnapshot): PlanContext {
   const draft = withDraftExam(input, snapshot)
-  const free = new Map(listFreeDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draft).map((d) => [d.date, d.free]))
+  const allowed = new Map(listPlacementDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draft).map((d) => [d.date, d]))
   // Every date from today to the exam day (inclusive, for context); only `available` days may receive topics.
   const dates = dateRange(snapshot.today, input.examDate).slice(0, MAX_CONTEXT_DAYS)
   return {
@@ -80,8 +83,9 @@ export function buildPlanContext(input: PlanInput, snapshot: ScheduleSnapshot): 
         budgetMinutes: dayBudgetMinutes(date, draft),
         // Finished work no longer needs time.
         loadMinutes: onDay.filter((i) => i.status === 'pending').reduce((s, i) => s + (i.estMinutes ?? DEFAULT_ITEM_MINUTES), 0),
-        freeSlots: free.get(date) ?? 0,
-        available: free.has(date),
+        rest: allowed.get(date)?.rest ?? dayBudgetMinutes(date, draft) === 0,
+        revisionDay: allowed.get(date)?.revisionDay ?? false,
+        available: allowed.has(date),
         items: onDay.map((i) => ({ subject: i.subject, category: i.category, estMinutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES, status: i.status }))
       }
     }),
@@ -133,19 +137,22 @@ export function heuristicMinutes(name: string): number {
 // ---------- Validation + repair ----------
 
 /**
- * Accepts the AI's dates/minutes where they obey the rules (checkPlacement with the draft exam, accumulating slots),
+ * Accepts the AI's dates/minutes where they obey the rules (checkPlacement with the draft exam; busy days are fine),
  * and places every other topic with the workload-aware fallback, counting the accepted placements as load.
  * `ai = null` means the model failed: full fallback.
  */
 export function validateAiPlan(ai: AiPlan | null, input: PlanInput, snapshot: ScheduleSnapshot, locale: string = 'en'): PlanResult {
   const n = input.topics.length
   const draftSnap = withDraftExam(input, snapshot)
-  const reserved = new Map<IsoDate, number>()
   const accepted = new Map<number, { date: IsoDate; est: number }>()
   const seen = new Set<number>()
   // The revision day stays free of topics while any other day has room.
   const revisionDay = findRevisionDay(input, snapshot)
-  const otherFree = listFreeDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draftSnap).some((d) => d.date !== revisionDay)
+  const allowedDays = listPlacementDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draftSnap)
+  const otherFree = allowedDays.some((d) => d.date !== revisionDay)
+  const restDates = new Set(allowedDays.filter((d) => d.rest).map((d) => d.date))
+  const revisionDates = new Set(allowedDays.filter((d) => d.revisionDay).map((d) => d.date))
+  const goodDayExists = allowedDays.some((d) => !d.rest && !d.revisionDay && d.date !== revisionDay)
 
   for (const it of ai?.items ?? []) {
     if (!Number.isInteger(it.index) || it.index < 0 || it.index >= n) continue
@@ -156,8 +163,9 @@ export function validateAiPlan(ai: AiPlan | null, input: PlanInput, snapshot: Sc
     if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date)) continue
     const date = it.date as IsoDate
     if (date === revisionDay && otherFree) continue
-    if (!checkPlacement({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, date, draftSnap, reserved).ok) continue
-    reserved.set(date, (reserved.get(date) ?? 0) + 1)
+    if (!checkPlacement({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, date, draftSnap).ok) continue
+    // A rest day or another subject's revision day is replaced when any better day exists.
+    if ((restDates.has(date) || revisionDates.has(date)) && goodDayExists) continue
     accepted.set(it.index, { date, est })
   }
 

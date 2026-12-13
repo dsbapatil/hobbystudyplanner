@@ -8,7 +8,8 @@ import type {
   StudyItem
 } from '../types/planner'
 import { dateRange } from './dates'
-import { DEFAULT_ITEM_MINUTES } from './workload'
+import { defaultNewItemMinutes } from './exam-plan'
+import { clampItemMinutes } from './workload'
 import { checkPlacement,DAILY_SLOT_CAP, defaultDayType, examById, findOverride, type PlacementError } from './rules'
 
 // Pure validation + in-memory application of edits (items, exams, calendar days, subjects).
@@ -54,34 +55,26 @@ export interface NewItemInput {
   examId?: number | null
 }
 
-export interface ResolveOpts {
-  /** Explicit student choice for exam_prep on a full day (UI-only; the agent never sets it). */
-  overrideCap?: boolean
-}
-
 function placement(
   input: { category: ItemCategory; examId: number | null; itemId?: number },
   date: IsoDate,
-  snapshot: ScheduleSnapshot,
-  opts: ResolveOpts
+  snapshot: ScheduleSnapshot
 ): Fail | null {
   const check = checkPlacement(input, date, snapshot)
-  const capOverride = !check.ok && check.error === 'day_full' && input.category === 'exam_prep' && opts.overrideCap === true
-  return !check.ok && !capOverride ? bad(check.error!) : null
+  return check.ok ? null : bad(check.error!)
 }
 
 /** Validates a new item and resolves the subject (exam_prep takes the exam's subject) and examId. */
 export function resolveNewItem(
   input: NewItemInput,
-  snapshot: ScheduleSnapshot,
-  opts: ResolveOpts = {}
+  snapshot: ScheduleSnapshot
 ): { ok: true; subject: string; examId: number | null } | Fail {
   const examId = input.category === 'exam_prep' ? (input.examId ?? null) : null
   const exam = examById(examId, snapshot.exams)
   if (input.category === 'exam_prep' && !exam) return bad('exam_missing')
   const subject = exam ? exam.subject : clean(input.subject)
   if (!subject) return bad('validation')
-  const fail = placement({ category: input.category, examId }, input.date, snapshot, opts)
+  const fail = placement({ category: input.category, examId }, input.date, snapshot)
   return fail ?? { ok: true, subject, examId }
 }
 
@@ -108,8 +101,7 @@ export function isEmptyItemPatch(p: ItemPatch): boolean {
 export function resolveItemPatch(
   item: StudyItem,
   patch: ItemPatch,
-  snapshot: ScheduleSnapshot,
-  opts: ResolveOpts = {}
+  snapshot: ScheduleSnapshot
 ): { ok: true; next: StudyItem } | Fail {
   if (isEmptyItemPatch(patch)) return bad('nothing_to_update')
 
@@ -136,7 +128,7 @@ export function resolveItemPatch(
   if (status !== 'spillover' && (moved || reclassified || item.status === 'spillover')) {
     // An unchanged past date must not fail with in_past just because the category changed.
     const basis = !moved && item.status !== 'spillover' && date < snapshot.today ? { ...snapshot, today: date } : snapshot
-    const fail = placement({ category, examId, itemId: item.id }, date, basis, opts)
+    const fail = placement({ category, examId, itemId: item.id }, date, basis)
     if (fail) return fail
   }
 
@@ -199,7 +191,7 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
       if (!r.ok) return r
       const topic = clean(change.item.topicOrSection)
       if (!topic) return bad('validation')
-      const row = { date: change.item.date, subject: r.subject, category: change.item.category, topicOrSection: topic, examId: r.examId, notes: change.item.notes ?? '', estMinutes: change.item.estMinutes ?? DEFAULT_ITEM_MINUTES }
+      const row = { date: change.item.date, subject: r.subject, category: change.item.category, topicOrSection: topic, examId: r.examId, notes: change.item.notes ?? '', estMinutes: change.item.estMinutes != null ? clampItemMinutes(change.item.estMinutes) : defaultNewItemMinutes(topic, change.item.date, snapshot) }
       const tmpId = Math.min(0, ...snapshot.items.map((i) => i.id)) - 1
       const created: StudyItem = { id: tmpId, scheduledDate: row.date, subject: row.subject, category: row.category, topicOrSection: topic, status: 'pending', examId: row.examId, notes: row.notes, estMinutes: row.estMinutes }
       return { ok: true, snapshot: { ...snapshot, items: [...snapshot.items, created] }, step: { kind: 'insert_item', item: row } }

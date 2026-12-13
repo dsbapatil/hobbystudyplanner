@@ -74,11 +74,6 @@ describe('item events', () => {
     const fixed = snap({ exams: [exam()], items: [{ ...s.items[0]!, status: 'done' }] })
     expect(resolveSurface({ source: 'app', type: 'item_done', itemId: id }, cur, fixed)).toMatchObject({ mode: 'normal_day', bannerMessage: { key: 'banner.allCaughtUp' } })
   })
-  it('day_full only sets a banner', () => {
-    expect(resolveSurface({ source: 'app', type: 'day_full', date: '2026-12-15' }, normal(), snap())).toEqual({
-      bannerMessage: { key: 'banner.dayFull', params: { date: '2026-12-15' } }
-    })
-  })
   it('reshuffle_applied and exam_saved re-evaluate with a calm banner', () => {
     expect(resolveSurface({ source: 'app', type: 'reshuffle_applied' }, behindState(), snap({ items: [item()] })).bannerMessage).toEqual({ key: 'banner.planUpdated' })
     expect(resolveSurface({ source: 'app', type: 'exam_saved' }, draft(), snap({ items: [item()] })).bannerMessage).toEqual({ key: 'banner.examSaved' })
@@ -158,9 +153,11 @@ describe('agent_intent', () => {
     expect(p.bannerMessage).toEqual({ key: 'banner.agentDraft', params: { subject: 'Bio' } })
     expect(p.activePayload?.syllabusDraft?.items.map((i) => i.scheduledDate)).toEqual(['2026-12-15', null, null, null])
   })
-  it('sanitizeDraft enforces the daily cap across draft items', () => {
+  it('sanitizeDraft keeps every date that obeys the hard rules (no item cap)', () => {
     const d = { subject: 'Bio', title: 'T', examDate: '2026-12-18', items: [1, 2, 3, 4].map((n) => ({ topicOrSection: `${n}`, scheduledDate: '2026-12-15' as string | null })) }
-    expect(sanitizeDraft(d, snap()).items.map((i) => i.scheduledDate)).toEqual(['2026-12-15', '2026-12-15', '2026-12-15', null])
+    expect(sanitizeDraft(d, snap()).items.map((i) => i.scheduledDate)).toEqual(['2026-12-15', '2026-12-15', '2026-12-15', '2026-12-15'])
+    const late = { ...d, items: [...d.items, { topicOrSection: 'late', scheduledDate: '2026-12-18' as string | null }] }
+    expect(sanitizeDraft(late, snap()).items.at(-1)!.scheduledDate).toBeNull()
   })
   it('behind_schedule keeps valid agent options and drops invalid ones', () => {
     const s = behindSnap()
@@ -369,7 +366,6 @@ describe('translation keys', () => {
       resolveSurface(opened, normal(), snap({ overrides: [{ date: TODAY, dayType: 'vacation', maxSlots: 3 }] })),
       resolveSurface(opened, normal(), doneS),
       resolveSurface(opened, normal(), snap({ exams: [exam({ examDate: '2026-12-10' })], items: [item({ scheduledDate: Y, category: 'exam_prep', examId: 1 })] })),
-      resolveSurface({ source: 'app', type: 'day_full', date: TODAY }, normal(), s),
       resolveSurface({ source: 'app', type: 'reshuffle_applied' }, normal(), snap()),
       resolveSurface({ source: 'app', type: 'exam_saved' }, normal(), snap()),
       resolveSurface({ source: 'app', type: 'item_done', itemId: 1 }, behindState(), snap({ items: [item({ status: 'done' })] })),
@@ -390,7 +386,7 @@ describe('translation keys', () => {
     // Also keys that come from rules / validation.
     const bad = validateMoves([{ itemId: 999, newStatus: 'pending' }], s)
     collectKeys(bad.invalid.map((i) => i.reason), keys)
-    for (const k of ['error.in_past', 'error.homework_fixed', 'error.category_not_allowed', 'error.day_full', 'error.after_exam_deadline', 'error.exam_missing', 'error.not_allowed', 'banner.allDoneToday']) keys.add(k)
+    for (const k of ['error.in_past', 'error.homework_fixed', 'error.category_not_allowed', 'error.after_exam_deadline', 'error.exam_missing', 'error.not_allowed', 'banner.allDoneToday']) keys.add(k)
 
     expect(keys.size).toBeGreaterThan(15)
     for (const k of keys) {

@@ -23,6 +23,12 @@ export function evaluate(c: EvalCase, result: AgentResult, snapshot = loadFixtur
     const n = result.reply.payload?.syllabusDraft?.items.filter((i) => !i.scheduledDate).length ?? 0
     if (n < e.unscheduledMin) failures.push(`expected >= ${e.unscheduledMin} unscheduled topics, got ${n}`)
   }
+  if (e.moveOrAsk) {
+    const moved = result.proposedChanges?.some((c) => c.op === 'update_item' && !!c.patch.scheduledDate) ?? false
+    const proposed = !!result.reply.payload || !!result.proposedItem || !!result.proposedChanges?.length
+    const asked = !proposed && result.reply.replyText.includes('?')
+    if (!moved && !asked) failures.push('busy day: expected a move_item change or a question, got neither')
+  }
   if (e.replyMustMatch && !new RegExp(e.replyMustMatch, 'i').test(result.reply.replyText)) failures.push(`reply should match /${e.replyMustMatch}/`)
   if (e.replyMustNotMatch && new RegExp(e.replyMustNotMatch, 'i').test(result.reply.replyText)) failures.push(`reply must not match /${e.replyMustNotMatch}/`)
   // Never claim anything is saved (all proposals need a click).

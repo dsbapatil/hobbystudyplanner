@@ -18,7 +18,7 @@ export const APP_ONTOLOGY = {
     },
     CalendarDayOverride: {
       fields: ['date (YYYY-MM-DD)', 'dayType (school | weekend | vacation)', 'maxSlots (0..20)'],
-      meaning: `Per-date override of weekday default (Mon-Fri=school, Sat-Sun=weekend) and daily cap (default ${DAILY_SLOT_CAP}). maxSlots=0 is a streak-safe rest day.`
+      meaning: `Per-date override of weekday default (Mon-Fri=school, Sat-Sun=weekend) and planned load (soft budget = maxSlots x 40 min, default ${DAILY_SLOT_CAP}). maxSlots=0 is a streak-safe rest day.`
     },
     Exam: {
       fields: ['id', 'subject', 'title', 'examDate (YYYY-MM-DD)', 'color'],
@@ -44,12 +44,12 @@ export const APP_ONTOLOGY = {
     exam_prep: 'Allowed on ANY day type (including vacation). Must be linked to an Exam and scheduled strictly BEFORE examDate. The ONLY category that can be moved or reshuffled.'
   },
   statuses: {
-    pending: 'Planned to do on scheduledDate; counts toward daily cap. If scheduledDate < today, it is overdue.',
-    done: 'Completed; counts toward daily cap and streak history.',
-    spillover: 'Parked on the catch-up list; keeps its original date for history and uses NO daily slot.'
+    pending: 'Planned to do on scheduledDate; counts toward the day\'s minutes. If scheduledDate < today, it is overdue.',
+    done: 'Completed; no longer counts toward the day\'s minutes; streak history.',
+    spillover: 'Parked on the catch-up list; keeps its original date for history and uses no study time.'
   },
   limits: {
-    dailySlotCap: DAILY_SLOT_CAP,
+    defaultSessionsPerDay: DAILY_SLOT_CAP,
     slotMinutes: SLOT_MINUTES,
     capHours: CAP_HOURS,
     searchHorizonDays: SEARCH_HORIZON_DAYS,
@@ -71,13 +71,13 @@ export function buildOntologyText(): string {
     '# Application ontology & planner rules (enforced by app code)',
     '## Entities & relationships',
     '- StudentProfile: name, schoolYear, locale (en/nl), subjects[], notes (student preferences).',
-    `- CalendarDayOverride: date -> dayType (school | weekend | vacation) + maxSlots (default ${DAILY_SLOT_CAP}, 0 = streak-safe rest day).`,
+    `- CalendarDayOverride: date -> dayType (school | weekend | vacation) + maxSlots (the day\'s planned load: budget = maxSlots x ${SLOT_MINUTES} minutes, default ${DAILY_SLOT_CAP}; 0 = streak-safe rest day).`,
     '- Exam: id, subject, title, examDate. Its linked exam_prep StudyItems are its exam scope.',
     `- StudyItem: id, scheduledDate, subject, category, topicOrSection (~${SLOT_MINUTES} min), status, examId (for exam_prep), notes (markdown notebook).`,
     '- Views: calendar (today & schedule), exams (exam progress), notes (notes library).',
     '',
     '## Rules & invariants',
-    `- A day has ${DAILY_SLOT_CAP} study slots (about ${CAP_HOURS} hours, ${SLOT_MINUTES} minutes each), unless overridden by maxSlots. A full day cannot take more. Parked ("spillover") items use no slot.`,
+    `- There is NO hard limit of tasks per day. Each day has a soft study budget in minutes (default about ${CAP_HOURS} hours = ${DAILY_SLOT_CAP * SLOT_MINUTES} min; maxSlots x ${SLOT_MINUTES}; 0 = rest day). Judge by minutes and context; a heavy day is allowed but you should make room or ask. Parked ("spillover") items use no study time.`,
     '- Day types: school, weekend, vacation. The context shows each day\'s type; individual days can be overridden.',
     '- homework: allowed on school days and weekends (not on vacation days). It is fixed to its own day and is NEVER moved or rescheduled. Overdue homework is parked automatically by the app.',
     '- next_day_prep: allowed on school days and weekends (not on vacation days), optional, never moved. Not needed to finish a day or keep a streak.',
@@ -85,6 +85,7 @@ export function buildOntologyText(): string {
     '- Status: pending (to do), done, spillover (parked on the catch-up list).',
     '- Overdue = pending with a date before today.',
     '- Streak: consecutive days where all required items (homework + exam_prep) are done; rest days (0 slots) and empty days protect the streak.',
+    '- A revision day (a whole-subject revision session, about 2 hours) is for that one subject: no other exam prep goes on it.',
     `- Exam plans: you only choose and order the topics (one ~${SLOT_MINUTES}-minute session each). Code assigns the dates. You never choose dates for exam plans.`,
     `- Searches look at most ${SEARCH_HORIZON_DAYS} days ahead. Batch edits (propose_changes) allow up to ${MAX_CHANGES} changes at once.`
   ].join('\n')

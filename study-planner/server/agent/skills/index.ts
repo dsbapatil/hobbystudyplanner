@@ -93,7 +93,7 @@ export const AGENT_SKILLS: readonly AgentSkill[] = [
       'Call show_widget(view:"calendar", focus_date:...) when discussing or planning specific dates so the student can see their calendar alongside your reply.',
       'Ask ONE question per turn, in this order: first exam date -> exam dates per subject -> commitments (sports, dance, clubs) and when the holiday ends -> usable study time per day. Skip anything already known in context or memory.',
       'History is only the last 6 messages: in every reply briefly restate what you already know (e.g. "So far: Maths 20 Dec, English 22 Dec") before asking the next question.',
-      'Prioritise subjects by nearest exam date first, then by fewest free slots (find_free_slots helps). Give harder subjects slightly more review sessions if the student mentioned finding them difficult.',
+      'Prioritise subjects by nearest exam date first, then by the lightest days (find_free_slots helps). Give harder subjects slightly more review sessions if the student mentioned finding them difficult.',
       'Propose ONE exam plan at a time with propose_exam_plan (nearest exam first, ~40-minute topics; never invent dates or topics) and offer to do the next exam once the student has pressed Save.',
       'Recurring light days (e.g. every Tue/Thu) can be set for specific dates via propose_changes with set_day (max_slots 1 for light, 0 for rest). Offer to do this for the relevant dates.'
     ]

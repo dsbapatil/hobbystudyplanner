@@ -24,6 +24,7 @@ const T = {
     dayType: (t: string) => `set as ${t} day`,
     slots: (n: number) => `${n} study session${n === 1 ? '' : 's'} max`,
     rename: (a: string, b: string) => `Rename subject ${a} to ${b}`,
+    roomMove: (topic: string, day: string) => `Move "${topic}" to ${day} to make room`,
     unknown: 'item'
   },
   nl: {
@@ -47,9 +48,16 @@ const T = {
     dayType: (t: string) => `instellen als ${({ school: 'schooldag', weekend: 'weekenddag', vacation: 'vakantiedag' } as Record<string, string>)[t] ?? t}`,
     slots: (n: number) => `maximaal ${n} studiesessie${n === 1 ? '' : 's'}`,
     rename: (a: string, b: string) => `Hernoem vak ${a} naar ${b}`,
+    roomMove: (topic: string, day: string) => `Verplaats "${topic}" naar ${day} om ruimte te maken`,
     unknown: 'taak'
   }
 } as const
+
+/** Summary for a move that clears a day for something new (plain words, no minutes). */
+export function summarizeMoveForRoom(topic: string, date: string, locale: Locale): string {
+  const day = new Intl.DateTimeFormat(locale === 'nl' ? 'nl-NL' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+  return T[locale].roomMove(topic, day)
+}
 
 type Body = DistributiveOmit<ProposedChange, 'summary'>
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
