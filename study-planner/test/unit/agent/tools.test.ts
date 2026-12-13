@@ -86,8 +86,13 @@ describe('read tools', () => {
     const out: any = run('find_free_slots', { before_date: '2026-12-18', count: 5 }, s).result
     expect(out.days.map((d: any) => d.date)).toEqual(['2026-12-15', '2026-12-16', '2026-12-17'])
     expect(run('find_free_slots', { count: 2 }, s).result).toMatchObject({ days: [{ date: '2026-12-15' }, { date: '2026-12-16' }] })
-    const weekend: any = run('find_free_slots', { before_date: '2026-12-21', count: 14 }).result
-    expect(weekend.days.find((d: any) => d.date === '2026-12-19')).toMatchObject({ type: 'weekend', homework_allowed: false })
+    const weekend: any = run(
+      'find_free_slots',
+      { before_date: '2026-12-21', count: 14 },
+      snap({ overrides: [{ date: '2026-12-18', dayType: 'vacation', maxSlots: 3 }] })
+    ).result
+    expect(weekend.days.find((d: any) => d.date === '2026-12-19')).toMatchObject({ type: 'weekend', homework_allowed: true })
+    expect(weekend.days.find((d: any) => d.date === '2026-12-18')).toMatchObject({ type: 'vacation', homework_allowed: false })
   })
 
   it('find_free_slots never scans beyond the search horizon', () => {
@@ -159,11 +164,17 @@ describe('propose_item', () => {
     expect(r.proposal?.proposedItem).toMatchObject({ date: TODAY, category: 'homework', examId: null })
   })
 
-  it('refuses homework on a Saturday and explains', () => {
-    const r = run('propose_item', { date: '2026-12-19', subject: 'Maths', category: 'homework', topic: 'Ex 7' })
-    expect(r.ok).toBe(false)
-    expect(r.proposal).toBeUndefined()
-    expect(r.result).toMatchObject({ error: 'category_not_allowed', day_type: 'weekend', next_possible_date: '2026-12-21' })
+  it('accepts homework on a Saturday and refuses homework on a vacation day', () => {
+    const sat = run('propose_item', { date: '2026-12-19', subject: 'Maths', category: 'homework', topic: 'Ex 7' })
+    expect(sat.ok).toBe(true)
+    expect(sat.proposal?.intent).toBe('add_item')
+    expect(sat.proposal?.proposedItem).toMatchObject({ date: '2026-12-19', category: 'homework' })
+
+    const vacSnap = snap({ overrides: [{ date: '2026-12-19', dayType: 'vacation', maxSlots: 3 }] })
+    const vac = run('propose_item', { date: '2026-12-19', subject: 'Maths', category: 'homework', topic: 'Ex 7' }, vacSnap)
+    expect(vac.ok).toBe(false)
+    expect(vac.proposal).toBeUndefined()
+    expect(vac.result).toMatchObject({ error: 'category_not_allowed', day_type: 'vacation', next_possible_date: '2026-12-20' })
   })
 
   it('refuses exam_prep on a full day and offers the next free date, while allowing homework', () => {

@@ -10,6 +10,7 @@ Repo layout: the app is in `study-planner/` (all paths and commands below are re
 npm run dev            # nuxt dev, http://localhost:3000
 npm test               # vitest run (node env, test/unit/**), no network or DB needed
 npm run db:migrate     # applies server/db/schema.sql (idempotent), reads .env
+npm run db:reset       # drops tables and reapplies schema.sql (-- --keep-profile to preserve student_profile)
 npm run db:reset-legacy
 npm run test:gemini    # smoke test of the real Gemini API
 npx jiti server/agent/evals/run.ts [--only id] [--list] [--out f.json]   # live agent evals (costs API calls)
@@ -35,8 +36,8 @@ Env (server-only, `.env` is git-ignored, never print or commit it): `DATABASE_UR
 
 - Day cap: 3 items/day (~2 h, ~40 min each), a hard block; `calendar_days.max_slots` overrides per date. `spillover` items use no slot.
 - Day types: `school` | `weekend` | `vacation` (default by weekday; overrides in `calendar_days`).
-- `homework`: school days only, fixed to its date, never moved; overdue -> auto-parked (`spillover`).
-- `next_day_prep`: school days only, optional (not needed for day-complete/streak); overdue -> auto-parked.
+- `homework`: school days and weekends (masked on vacation days), fixed to its date, never moved; overdue -> auto-parked (`spillover`).
+- `next_day_prep`: school days and weekends (masked on vacation days), optional (not needed for day-complete/streak); overdue -> auto-parked.
 - `exam_prep`: any day, strictly before `exam_date`, the only category that is reshuffled.
 - Streak is computed, never stored. The server never computes "today": client sends `today=YYYY-MM-DD`.
 - Gemini only proposes; it has no write tools. Every change is a proposal the student applies, and the API re-validates it. Gemini only splits topics; code assigns dates. Gemini never emits HTML.

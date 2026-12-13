@@ -139,7 +139,7 @@ onMounted(() => {
         <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-amber-400/50" />{{ t('ui.dayType.vacation') }}</span>
         <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-slate-400/35" />{{ t('ui.dayType.weekend') }}</span>
       </div>
-      <button class="btn btn-soft !min-h-9 !px-3 text-xs" @click="showVacation = !showVacation">
+      <button class="btn btn-soft !min-h-11 !px-3 text-xs" @click="showVacation = !showVacation">
         {{ showVacation ? t('ui.cancel') : t('ui.vacation.button') }}
       </button>
     </div>

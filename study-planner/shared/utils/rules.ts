@@ -36,9 +36,9 @@ export function maxSlotsFor(date: IsoDate, overrides: CalendarDayOverride[]): nu
   return findOverride(date, overrides)?.maxSlots ?? DAILY_SLOT_CAP
 }
 
-/** homework and next_day_prep only happen on school days; exam_prep can happen any day. */
+/** homework and next_day_prep are allowed on school days and weekends (masked on vacation days); exam_prep can happen any day. */
 export function isCategoryAllowed(category: ItemCategory, dayType: DayType): boolean {
-  return dayType === 'school' || category === 'exam_prep'
+  return dayType !== 'vacation' || category === 'exam_prep'
 }
 
 /** Parked (spillover) items do not use a slot. */

@@ -6,7 +6,7 @@ import { checkPlacement, effectiveDayType, isCategoryAllowed, visibleItemsOn } f
 import { findFirstFreeDate } from '#shared/utils/slots'
 
 const { t } = useI18n()
-const { snapshot, surface, profile, today, toggleDone, parkItem, moveItem, removeItem, addItem, updateItemNotes, openTaskBook, dispatch } = usePlanner()
+const { snapshot, surface, profile, today, toggleDone, parkItem, moveItem, removeItem, addItem, openTaskBook, dispatch } = usePlanner()
 const { tt, relativeDate, formatDate } = useUiText()
 
 const focusDate = computed(() => surface.value?.focusDate ?? '')
@@ -48,47 +48,38 @@ function suggestion(item: StudyItem) {
   return findFirstFreeDate({ category: item.category, examId: item.examId, itemId: item.id }, snapshot.value)
 }
 
-// ----- Task notes -----
-const editingNotesId = ref<number | null>(null)
-const noteDraft = ref('')
-const savingNotes = ref(false)
-
-function openNotes(item: StudyItem) {
-  if (editingNotesId.value === item.id) {
-    editingNotesId.value = null
-    return
-  }
-  editingNotesId.value = item.id
-  noteDraft.value = item.notes ?? ''
-}
-
-async function saveNotes(item: StudyItem) {
-  savingNotes.value = true
-  const ok = await updateItemNotes(item, noteDraft.value)
-  savingNotes.value = false
-  if (ok) editingNotesId.value = null
-}
-
 // ----- Quick add -----
 const showAdd = ref(false)
-const form = reactive({ category: 'exam_prep' as ItemCategory, subject: '', topic: '', notes: '', date: '', examId: null as number | null })
+const showMoreAdd = ref(false)
+const form = reactive({ category: 'homework' as ItemCategory, subject: '', topic: '', notes: '', date: '', examId: null as number | null })
 const addError = ref('')
 const subjectOptions = computed(() => [...new Set([...(profile.value?.subjects ?? []), ...(snapshot.value?.exams.map((e) => e.subject) ?? [])])])
 const allowedCategories = computed(() => CATEGORIES.filter((c) => isCategoryAllowed(c, effectiveDayType(form.date || focusDate.value, snapshot.value?.overrides ?? []))))
+const needsExam = computed(() => form.category === 'exam_prep' || !allowedCategories.value.includes('homework'))
 
 watch(showAdd, (open) => {
   if (open) {
     form.date = focusDate.value
+    form.examId = null
+    showMoreAdd.value = false
     addError.value = ''
-    if (!allowedCategories.value.includes(form.category)) form.category = allowedCategories.value[0] ?? 'exam_prep'
+    form.category = allowedCategories.value.includes('homework') ? 'homework' : 'exam_prep'
   }
 })
+
+watch(
+  () => form.examId,
+  (id) => {
+    if (id != null) form.category = 'exam_prep'
+  }
+)
 
 async function submitAdd() {
   if (!snapshot.value) return
   addError.value = ''
-  const exam = form.category === 'exam_prep' ? snapshot.value.exams.find((e) => e.id === form.examId) : undefined
-  if (form.category === 'exam_prep' && !exam) {
+  const effectiveCategory: ItemCategory = form.examId != null ? 'exam_prep' : form.category
+  const exam = effectiveCategory === 'exam_prep' ? snapshot.value.exams.find((e) => e.id === form.examId) : undefined
+  if (effectiveCategory === 'exam_prep' && !exam) {
     addError.value = t('ui.add.fillAll')
     return
   }
@@ -97,7 +88,7 @@ async function submitAdd() {
     addError.value = t('ui.add.fillAll')
     return
   }
-  const check = checkPlacement({ category: form.category, examId: exam?.id ?? null }, form.date, snapshot.value)
+  const check = checkPlacement({ category: effectiveCategory, examId: exam?.id ?? null }, form.date, snapshot.value)
   if (!check.ok) {
     addError.value = tt(check.message)
     if (check.error === 'day_full') dispatch({ source: 'app', type: 'day_full', date: form.date })
@@ -106,7 +97,7 @@ async function submitAdd() {
   const ok = await addItem({
     scheduledDate: form.date,
     subject,
-    category: form.category,
+    category: effectiveCategory,
     topicOrSection: form.topic.trim(),
     examId: exam?.id ?? null,
     notes: form.notes.trim()
@@ -114,6 +105,8 @@ async function submitAdd() {
   if (ok) {
     form.topic = ''
     form.notes = ''
+    form.examId = null
+    showMoreAdd.value = false
     showAdd.value = false
   }
 }
@@ -126,30 +119,57 @@ async function submitAdd() {
       <button class="btn btn-soft" @click="showAdd = !showAdd">{{ showAdd ? t('ui.cancel') : t('ui.add.button') }}</button>
     </div>
 
-    <p v-if="dayType !== 'school'" class="rounded-2xl bg-slate-100 p-3 text-sm dark:bg-slate-700/50">{{ t('ui.checklist.masked') }}</p>
+    <p v-if="dayType === 'vacation'" class="rounded-2xl bg-slate-100 p-3 text-sm dark:bg-slate-700/50">{{ t('ui.checklist.masked') }}</p>
 
-    <form v-if="showAdd" class="grid gap-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900/50" @submit.prevent="submitAdd">
-      <div class="grid grid-cols-2 gap-2">
-        <select v-model="form.category" class="input" :aria-label="t('ui.add.category')">
-          <option v-for="c in CATEGORIES" :key="c" :value="c" :disabled="!allowedCategories.includes(c)">{{ t(`ui.category.${c}`) }}</option>
-        </select>
-        <input v-model="form.date" type="date" class="input" :min="today" :aria-label="t('ui.add.date')" />
-      </div>
-      <select v-if="form.category === 'exam_prep'" v-model="form.examId" class="input" :aria-label="t('ui.add.exam')">
+    <form v-if="showAdd" class="grid gap-2.5 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900/50" @submit.prevent="submitAdd">
+      <select v-if="needsExam" v-model="form.examId" class="input" :aria-label="t('ui.add.exam')">
         <option :value="null">{{ t('ui.add.pickExam') }}</option>
         <option v-for="e in snapshot?.exams ?? []" :key="e.id" :value="e.id">{{ e.subject }}: {{ e.title }} ({{ formatDate(e.examDate) }})</option>
       </select>
       <template v-else>
+        <div v-if="subjectOptions.length > 0" class="flex flex-wrap gap-1.5">
+          <button
+            v-for="s in subjectOptions"
+            :key="s"
+            type="button"
+            class="rounded-full px-3 py-1.5 text-xs font-semibold transition"
+            :class="form.subject === s ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700'"
+            @click="form.subject = s"
+          >
+            {{ s }}
+          </button>
+        </div>
         <input v-model="form.subject" class="input" list="subject-list" :placeholder="t('ui.add.subject')" />
         <datalist id="subject-list"><option v-for="s in subjectOptions" :key="s" :value="s" /></datalist>
       </template>
+
       <input v-model="form.topic" class="input" :placeholder="t('ui.add.topic')" />
-      <textarea v-model="form.notes" class="input min-h-16 text-sm" :placeholder="t('ui.notes.placeholder')" />
+
+      <div>
+        <button class="text-xs font-semibold text-indigo-600 underline-offset-2 hover:underline dark:text-indigo-300" type="button" @click="showMoreAdd = !showMoreAdd">
+          {{ showMoreAdd ? t('ui.add.lessOptions') : t('ui.add.moreOptions') }}
+        </button>
+      </div>
+
+      <div v-if="showMoreAdd" class="grid gap-2">
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="form.category" class="input" :aria-label="t('ui.add.category')">
+            <option v-for="c in CATEGORIES" :key="c" :value="c" :disabled="!allowedCategories.includes(c)">{{ t(`ui.category.${c}`) }}</option>
+          </select>
+          <input v-model="form.date" type="date" class="input" :min="today" :aria-label="t('ui.add.date')" />
+        </div>
+        <select v-if="!needsExam && (snapshot?.exams.length ?? 0) > 0" v-model="form.examId" class="input" :aria-label="t('ui.add.exam')">
+          <option :value="null">{{ t('ui.add.linkExamOptional') }}</option>
+          <option v-for="e in snapshot?.exams ?? []" :key="e.id" :value="e.id">{{ e.subject }}: {{ e.title }} ({{ formatDate(e.examDate) }})</option>
+        </select>
+        <textarea v-model="form.notes" class="input min-h-16 text-sm" :placeholder="t('ui.notes.placeholder')" />
+      </div>
+
       <p v-if="addError" class="text-sm font-medium text-rose-600 dark:text-rose-300" role="alert">{{ addError }}</p>
       <button class="btn btn-primary" type="submit">{{ t('ui.add.submit') }}</button>
     </form>
 
-    <p v-if="groups.length === 0 && dayType === 'school'" class="py-4 text-center text-slate-500">{{ t('ui.checklist.empty') }}</p>
+    <p v-if="groups.length === 0 && dayType !== 'vacation'" class="py-4 text-center text-slate-500">{{ t('ui.checklist.empty') }}</p>
 
     <div v-for="g in groups" :key="g.category">
       <h3 class="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t(`ui.category.${g.category}`) }}</h3>
@@ -157,7 +177,7 @@ async function submitAdd() {
         <li
           v-for="item in g.items"
           :key="item.id"
-          class="space-y-2 rounded-2xl border-l-8 bg-slate-50 p-2 pr-3 dark:bg-slate-900/40"
+          class="rounded-2xl border-l-8 bg-slate-50 p-2 pr-3 dark:bg-slate-900/40"
           :class="{ 'ring-2 ring-amber-400': targetIds.has(item.id) }"
           :style="{ borderLeftColor: colorOf(item) }"
         >
@@ -171,7 +191,7 @@ async function submitAdd() {
             >
               <span v-if="item.status === 'done'">✓</span>
             </button>
-            <button class="min-w-0 flex-1 text-left" type="button" @click="openTaskBook(item.id, 'day')">
+            <button class="min-w-0 flex-1 py-1 text-left" type="button" @click="openTaskBook(item.id, 'day')">
               <p class="truncate font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
                 {{ item.topicOrSection }}
               </p>
@@ -180,22 +200,7 @@ async function submitAdd() {
                 📝 {{ notePreviewText(item.notes) }}
               </p>
             </button>
-            <button
-              class="btn !min-h-9 !px-2.5 text-xs"
-              :class="item.notes ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200' : 'btn-soft'"
-              :aria-label="t('ui.notes.edit')"
-              @click="openTaskBook(item.id, 'day')"
-            >
-              📝
-            </button>
-            <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-9 !px-3 text-xs" @click="parkItem(item)">{{ t('ui.checklist.park') }}</button>
-          </div>
-          <div v-if="editingNotesId === item.id" class="space-y-2 pl-14">
-            <textarea v-model="noteDraft" class="input min-h-20 text-sm" :placeholder="t('ui.notes.placeholder')" />
-            <div class="flex justify-end gap-2">
-              <button class="btn btn-soft !min-h-9 !px-3 text-xs" type="button" @click="editingNotesId = null">{{ t('ui.cancel') }}</button>
-              <button class="btn btn-primary !min-h-9 !px-3 text-xs" type="button" :disabled="savingNotes" @click="saveNotes(item)">{{ t('ui.save') }}</button>
-            </div>
+            <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-11 !px-3 text-xs" @click="parkItem(item)">{{ t('ui.checklist.park') }}</button>
           </div>
         </li>
       </TransitionGroup>
@@ -212,12 +217,12 @@ async function submitAdd() {
           <span class="size-3 shrink-0 rounded-full" :style="{ background: colorOf(item) }" />
           <span class="min-w-0 flex-1 truncate text-sm">{{ item.subject }}: {{ item.topicOrSection }}</span>
           <template v-if="item.category !== 'homework'">
-            <button v-if="suggestion(item)" class="btn btn-primary !min-h-9 !px-3 text-xs" @click="moveItem(item, suggestion(item)!)">
+            <button v-if="suggestion(item)" class="btn btn-primary !min-h-11 !px-3 text-xs" @click="moveItem(item, suggestion(item)!)">
               {{ t('ui.catchup.reschedule', { date: formatDate(suggestion(item)!) }) }}
             </button>
             <span v-else class="text-xs text-slate-500">{{ t('ui.catchup.noSlot') }}</span>
           </template>
-          <button class="btn btn-danger !min-h-9 !px-3 text-xs" @click="removeItem(item)">{{ t('ui.remove') }}</button>
+          <button class="btn btn-danger !min-h-11 !px-3 text-xs" @click="removeItem(item)">{{ t('ui.remove') }}</button>
         </li>
       </ul>
     </div>

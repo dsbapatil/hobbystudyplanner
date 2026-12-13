@@ -10,9 +10,9 @@ export default defineApiHandler(async (event) => {
   const b = await parseBody(event, bodySchema)
   const dates = dateRange(b.startDate, b.endDate)
   const sql = useDb()
-  const blocksSchoolItems = b.dayType !== 'school'
+  const blocksSchoolItems = b.dayType === 'vacation'
 
-  // Upsert the overrides and (for weekend/vacation) park the homework + prep that can no longer happen there, atomically.
+  // Upsert the overrides and (for vacation) park the homework + prep that can no longer happen there, atomically.
   const [updated, parked] = await sql.transaction((txn) => [
     txn`INSERT INTO calendar_days (date, day_type)
         SELECT d, ${b.dayType} FROM unnest(${dates}::date[]) AS d

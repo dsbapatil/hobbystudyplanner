@@ -35,11 +35,11 @@ describe('app_opened', () => {
   it('overdue homework alone does not trigger behind (it is auto-parked)', () => {
     expect(resolveSurface(opened, normal(), snap({ items: [item({ scheduledDate: Y })] })).mode).toBe('normal_day')
   })
-  it('weekend and vacation mode on a non-school focus day', () => {
+  it('vacation mode on a vacation focus day; weekends stay normal', () => {
     const wk = resolveSurface(opened, normal(), snap({ today: '2026-12-19' }))
-    expect(wk).toMatchObject({ mode: 'vacation_mode', bannerMessage: { key: 'banner.weekendMode' } })
+    expect(wk).toMatchObject({ mode: 'normal_day', bannerMessage: null })
     const vac = resolveSurface(opened, normal(), snap({ overrides: [{ date: TODAY, dayType: 'vacation', maxSlots: 3 }] }))
-    expect(vac.bannerMessage).toEqual({ key: 'banner.vacationMode' })
+    expect(vac).toMatchObject({ mode: 'vacation_mode', bannerMessage: { key: 'banner.vacationMode' } })
   })
   it('day complete with streak', () => {
     const p = resolveSurface(opened, normal(), snap({ items: [item({ status: 'done' })] }))
@@ -82,7 +82,14 @@ describe('human actions', () => {
   it('date_selected changes focus; keeps an open decision', () => {
     expect(resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-16' }, normal(), snap())).toMatchObject({ mode: 'normal_day', focusDate: '2026-12-16' })
     expect(resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-16' }, draft(), snap())).toEqual({ focusDate: '2026-12-16' })
-    expect(resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-19' }, normal(), snap()).mode).toBe('vacation_mode')
+    expect(resolveSurface({ source: 'human', type: 'date_selected', date: '2026-12-19' }, normal(), snap()).mode).toBe('normal_day')
+    expect(
+      resolveSurface(
+        { source: 'human', type: 'date_selected', date: '2026-12-19' },
+        normal(),
+        snap({ overrides: [{ date: '2026-12-19', dayType: 'vacation', maxSlots: 3 }] })
+      ).mode
+    ).toBe('vacation_mode')
   })
   it('day_type_toggled re-evaluates, except during exam planning', () => {
     expect(resolveSurface({ source: 'human', type: 'day_type_toggled', date: TODAY }, normal(), behindSnap()).mode).toBe('behind_schedule')
@@ -171,6 +178,15 @@ describe('agent_intent', () => {
   it('normal_day returns to the calm default with the reply', () => {
     const p = resolveSurface(agent({ targetMode: 'normal_day' }), draft(), snap({ items: [item()] }))
     expect(p).toMatchObject({ mode: 'normal_day', assistantPrompt: { text: 'Hoi!' } })
+  })
+  it('focusDate shifts the calendar focus without needing a mode', () => {
+    const p = resolveSurface(agent({ focusDate: '2026-12-18' }), normal(), snap())
+    expect(p).toMatchObject({ mode: 'normal_day', focusDate: '2026-12-18', assistantPrompt: { text: 'Hoi!' } })
+  })
+  it('openExamWizard opens the blank exam wizard when requested by show_widget', () => {
+    const p = resolveSurface(agent({ targetMode: 'exam_planning', openExamWizard: true }), normal(), snap())
+    expect(p).toMatchObject({ mode: 'exam_planning', bannerMessage: { key: 'banner.newExam' }, assistantPrompt: { text: 'Hoi!' } })
+    expect(p.activePayload).toBeUndefined()
   })
 })
 

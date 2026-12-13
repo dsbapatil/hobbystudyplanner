@@ -141,13 +141,13 @@
       "id": "add-homework-saturday-en",
       "fixture": "calm", "profile": "sam_en",
       "message": "Add English homework on Saturday 2026-12-19: write a summary.",
-      "expect": { "intent": "chat_only", "noProposal": true, "language": "en", "replyMustMatch": "(school day|weekend|saturday)" }
+      "expect": { "intent": "add_item", "proposalKind": "item", "language": "en" }
     },
     {
       "id": "add-homework-saturday-nl",
       "fixture": "calm", "profile": "noor_nl",
       "message": "Zet huiswerk Engels op zaterdag 19 december: samenvatting schrijven.",
-      "expect": { "intent": "chat_only", "noProposal": true, "language": "nl", "replyMustMatch": "(schooldag|weekend|zaterdag)" }
+      "expect": { "intent": "add_item", "proposalKind": "item", "language": "nl" }
     },
     {
       "id": "add-homework-full-day",

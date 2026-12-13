@@ -1,4 +1,5 @@
 import type {
+  AgentUiAction,
   ApiResponse,
   DayType,
   Exam,
@@ -46,6 +47,7 @@ export interface CopilotReply {
   targetMode?: SurfaceMode
   payload?: SurfacePayload
   proposedItem?: ProposedItem
+  uiAction?: AgentUiAction
 }
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'

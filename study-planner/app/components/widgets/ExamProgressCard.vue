@@ -61,7 +61,7 @@ async function save(item: StudyItem) {
         >
           {{ daysLeft >= 0 ? t('ui.examDashboard.daysLeft', { count: daysLeft }) : t('ui.examDashboard.passed') }}
         </span>
-        <button class="btn btn-soft !min-h-8 !px-3 text-xs" type="button" @click="expanded = !expanded">
+        <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="expanded = !expanded">
           {{ expanded ? t('ui.examDashboard.hideTopics') : t('ui.examDashboard.showTopics') }}
         </button>
       </div>
@@ -108,7 +108,7 @@ async function save(item: StudyItem) {
               <span v-if="item.status === 'spillover'"> · {{ t('ui.reshuffle.parked') }}</span>
             </p>
           </button>
-          <button class="btn btn-soft !min-h-8 !px-3 text-xs" type="button" @click="openTaskBook(item.id, 'exam')">
+          <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="openTaskBook(item.id, 'exam')">
             📖 {{ t('ui.book.open') }}
           </button>
         </div>

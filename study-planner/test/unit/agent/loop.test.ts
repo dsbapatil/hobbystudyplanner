@@ -148,11 +148,31 @@ describe('runAgent', () => {
     expect(r.proposedItem).toMatchObject({ date: TODAY, topicOrSection: 'Ex 7' })
   })
 
-  it('show_widget sets targetMode when there is no proposal', async () => {
+  it('show_widget sets targetMode and uiAction when there is no proposal', async () => {
     const m = mock([toolTurn(call('show_widget', { mode: 'exam_planning' })), json({ replyText: 'Paste your topics.', intent: 'chat_only' })])
     const r = await runAgent({ message: 'new exam', snapshot: snap(), profile, client: m.client })
     expect(r.reply.targetMode).toBe('exam_planning')
+    expect(r.reply.uiAction).toEqual({ view: 'calendar', openExamWizard: true })
     expect(r.reply.payload).toBeUndefined()
+  })
+
+  it('show_widget supports switching views, focusing a date, and opening a task notebook', async () => {
+    const examsM = mock([toolTurn(call('show_widget', { view: 'exams' })), json({ replyText: 'Here are your exams.', intent: 'chat_only' })])
+    const examsR = await runAgent({ message: 'show exams', snapshot: snap(), profile, client: examsM.client })
+    expect(examsR.reply.uiAction).toEqual({ view: 'exams' })
+
+    const notesM = mock([toolTurn(call('show_widget', { view: 'notes', subject: 'Biology' })), json({ replyText: 'Opening Biology notes.', intent: 'chat_only' })])
+    const notesR = await runAgent({ message: 'bio notes', snapshot: snap(), profile, client: notesM.client })
+    expect(notesR.reply.uiAction).toEqual({ view: 'notes', subject: 'Biology' })
+
+    const existing = item({ id: 42 })
+    const bookM = mock([toolTurn(call('show_widget', { task_id: 42 })), json({ replyText: 'Opened your notebook.', intent: 'chat_only' })])
+    const bookR = await runAgent({ message: 'open task 42', snapshot: snap({ items: [existing] }), profile, client: bookM.client })
+    expect(bookR.reply.uiAction).toEqual({ openTaskId: 42 })
+
+    const dateM = mock([toolTurn(call('show_widget', { focus_date: '2026-12-18' })), json({ replyText: 'Showing Friday.', intent: 'chat_only' })])
+    const dateR = await runAgent({ message: 'show friday', snapshot: snap(), profile, client: dateM.client })
+    expect(dateR.reply.uiAction).toEqual({ view: 'calendar', focusDate: '2026-12-18' })
   })
 
   it('Gemini error -> friendly fallback with aiUnavailable', async () => {

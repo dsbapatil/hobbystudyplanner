@@ -11,7 +11,7 @@ const busy = ref(false)
 async function toggle() {
   if (!info.value) return
   busy.value = true
-  await setDayType(info.value.date, info.value.dayType === 'school' ? 'vacation' : 'school')
+  await setDayType(info.value.date, info.value.dayType === 'vacation' ? 'school' : 'vacation')
   busy.value = false
 }
 </script>
@@ -24,7 +24,7 @@ async function toggle() {
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t(`ui.dayType.${info.dayType}`) }}</p>
       </div>
       <button class="btn btn-soft" :disabled="busy" @click="toggle">
-        {{ info.dayType === 'school' ? t('ui.capacity.makeVacation') : t('ui.capacity.makeSchool') }}
+        {{ info.dayType === 'vacation' ? t('ui.capacity.makeSchool') : t('ui.capacity.makeVacation') }}
       </button>
     </div>
 
@@ -33,12 +33,12 @@ async function toggle() {
         v-for="n in info.maxSlots"
         :key="n"
         class="h-4 flex-1 rounded-full transition-colors duration-500"
-        :class="n <= info.used ? 'bg-indigo-500' : 'bg-slate-200 dark:bg-slate-700'"
+        :class="n <= info.used ? (info.used > info.maxSlots ? 'bg-amber-500' : 'bg-indigo-500') : 'bg-slate-200 dark:bg-slate-700'"
       />
-      <span class="w-12 text-right text-sm font-bold tabular-nums">{{ info.used }}/{{ info.maxSlots }}</span>
+      <span class="w-14 text-right text-sm font-bold tabular-nums">{{ info.used }}/{{ info.maxSlots }}</span>
     </div>
     <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-      {{ info.free > 0 ? t('ui.capacity.free', { count: info.free }) : t('ui.capacity.full') }}
+      {{ info.used > info.maxSlots ? t('ui.capacity.busy', { used: info.used, max: info.maxSlots }) : info.free > 0 ? t('ui.capacity.free', { count: info.free }) : t('ui.capacity.full') }}
     </p>
   </section>
 </template>

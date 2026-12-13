@@ -4,27 +4,27 @@ import { notePreviewText } from '#shared/utils/notes'
 import { colorForSubject } from '#shared/utils/palette'
 
 const { t } = useI18n()
-const { snapshot, status, init, updateItemNotes, openTaskBook } = usePlanner()
+const route = useRoute()
+const { snapshot, status, init, openTaskBook } = usePlanner()
 const { formatDate } = useUiText()
 
 const selectedSubject = ref<string>('__all__')
 const search = ref('')
 const onlyWithNotes = ref(false)
-const drafts = reactive<Record<number, string>>({})
-const savingId = ref<number | null>(null)
 
 onMounted(async () => {
   if (!snapshot.value && status.value === 'idle') await init()
 })
 
 watch(
-  () => snapshot.value?.items,
-  (items) => {
-    for (const it of items ?? []) {
-      if (!(it.id in drafts)) drafts[it.id] = it.notes ?? ''
+  () => route.query.subject,
+  (q) => {
+    if (typeof q === 'string' && q.trim()) {
+      const match = (snapshot.value?.items ?? []).find((i) => i.subject.toLowerCase() === q.trim().toLowerCase())
+      selectedSubject.value = match?.subject ?? q.trim()
     }
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 const subjects = computed(() => {
@@ -56,12 +56,6 @@ const grouped = computed(() => {
       items: [...list].sort((a, b) => a.topicOrSection.localeCompare(b.topicOrSection) || a.scheduledDate.localeCompare(b.scheduledDate))
     }))
 })
-
-async function save(item: StudyItem) {
-  savingId.value = item.id
-  await updateItemNotes(item, drafts[item.id] ?? '')
-  savingId.value = null
-}
 </script>
 
 <template>
@@ -77,7 +71,7 @@ async function save(item: StudyItem) {
     <div class="card space-y-3">
       <div class="flex flex-wrap items-center gap-2">
         <button
-          class="btn !min-h-9 !px-3 text-xs"
+          class="btn !min-h-11 !px-3.5 text-xs"
           :class="selectedSubject === '__all__' ? 'btn-primary' : 'btn-soft'"
           @click="selectedSubject = '__all__'"
         >
@@ -86,7 +80,7 @@ async function save(item: StudyItem) {
         <button
           v-for="s in subjects"
           :key="s"
-          class="btn !min-h-9 !px-3 text-xs"
+          class="btn !min-h-11 !px-3.5 text-xs"
           :class="selectedSubject === s ? 'btn-primary' : 'btn-soft'"
           @click="selectedSubject = s"
         >

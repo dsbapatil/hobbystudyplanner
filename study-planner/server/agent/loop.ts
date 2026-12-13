@@ -75,18 +75,37 @@ function fallback(locale: Locale, kind: 'unavailable' | 'confused', base: Omit<A
  * - intent chat_only from the model means "don't show the proposal".
  * - A non-chat intent without a proposal is downgraded to chat_only (nothing to show).
  */
-function assembleReply(model: z.infer<typeof modelReplySchema>, proposal: Proposal | undefined, widgetMode: AgentReply['targetMode'], warnings: string[]): { reply: AgentReply; proposal?: Proposal } {
+function assembleReply(
+  model: z.infer<typeof modelReplySchema>,
+  proposal: Proposal | undefined,
+  widgetMode: AgentReply['targetMode'],
+  uiAction: AgentReply['uiAction'],
+  warnings: string[]
+): { reply: AgentReply; proposal?: Proposal } {
   if (model.intent === 'chat_only' || !proposal) {
     if (model.intent !== 'chat_only') warnings.push(`intent ${model.intent} without a proposal; downgraded to chat_only`)
     const targetMode = widgetMode ?? (model.targetMode === 'normal_day' ? 'normal_day' : undefined)
-    return { reply: { replyText: model.replyText, intent: 'chat_only', ...(targetMode ? { targetMode } : {}) } }
+    return {
+      reply: {
+        replyText: model.replyText,
+        intent: 'chat_only',
+        ...(targetMode ? { targetMode } : {}),
+        ...(uiAction ? { uiAction } : {})
+      }
+    }
   }
   if (proposal.intent !== model.intent) warnings.push(`model intent ${model.intent} replaced by proposal intent ${proposal.intent}`)
+  const mergedUiAction = proposal.proposedItem
+    ? { view: 'calendar' as const, focusDate: proposal.proposedItem.date, ...uiAction }
+    : proposal.targetMode
+      ? { view: 'calendar' as const, ...uiAction }
+      : uiAction
   const reply: AgentReply = {
     replyText: model.replyText,
     intent: proposal.intent,
     ...(proposal.targetMode ? { targetMode: proposal.targetMode } : {}),
-    ...(proposal.payload ? { payload: proposal.payload } : {})
+    ...(proposal.payload ? { payload: proposal.payload } : {}),
+    ...(mergedUiAction ? { uiAction: mergedUiAction } : {})
   }
   return { reply, proposal }
 }
@@ -108,6 +127,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
   const contents = toContents(input.history, input.message)
   let proposal: Proposal | undefined
   let widgetMode: AgentReply['targetMode']
+  let uiAction: AgentReply['uiAction']
 
   for (let step = 1; step <= MAX_STEPS; step++) {
     base.steps = step
@@ -137,6 +157,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
         base.toolCalls.push({ name: call.name, args: call.args, ok: outcome.ok })
         if (outcome.proposal) proposal = outcome.proposal // the latest successful proposal wins
         if (outcome.widgetMode) widgetMode = outcome.widgetMode
+        if (outcome.uiAction) uiAction = outcome.uiAction
         responses.push({ functionResponse: { id: call.id, name: call.name, response: { output: outcome.result } } })
       })
       contents.push({ role: 'user', parts: responses })
@@ -156,7 +177,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
       return fallback(profile.locale, 'confused', base)
     }
 
-    const { reply, proposal: used } = assembleReply(parsed.data, proposal, widgetMode, base.warnings)
+    const { reply, proposal: used } = assembleReply(parsed.data, proposal, widgetMode, uiAction, base.warnings)
     const checked = agentReplySchema.safeParse(reply)
     if (!checked.success) {
       base.warnings.push('assembled reply failed validation')

@@ -11,7 +11,7 @@ import type {
 } from '#shared/types/planner'
 import { maxSlotsFor } from '#shared/utils/rules'
 import { applySurfacePatch, resolveSurface } from '#shared/utils/surface'
-import { ApiError, useApi, type InitData } from './useApi'
+import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 export type BookScope = 'day' | 'exam' | 'subject'
@@ -40,6 +40,26 @@ export function usePlanner() {
   const activeTaskId = useState<number | null>('planner.activeTaskId', () => null)
   const activeBookScope = useState<BookScope>('planner.activeBookScope', () => 'subject')
 
+  if (import.meta.client && !checkinDismissedDate.value) {
+    try {
+      const stored = window.localStorage.getItem('val.checkinDismissedDate')
+      if (stored) checkinDismissedDate.value = stored
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function dismissCheckin(date: IsoDate) {
+    checkinDismissedDate.value = date
+    if (import.meta.client) {
+      try {
+        window.localStorage.setItem('val.checkinDismissedDate', date)
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
   function openTaskBook(id: number, scope?: BookScope) {
     activeTaskId.value = id
     if (scope) activeBookScope.value = scope
@@ -61,6 +81,35 @@ export function usePlanner() {
   function dispatch(event: SurfaceEvent) {
     if (!snapshot.value || !surface.value) return
     surface.value = applySurfacePatch(surface.value, resolveSurface(event, surface.value, snapshot.value))
+  }
+
+  /** Applies an agent reply: updates surface state, opens a task notebook, or navigates to the requested screen. */
+  async function applyAgentReply(reply: CopilotReply) {
+    if (!snapshot.value || !surface.value) await init()
+    const ui = reply.uiAction
+    dispatch({
+      source: 'agent',
+      type: 'agent_intent',
+      replyText: reply.replyText,
+      targetMode: reply.targetMode,
+      payload: reply.payload,
+      focusDate: ui?.focusDate,
+      openExamWizard: ui?.openExamWizard
+    })
+
+    if (ui?.openTaskId != null && snapshot.value?.items.some((i) => i.id === ui.openTaskId)) {
+      openTaskBook(ui.openTaskId, 'subject')
+      return
+    }
+
+    const route = router.currentRoute.value
+    if (ui?.view === 'exams') {
+      if (route.path !== '/exams') await router.push('/exams')
+    } else if (ui?.view === 'notes') {
+      await router.push({ path: '/notes', query: ui.subject ? { subject: ui.subject } : undefined })
+    } else if (ui?.view === 'calendar' || reply.targetMode || ui?.focusDate || ui?.openExamWizard) {
+      if (route.path !== '/') await router.push('/')
+    }
   }
 
   function applyData(d: InitData, withSurface: boolean) {
@@ -251,12 +300,14 @@ export function usePlanner() {
     toast,
     assistantOpen,
     checkinDismissedDate,
+    dismissCheckin,
     activeTaskId,
     activeBookScope,
     openTaskBook,
     closeTaskBook,
     notify,
     dispatch,
+    applyAgentReply,
     init,
     reload,
     switchLocale,

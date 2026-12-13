@@ -45,7 +45,7 @@ export function initialSurface(today: IsoDate): SurfaceState {
   return { ...layout('normal_day'), focusDate: today, bannerMessage: null, assistantPrompt: null }
 }
 
-/** The calm default for a date: day complete, weekend/vacation mode, or a normal day. */
+/** The calm default for a date: day complete, vacation mode, or a normal day. */
 function baseState(snapshot: ScheduleSnapshot, focusDate: IsoDate, banner?: UiText): SurfacePatch {
   const common = { focusDate, activePayload: undefined, assistantPrompt: null }
 
@@ -60,11 +60,11 @@ function baseState(snapshot: ScheduleSnapshot, focusDate: IsoDate, banner?: UiTe
   }
 
   const dayType = effectiveDayType(focusDate, snapshot.overrides)
-  if (dayType !== 'school') {
+  if (dayType === 'vacation') {
     return {
       ...layout('vacation_mode'),
       ...common,
-      bannerMessage: banner ?? { key: dayType === 'vacation' ? 'banner.vacationMode' : 'banner.weekendMode' }
+      bannerMessage: banner ?? { key: 'banner.vacationMode' }
     }
   }
 
@@ -150,15 +150,33 @@ function resolveAgentIntent(
   snapshot: ScheduleSnapshot
 ): SurfacePatch {
   const reply = { assistantPrompt: { text: event.replyText } }
+  const focusDate = event.focusDate ?? current.focusDate
   const mode = event.targetMode
-  if (!mode || !AGENT_MODES.includes(mode)) return reply
+
+  if (event.openExamWizard && !event.payload?.syllabusDraft) {
+    return {
+      ...layout('exam_planning'),
+      focusDate,
+      bannerMessage: { key: 'banner.newExam' },
+      activePayload: undefined,
+      ...reply
+    }
+  }
+
+  if (!mode || !AGENT_MODES.includes(mode)) {
+    if (event.focusDate && event.focusDate !== current.focusDate) {
+      if (isDecisionOpen(current)) return { focusDate, ...reply }
+      return { ...baseState(snapshot, focusDate), ...reply }
+    }
+    return reply
+  }
 
   if (mode === 'exam_planning') {
     const draft = event.payload?.syllabusDraft
     if (!draft) return reply
     return {
       ...layout('exam_planning'),
-      focusDate: current.focusDate,
+      focusDate,
       bannerMessage: { key: 'banner.agentDraft', params: { subject: draft.subject } },
       activePayload: { syllabusDraft: sanitizeDraft(draft, snapshot) },
       ...reply
@@ -172,11 +190,11 @@ function resolveAgentIntent(
     const targetIds =
       event.payload?.targetItemIds ?? (valid.length > 0 ? [...new Set(valid.flatMap((o) => o.moves.map((m) => m.itemId)))] : reshuffleTargets(snapshot).map((i) => i.id))
     if (targetIds.length === 0) return reply
-    const patch = behindState(snapshot, current.focusDate, targetIds, snapshot.today, { key: 'banner.agentReshuffle' }, valid.length > 0 ? valid : undefined)
+    const patch = behindState(snapshot, focusDate, targetIds, snapshot.today, { key: 'banner.agentReshuffle' }, valid.length > 0 ? valid : undefined)
     return { ...patch, ...reply }
   }
 
-  return { ...baseState(snapshot, current.focusDate), ...reply }
+  return { ...baseState(snapshot, focusDate), ...reply }
 }
 
 export function resolveSurface(event: SurfaceEvent, current: SurfaceState, snapshot: ScheduleSnapshot): SurfacePatch {

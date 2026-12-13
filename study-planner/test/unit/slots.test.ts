@@ -36,7 +36,13 @@ describe('slots', () => {
     expect(days[0]!.free).toBe(3)
   })
   it('uses the search horizon for items without a deadline', () => {
-    const d = findFirstFreeDate({ category: 'homework', examId: null }, snap(), { from: '2026-12-19' })
-    expect(d).toBe('2026-12-21')
+    expect(findFirstFreeDate({ category: 'homework', examId: null }, snap(), { from: '2026-12-19' })).toBe('2026-12-19')
+    const vac = snap({
+      overrides: [
+        { date: '2026-12-19', dayType: 'vacation', maxSlots: 3 },
+        { date: '2026-12-20', dayType: 'vacation', maxSlots: 3 }
+      ]
+    })
+    expect(findFirstFreeDate({ category: 'homework', examId: null }, vac, { from: '2026-12-19' })).toBe('2026-12-21')
   })
 })

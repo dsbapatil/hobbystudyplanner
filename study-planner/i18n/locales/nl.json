@@ -1,20 +1,20 @@
 {
   "banner": {
     "dayComplete": "Dag klaar! Streak: {streak} op rij.",
-    "weekendMode": "Weekendmodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je plekken zijn voor toetsvoorbereiding.",
-    "vacationMode": "Vakantiemodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je plekken zijn voor toetsvoorbereiding.",
+    "weekendMode": "Weekendmodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je studieblokken zijn voor toetsen.",
+    "vacationMode": "Vakantiemodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je studieblokken zijn voor toetsen.",
     "behind": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben.",
     "behindExam": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben. Je volgende toets is {examSubject} op {examDate}.",
     "allCaughtUp": "Helemaal bij! Top!",
     "planUpdated": "Planning aangepast. Je ligt weer op schema!",
     "examSaved": "Toetsplanning opgeslagen in je agenda.",
-    "dayFull": "{date} zit vol. Kies een andere dag, of vraag me een plek te zoeken.",
-    "newExam": "Nieuwe toets: vul het vak, de datum en de onderwerpen in, dan verdeel ik ze voor je.",
+    "dayFull": "{date} zit vol. Kies een andere dag, of vraag Val om een plek te zoeken.",
+    "newExam": "Nieuwe toets: vul het vak, de datum en de onderwerpen in, dan verdeelt Val ze voor je.",
     "didntFinish": "Geen zorgen. Hier kan wat van vandaag nog heen.",
-    "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding is optioneel.",
+    "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding voor morgen is optioneel.",
     "allDoneToday": "Alles voor vandaag is al klaar!",
     "agentDraft": "Conceptplanning voor {subject}: check hem en sla hem daarna op in je agenda.",
-    "agentReshuffle": "Zo kun je alles inplannen."
+    "agentReshuffle": "Zo kun je alles weer inplannen."
   },
   "assistant": {
     "dayComplete": "Goed gedaan vandaag. Wil je een voorproefje van morgen?",
@@ -24,22 +24,22 @@
   "reshuffle": {
     "fillNext": {
       "title": "Snel bijwerken",
-      "desc": "Gebruik de eerstvolgende vrije plekken. {placed} van de {total} passen voor de deadline, de laatste op {lastDate}. Wat niet past gaat naar je inhaallijst."
+      "desc": "Gebruik de eerstvolgende vrije studieblokken. {placed} van de {total} passen voor de toets, klaar op {lastDate}."
     },
     "spread": {
       "title": "Verspreiden",
-      "desc": "Hooguit een extra onderwerp per dag, zodat geen dag zwaar voelt. {placed} van de {total} passen voor de deadline."
+      "desc": "Hooguit een extra onderwerp per dag, zodat geen dag zwaar voelt. {placed} van de {total} passen voor de toets."
     },
     "park": {
-      "title": "Even parkeren",
-      "desc": "Zet alle {total} op je inhaallijst en beslis later."
+      "title": "Naar Later-lijst",
+      "desc": "Zet alle {total} op je Later-lijst en beslis later."
     }
   },
   "error": {
     "in_past": "Die dag is al voorbij.",
     "homework_fixed": "Huiswerk moet op zijn eigen dag gemaakt worden.",
-    "category_not_allowed": "Dat kan alleen op schooldagen.",
-    "day_full": "Die dag heeft al {max} volle studieplekken.",
+    "category_not_allowed": "Dat kan niet op vakantiedagen.",
+    "day_full": "Die dag heeft al {max} volle studieblokken.",
     "after_exam_deadline": "Dit moet klaar zijn voor de toets van {subject}.",
     "exam_missing": "Toetsvoorbereiding heeft een toets nodig.",
     "unknown_item": "Ik kan dat onderdeel niet vinden.",
@@ -61,6 +61,7 @@
     "appName": "Studieplanner",
     "hi": "Hoi {name}!",
     "streak": "Studiestreak (dagen)",
+    "streakBadge": "{count}d streak",
     "language": "Taal",
     "today": "Vandaag",
     "tomorrow": "Morgen",
@@ -83,14 +84,15 @@
       "markVacation": "Markeer als vakantie",
       "markSchool": "Markeer als schooldagen",
       "saved": "{count} dag(en) bijgewerkt.",
-      "parked": "Bijgewerkt! {count} huiswerk-/voorbereidingsitem(s) naar inhaallijst verplaatst."
+      "parked": "Bijgewerkt! {count} schooltaak/taken naar je Later-lijst verplaatst."
     },
     "capacity": {
       "makeVacation": "Maak er een vakantiedag van",
       "makeSchool": "Maak er een schooldag van",
-      "slots": "{used} van {max} studieplekken gebruikt",
-      "free": "{count} plekken vrij",
-      "full": "Alle plekken zijn vol"
+      "slots": "{used} van {max} studieblokken gebruikt",
+      "free": "{count} studieblokken vrij",
+      "full": "Alle studieblokken zijn vol",
+      "busy": "{used} taken vandaag (meer dan je gebruikelijke {max} studieblokken)"
     },
     "category": {
       "homework": "Huiswerk",
@@ -99,11 +101,11 @@
     },
     "checklist": {
       "title": "{date}",
-      "masked": "Huiswerk en voorbereiding voor morgen zijn verborgen in het weekend en op vakantiedagen.",
+      "masked": "Huiswerk en voorbereiding voor morgen zijn verborgen op vakantiedagen.",
       "empty": "Niets gepland. Geniet van je vrije tijd of voeg iets toe.",
       "tick": "Markeer als klaar",
       "untick": "Markeer als niet klaar",
-      "park": "Parkeren",
+      "park": "Later doen",
       "didntFinish": "Ik ben niet alles af gekomen"
     },
     "add": {
@@ -112,72 +114,94 @@
       "date": "Datum",
       "exam": "Toets",
       "pickExam": "Kies een toets",
+      "linkExamOptional": "Koppel aan een toets (optioneel)",
       "subject": "Vak",
       "topic": "Wat moet je doen?",
+      "moreOptions": "+ Meer opties (datum, soort, notities)",
+      "lessOptions": "− Minder opties",
       "submit": "Zet in planning",
       "fillAll": "Vul alles in."
     },
     "catchup": {
-      "title": "Inhaallijst ({count})",
+      "title": "Later-lijst ({count})",
       "reschedule": "Verplaats naar {date}",
-      "noSlot": "Geen vrije plek voor de deadline"
+      "noSlot": "Geen vrij blok voor de toets"
     },
     "reshuffle": {
-      "title": "Kies een plan",
+      "title": "Inhaalplan",
+      "recommended": "Aanrader",
       "none": "Er zijn nu geen plannen beschikbaar.",
-      "parked": "inhaallijst",
+      "parked": "Later-lijst",
+      "showDetails": "Bekijk {count} wijzigingen",
+      "hideDetails": "Verberg wijzigingen",
+      "otherOptions": "Andere opties ({count})",
+      "hideOthers": "Verberg andere opties",
       "more": "... en nog {count}",
-      "unplaced": "{count} passen niet en gaan naar je inhaallijst",
+      "unplaced": "{count} passen niet en gaan naar je Later-lijst",
       "apply": "Gebruik dit plan",
       "dismiss": "Nu niet"
     },
     "draft": {
       "title": "Nieuwe toets",
+      "stepOf": "Stap {step} van {total}",
+      "next": "Volgende",
+      "back": "Terug",
+      "buildPlan": "Maak planning",
+      "needTopics": "Voeg eerst minstens een onderwerp toe.",
+      "adjustDates": "Datums aanpassen",
+      "doneAdjusting": "Klaar met aanpassen",
       "subject": "Vak (bijv. Biologie)",
       "examTitle": "Naam van de toets (bijv. Hoofdstuk 3)",
       "examDate": "Toetsdatum",
       "quickTopicPlaceholder": "Voeg een onderwerp toe (bijv. 3.1 Vergelijkingen) en druk op Enter",
       "bulkPaste": "Of plak een lijst met onderwerpen",
-      "topicsPlaceholder": "Onderwerpen, een per regel of met komma's (bijv. 3.1, 3.4, 3.5)",
+      "topicsPlaceholder": "Typ of plak je onderwerpen, een per regel of met komma's (bijv. 3.1, 3.4, 3.5)",
       "spread": "Verdeel datums automatisch",
-      "needDate": "Kies eerst een vak en een toetsdatum in de toekomst.",
+      "needDate": "Kies eerst een vak, naam en toetsdatum in de toekomst.",
       "topic": "Onderwerp",
       "date": "Studiedatum",
       "needsDate": "Heeft een datum nodig",
       "doesntFit": "Past niet op deze dag",
       "addRow": "+ Onderwerp toevoegen",
-      "save": "Opslaan in agenda",
-      "dropped": "{count} onderwerpen hadden geen vrije plek en zijn weggelaten."
+      "save": "Ziet er goed uit — Opslaan",
+      "dropped": "{count} onderwerpen hadden geen vrij blok en zijn weggelaten."
     },
     "assistant": {
-      "hello": "Hoi! Waar kan ik mee helpen?",
-      "open": "Open assistent",
-      "collapse": "Assistent inklappen",
+      "hello": "Hoi! Ik ben Val. Waar kan ik mee helpen?",
+      "open": "Chat met Val",
+      "collapse": "Chat sluiten",
       "addExam": "+ Toets toevoegen",
+      "planExam": "Toets plannen",
+      "catchUp": "Help me bijwerken",
+      "catchUpMsg": "Ik loop achter met mijn planning, kun je me helpen bijwerken?",
       "wrapUp": "Dag afronden",
       "wrapUpMsg": "Help me mijn dag af te ronden.",
       "tired": "Ik ben moe",
       "tiredMsg": "Ik ben moe vandaag, kunnen we het rustig aan doen?",
-      "placeholder": "Vraag me iets...",
+      "thinking": "Val denkt even na...",
+      "placeholder": "Vraag me iets over je planning...",
       "soon": "De assistent komt binnenkort. De planner werkt voorlopig ook zonder.",
       "failed": "De assistent kon niet antwoorden. Probeer het opnieuw.",
       "itemAdded": "Toegevoegd aan je planning!"
     },
     "nav": {
-      "calendar": "Agenda",
+      "calendar": "Vandaag",
       "exams": "Toetsen",
-      "notes": "Notities"
+      "notes": "Notities",
+      "profile": "Profiel"
     },
     "checkin": {
-      "title": "Schooldag check-in",
-      "subtitle": "Voeg je huiswerk en lessen van morgen toe. Geen limiet van 3 voor schooltaken!",
-      "viaChat": "💬 Via chat toevoegen",
+      "title": "Huiswerk vandaag?",
+      "subtitle": "Voeg je huiswerk van vandaag toe. Huiswerk past er altijd bij en telt mee voor je 3 studieblokken.",
+      "viaChat": "💬 Zeg tegen Val",
       "skip": "Overslaan voor vandaag",
-      "homeworkQ": "Welk huiswerk heb je vandaag gekregen?",
-      "prepQ": "Wat wordt er morgen behandeld?",
+      "homeworkQ": "Huiswerk voor vandaag",
+      "prepQ": "Voorbereiding voor morgen",
+      "addTomorrowPrep": "+ Lessen van morgen",
+      "hidePrep": "− Verberg lessen van morgen",
       "homeworkPlaceholder": "bijv. Hoofdstuk 4 opdracht 1–5",
       "prepPlaceholder": "bijv. Lees paragraaf 5.2 voor de les",
-      "addMore": "Meer toevoegen",
+      "addMore": "Regel erbij",
       "save": "Zet {count} taak/taken op vandaag",
       "saved": "{count} taak/taken toegevoegd aan vandaag!"
     },
@@ -228,6 +252,7 @@
     },
     "exams": {
       "open": "Toetsen",
+      "manage": "Toetsen bewerken",
       "title": "Je toetsen",
       "empty": "Nog geen toetsen.",
       "confirmDelete": "Deze toets en de onafgeronde studieonderdelen verwijderen?",
@@ -247,9 +272,10 @@
       "welcome": "Welkom! Vertel iets over jezelf",
       "name": "Naam",
       "schoolYear": "Leerjaar",
-      "subjects": "Vakken (gescheiden door komma)",
+      "subjects": "Jouw vakken",
+      "addSubjectPlaceholder": "Typ een vak en druk op +",
       "subjectsHint": "Wiskunde, Engels, Biologie",
-      "notes": "Notities voor de assistent",
+      "notes": "Notities voor Val",
       "notesHint": "bijv. vindt wiskunde moeilijk, houdt van korte sessies",
       "saved": "Profiel opgeslagen."
     }

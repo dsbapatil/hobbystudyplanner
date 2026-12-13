@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { t } = useI18n()
 const { snapshot, today, status, init, dispatch } = usePlanner()
+const showManage = ref(false)
 
 onMounted(async () => {
   if (!snapshot.value && status.value === 'idle') await init()
@@ -31,7 +32,10 @@ async function planNewExam() {
         <h1 class="text-xl font-bold">{{ t('ui.examDashboard.title') }}</h1>
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('ui.examDashboard.subtitle') }}</p>
       </div>
-      <button class="btn btn-primary" type="button" @click="planNewExam">{{ t('ui.assistant.addExam') }}</button>
+      <div class="flex flex-wrap gap-2">
+        <button v-if="exams.length > 0" class="btn btn-soft" type="button" @click="showManage = true">{{ t('ui.exams.manage') }}</button>
+        <button class="btn btn-primary" type="button" @click="planNewExam">{{ t('ui.assistant.addExam') }}</button>
+      </div>
     </div>
 
     <div v-if="exams.length > 0" class="card flex flex-wrap items-center justify-between gap-4">
@@ -52,5 +56,7 @@ async function planNewExam() {
     <div class="grid gap-4 lg:grid-cols-2 lg:items-start">
       <ExamProgressCard v-for="exam in exams" :key="exam.id" :exam="exam" :items="itemsFor(exam.id)" :today="today" />
     </div>
+
+    <ExamManager :open="showManage" @close="showManage = false" />
   </div>
 </template>

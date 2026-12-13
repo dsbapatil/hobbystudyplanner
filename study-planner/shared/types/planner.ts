@@ -12,8 +12,8 @@ export type ItemCategory = 'homework' | 'next_day_prep' | 'exam_prep'
  * spillover = parked on the catch-up list; keeps its date for history, uses no slot
  *
  * Category rules:
- * homework      = fixed to its day (never moved or reshuffled); school days only
- * next_day_prep = optional; school days only; never needed for "day complete"
+ * homework      = fixed to its day (never moved or reshuffled); school days and weekends (not vacation)
+ * next_day_prep = optional; school days and weekends (not vacation); never needed for "day complete"
  * exam_prep     = any day, strictly before its exam; the only category that is reshuffled
  */
 export type ItemStatus = 'pending' | 'done' | 'spillover'
@@ -139,6 +139,16 @@ export interface SurfacePayload {
   syllabusDraft?: SyllabusDraft
 }
 
+export type AgentView = 'calendar' | 'exams' | 'notes'
+
+export interface AgentUiAction {
+  view?: AgentView
+  focusDate?: IsoDate
+  subject?: string
+  openTaskId?: number
+  openExamWizard?: boolean
+}
+
 export interface SurfaceState {
   mode: SurfaceMode
   /** The date the checklist and capacity bar show. Defaults to today. */
@@ -170,6 +180,8 @@ export type SurfaceEvent =
       replyText: string
       targetMode?: SurfaceMode
       payload?: SurfacePayload
+      focusDate?: IsoDate
+      openExamWizard?: boolean
     }
 
 // ---------- API envelope ----------

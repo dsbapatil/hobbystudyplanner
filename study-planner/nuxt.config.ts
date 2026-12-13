@@ -19,10 +19,14 @@ export default defineNuxtConfig({
       { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
       { code: 'nl', language: 'nl-NL', name: 'Nederlands', file: 'nl.json' }
     ],
-    defaultLocale: 'en',
+    defaultLocale: 'nl',
     strategy: 'no_prefix',
     langDir: 'locales',
-    detectBrowserLanguage: false
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'val_locale',
+      fallbackLocale: 'nl'
+    }
   },
   // Server-only secrets. Set via NUXT_DATABASE_URL etc.; server/utils/config.ts also falls back
   // to DATABASE_URL / GEMINI_API_KEY / APP_PIN (what Vercel's Neon integration provides).

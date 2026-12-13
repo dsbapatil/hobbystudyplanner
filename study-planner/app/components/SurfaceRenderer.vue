@@ -35,7 +35,7 @@ const showBanner = computed(() => bannerText.value !== '' && dismissed.value !==
         role="status"
       >
         <p class="flex-1 text-sm font-medium sm:text-base">{{ bannerText }}</p>
-        <button class="btn btn-soft !min-h-9 !px-3" :aria-label="t('ui.dismiss')" @click="dismissed = bannerText">✕</button>
+        <button class="btn btn-soft !min-h-11 !px-3" :aria-label="t('ui.dismiss')" @click="dismissed = bannerText">✕</button>
       </div>
     </Transition>
 

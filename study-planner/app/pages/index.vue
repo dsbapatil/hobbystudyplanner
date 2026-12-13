@@ -2,7 +2,6 @@
 const { t } = useI18n()
 const { status, loadError, init, dispatch } = usePlanner()
 const { errorText } = useUiText()
-const showExams = ref(false)
 
 onMounted(init)
 </script>
@@ -26,14 +25,11 @@ onMounted(init)
     </div>
 
     <template v-else>
-      <div class="mb-3 flex justify-end gap-2">
+      <div class="mb-3 flex justify-end">
         <button class="btn btn-soft" @click="dispatch({ source: 'human', type: 'add_exam_clicked' })">{{ t('ui.assistant.addExam') }}</button>
-        <button class="btn btn-soft" @click="showExams = true">{{ t('ui.exams.open') }}</button>
       </div>
       <DailyCheckinCard class="mb-4" />
       <SurfaceRenderer />
-      <CornerAssistant />
-      <ExamManager :open="showExams" @close="showExams = false" />
     </template>
   </div>
 </template>

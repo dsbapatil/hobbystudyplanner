@@ -1,5 +1,14 @@
 import { z } from 'zod'
-import type { ReshuffleOption, ScheduleSnapshot, StudentProfile, SurfaceMode, SurfacePayload, ItemCategory, IsoDate } from '../../shared/types/planner'
+import type {
+  AgentUiAction,
+  ItemCategory,
+  IsoDate,
+  ReshuffleOption,
+  ScheduleSnapshot,
+  StudentProfile,
+  SurfaceMode,
+  SurfacePayload
+} from '../../shared/types/planner'
 
 // ---------- Final reply contract ----------
 
@@ -40,12 +49,23 @@ const payloadSchema = z
   })
   .strict()
 
+const uiActionSchema = z
+  .object({
+    view: z.enum(['calendar', 'exams', 'notes']).optional(),
+    focusDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    subject: z.string().min(1).max(60).optional(),
+    openTaskId: z.number().int().optional(),
+    openExamWizard: z.boolean().optional()
+  })
+  .strict()
+
 /** The validated reply handed to the HTTP route (it wraps this as an `agent_intent` SurfaceEvent). */
 export const agentReplySchema = z.object({
   replyText: z.string().min(1),
   intent: z.enum(INTENTS),
   targetMode: z.enum(AGENT_SURFACE_MODES).optional(),
-  payload: payloadSchema.optional()
+  payload: payloadSchema.optional(),
+  uiAction: uiActionSchema.optional()
 })
 
 export interface AgentReply {
@@ -53,6 +73,7 @@ export interface AgentReply {
   intent: AgentIntent
   targetMode?: SurfaceMode
   payload?: SurfacePayload
+  uiAction?: AgentUiAction
 }
 
 // ---------- Proposals carried by the loop ----------
@@ -77,6 +98,8 @@ export interface ToolOutcome {
   proposal?: Proposal
   /** Set by show_widget. */
   widgetMode?: SurfaceMode
+  /** Set by show_widget for view navigation, focusing a date, or opening a notebook. */
+  uiAction?: AgentUiAction
 }
 
 export type ReshuffleOptionForTools = ReshuffleOption

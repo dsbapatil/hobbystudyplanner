@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { addDays, dateRange, daysBetween } from '../../../shared/utils/dates'
-import { dayInfo, examById, isOverdue, itemsOn, overdueItems, SEARCH_HORIZON_DAYS } from '../../../shared/utils/rules'
+import { dayInfo, examById, isCategoryAllowed, isOverdue, itemsOn, overdueItems, SEARCH_HORIZON_DAYS } from '../../../shared/utils/rules'
 import type { StudyItem } from '../../../shared/types/planner'
 import { defineTool, fail, isoDateArg, ok } from './define'
 
@@ -90,7 +90,7 @@ export const findFreeSlots = defineTool({
   name: 'find_free_slots',
   kind: 'read',
   description:
-    'Days from today with at least one free slot, earliest first. before_date is exclusive (default: 14 days from today). Homework and next_day_prep fit on school days only; exam_prep fits any day type.',
+    'Days from today with at least one free slot, earliest first. before_date is exclusive (default: 14 days from today). Homework and next_day_prep fit on school days and weekends (not vacation days); exam_prep fits any day type.',
   schema: z.object({
     before_date: isoDateArg.optional().describe('Only days strictly before this date, YYYY-MM-DD'),
     count: z.number().int().min(1).max(14).describe('Maximum number of days to return (1-14)')
@@ -103,7 +103,7 @@ export const findFreeSlots = defineTool({
       .map((d) => dayInfo(d, snapshot))
       .filter((d) => d.free > 0)
       .slice(0, count)
-      .map((d) => ({ date: d.date, type: d.dayType, free: d.free, max: d.maxSlots, homework_allowed: d.dayType === 'school' }))
+      .map((d) => ({ date: d.date, type: d.dayType, free: d.free, max: d.maxSlots, homework_allowed: isCategoryAllowed('homework', d.dayType) }))
     return ok({ days })
   }
 })

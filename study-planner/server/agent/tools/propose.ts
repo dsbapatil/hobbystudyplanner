@@ -91,7 +91,7 @@ export const proposeItem = defineTool({
   name: 'propose_item',
   kind: 'propose',
   description:
-    'Pre-check a single new study item against the rules (past dates, school-day-only homework/next_day_prep, daily cap, exam deadline). If allowed it becomes a proposal the student confirms; if not, you get the reason and alternative dates.',
+    'Pre-check a single new study item against the rules (past dates, no homework/next_day_prep on vacation days, daily cap, exam deadline). If allowed it becomes a proposal the student confirms; if not, you get the reason and alternative dates.',
   schema: z.object({
     date: isoDateArg,
     subject: z.string().min(1).max(60),
@@ -132,7 +132,7 @@ function explainPlacementError(error: string, category: string, date: IsoDate, o
     case 'in_past':
       return 'That date is in the past.'
     case 'category_not_allowed':
-      return `${category} is only allowed on school days; ${date} is a ${effectiveDayType(date, overrides)} day.`
+      return `${category} is not allowed on vacation days; ${date} is a ${effectiveDayType(date, overrides)} day.`
     case 'day_full':
       return 'That day is already full (daily cap reached).'
     case 'after_exam_deadline':
