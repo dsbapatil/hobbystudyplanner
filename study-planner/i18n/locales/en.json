@@ -101,6 +101,7 @@
       "max": "Max (4h)"
     },
     "specialDay": {
+      "more": "More options",
       "session": "Study session",
       "remarkPlaceholder": "Remark (e.g. Christmas break, birthday)",
       "commitments": "Activities & commitments",
@@ -114,6 +115,15 @@
     "dayBusy": "That day is getting busy. Ask Levi if you want to spread things out.",
     "vacation": {
       "button": "🏖 Vacation days",
+      "pickFirst": "Tap the first day",
+      "pickLast": "Now tap the last day",
+      "whatKind": "{from} to {to}",
+      "vacation": "🏖 Vacation",
+      "vacationHint": "No school, I can still study a bit",
+      "rest": "😴 No studying",
+      "restHint": "Completely free",
+      "normal": "🏫 Back to normal",
+      "normalHint": "Regular school days and weekends",
       "from": "From",
       "to": "To",
       "markVacation": "Mark as vacation",

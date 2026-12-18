@@ -5,6 +5,7 @@ import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/vue3'
 import { colorForSubject } from '#shared/utils/palette'
+import type { IsoDate } from '#shared/types/planner'
 import { effectiveDayType, isRestDay } from '#shared/utils/rules'
 
 const props = defineProps<{
@@ -16,7 +17,44 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
-const { snapshot, home, today, moveItem, openTaskBook, dispatch } = usePlanner()
+const { snapshot, home, today, moveItem, openTaskBook, dispatch, setDayTypeRange } = usePlanner()
+const { formatDate } = useUiText()
+
+// Vacation days: tap the button, tap the first and the last day, pick what kind of days they are.
+const picking = ref(false)
+const firstDay = ref<IsoDate | null>(null)
+const lastDay = ref<IsoDate | null>(null)
+const savingDays = ref(false)
+const DAY_KINDS = [
+  { type: 'vacation', label: 'ui.vacation.vacation', hint: 'ui.vacation.vacationHint' },
+  { type: 'rest', label: 'ui.vacation.rest', hint: 'ui.vacation.restHint' },
+  { type: 'normal', label: 'ui.vacation.normal', hint: 'ui.vacation.normalHint' }
+] as const
+
+function togglePicking() {
+  picking.value = !picking.value
+  firstDay.value = null
+  lastDay.value = null
+}
+
+function pickDay(date: IsoDate) {
+  if (date < today.value) return
+  if (!firstDay.value || lastDay.value) {
+    firstDay.value = date
+    lastDay.value = null
+  } else if (date < firstDay.value) {
+    lastDay.value = firstDay.value
+    firstDay.value = date
+  } else lastDay.value = date
+}
+
+async function markDays(type: (typeof DAY_KINDS)[number]['type']) {
+  if (!firstDay.value || !lastDay.value || savingDays.value) return
+  savingDays.value = true
+  const ok = await setDayTypeRange(firstDay.value, lastDay.value, type)
+  savingDays.value = false
+  if (ok) togglePicking()
+}
 
 const activeExamId = computed(() => props.examId)
 const activeSubject = computed(() => (props.subject ?? '').trim().toLowerCase())
@@ -85,7 +123,9 @@ function dayClasses(date: string): string[] {
   if (dt === 'vacation') out.push('day-vacation')
   else if (dt === 'weekend' || isRestDay(date, s.overrides)) out.push('day-off')
   if (s.exams.some((e) => e.examDate === date)) out.push('is-exam')
-  if (home.value?.focusDate === date) out.push('is-focus')
+  if (picking.value) {
+    if (firstDay.value && date >= firstDay.value && date <= (lastDay.value ?? firstDay.value)) out.push('is-picked')
+  } else if (home.value?.focusDate === date) out.push('is-focus')
   return out
 }
 
@@ -101,7 +141,7 @@ async function onDrop(info: EventDropArg) {
 // A new function per computation: FullCalendar only re-runs the day shading when the callback changes.
 const dayCellClassNames = computed(() => {
   // Read inside dayClasses (called later by FullCalendar), so track them here.
-  void home.value?.focusDate
+  void [home.value?.focusDate, picking.value, firstDay.value, lastDay.value]
   void JSON.stringify(snapshot.value?.overrides)
   return (arg: { date: Date }) => dayClasses(`${arg.date.getFullYear()}-${String(arg.date.getMonth() + 1).padStart(2, '0')}-${String(arg.date.getDate()).padStart(2, '0')}`)
 })
@@ -123,12 +163,17 @@ const options = computed(() => ({
   fixedWeekCount: false,
   headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
   events: events.value,
-  editable: true,
+  editable: !picking.value,
   dayMaxEvents: 3,
   eventDurationEditable: false,
   dayCellClassNames: dayCellClassNames.value,
-  dateClick: (info: DateClickArg) => dispatch({ type: 'date_selected', date: info.dateStr.slice(0, 10) }),
-  eventClick: (info: { event: { extendedProps: Record<string, unknown> } }) => {
+  dateClick: (info: DateClickArg) => {
+    const date = info.dateStr.slice(0, 10)
+    if (picking.value) pickDay(date)
+    else dispatch({ type: 'date_selected', date })
+  },
+  eventClick: (info: { event: { startStr: string; extendedProps: Record<string, unknown> } }) => {
+    if (picking.value) return pickDay(info.event.startStr.slice(0, 10))
     const itemId = info.event.extendedProps?.itemId
     if (typeof itemId === 'number') openTaskBook(itemId)
   },
@@ -162,9 +207,29 @@ onMounted(() => {
         <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-slate-400/35" />{{ t('ui.dayType.weekend') }}</span>
         <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-rose-400/40" />{{ t('ui.dayType.rest') }}</span>
       </div>
-      <NuxtLink to="/calendar" class="btn btn-soft !min-h-9 !px-3 text-xs">
-        {{ t('ui.vacation.button') }}
-      </NuxtLink>
+      <button type="button" class="btn !min-h-11 !px-4 text-sm" :class="picking ? 'btn-soft' : 'btn-primary'" @click="togglePicking">
+        {{ picking ? t('ui.cancel') : t('ui.vacation.button') }}
+      </button>
+    </div>
+
+    <div v-if="picking" class="sticky top-20 z-20 space-y-3 rounded-2xl bg-indigo-50 p-4 shadow-lg dark:bg-indigo-950" aria-live="polite">
+      <p class="text-center text-lg font-bold">
+        <template v-if="firstDay && lastDay">{{ t('ui.vacation.whatKind', { from: formatDate(firstDay), to: formatDate(lastDay) }) }}</template>
+        <template v-else>👇 {{ firstDay ? t('ui.vacation.pickLast') : t('ui.vacation.pickFirst') }}</template>
+      </p>
+      <div v-if="firstDay && lastDay" class="grid gap-2 sm:grid-cols-3">
+        <button
+          v-for="k in DAY_KINDS"
+          :key="k.type"
+          type="button"
+          class="min-h-16 rounded-2xl border-2 border-indigo-200 bg-white px-3 py-2 text-center transition hover:border-indigo-500 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-800"
+          :disabled="savingDays"
+          @click="markDays(k.type)"
+        >
+          <span class="block font-bold">{{ t(k.label) }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t(k.hint) }}</span>
+        </button>
+      </div>
     </div>
 
     <ClientOnly>

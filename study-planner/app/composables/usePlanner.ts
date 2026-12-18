@@ -15,6 +15,7 @@ import { addDays, dateRange } from '#shared/utils/dates'
 import type { AgendaOption, ProposeResult } from '#shared/utils/engine'
 import type { ComponentSpec, Screen } from '#shared/ui/components'
 import { pickSilentOption } from '#shared/utils/hand-edit'
+import { defaultDayType } from '#shared/utils/rules'
 import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
 import { clampItemMinutes } from '#shared/utils/workload'
 import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
@@ -654,8 +655,16 @@ export function usePlanner() {
     return setDayTypeRange(date, date, dayType)
   }
 
-  async function setDayTypeRange(startDate: IsoDate, endDate: IsoDate, dayType: DayType): Promise<boolean> {
-    if (!(await setDay(startDate, endDate, { dayType }))) return false
+  /** Marks a range of days. 'normal' puts every day back to what it is without changes (school day, weekend, public holiday). */
+  async function setDayTypeRange(startDate: IsoDate, endDate: IsoDate, dayType: DayType | 'normal'): Promise<boolean> {
+    const runs: { from: IsoDate; to: IsoDate; type: DayType }[] = []
+    for (const date of dateRange(startDate, endDate)) {
+      const type = dayType === 'normal' ? defaultDayType(date) : dayType
+      const last = runs.at(-1)
+      if (last?.type === type) last.to = date
+      else runs.push({ from: date, to: date, type })
+    }
+    if (!(await saveChanges(runs.map((r) => change({ op: 'set_day', startDate: r.from, endDate: r.to, dayType: r.type }))))) return false
     dispatch({ type: 'day_type_changed', date: startDate })
     notify(t('ui.vacation.saved', { count: dateRange(startDate, endDate).length }))
     return true

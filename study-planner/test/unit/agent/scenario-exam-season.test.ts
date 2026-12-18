@@ -24,7 +24,7 @@ describe('exam season scenario harness (mock model)', () => {
     expect(report.coverage.percent).toBe(100)
     for (const c of report.checks.filter((x) => !x.info)) expect(c.pass, `${c.id}: ${c.detail}`).toBe(true)
     expect(run.turns.length).toBeLessThanOrEqual(25)
-  })
+  }, 30_000) // CPU-heavy: the default 5 s is too short when the whole suite runs on a busy machine
 
   it('paceClient retries on 429 with backoff and spaces calls', async () => {
     const sleeps: number[] = []

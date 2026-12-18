@@ -11,8 +11,6 @@ const { snapshot, home, today, setDay, addCommitment, deleteCommitment } = usePl
 const { formatDate } = useUiText()
 
 const activeDate = computed<IsoDate>(() => props.date ?? home.value?.focusDate ?? today.value ?? '')
-const endDate = ref<IsoDate>('')
-watch(activeDate, (d) => { endDate.value = d }, { immediate: true })
 
 const currentDayType = computed<DayType>(() => (snapshot.value && activeDate.value ? effectiveDayType(activeDate.value, snapshot.value.overrides) : 'school'))
 const currentSession = computed<StudySession>(() => (snapshot.value && activeDate.value ? effectiveSession(activeDate.value, snapshot.value.overrides) : 'normal'))
@@ -27,9 +25,8 @@ const SESSIONS: StudySession[] = ['normal', 'extended', 'max']
 
 async function applyDay(patch: { dayType?: DayType; session?: StudySession; remark?: string }) {
   if (!activeDate.value || savingDay.value) return
-  const to = endDate.value && endDate.value >= activeDate.value ? endDate.value : activeDate.value
   savingDay.value = true
-  await setDay(activeDate.value, to, patch)
+  await setDay(activeDate.value, activeDate.value, patch)
   savingDay.value = false
 }
 
@@ -76,12 +73,6 @@ async function removeCommitment(id: number) {
       </span>
     </div>
 
-    <!-- Optional end date for multi-day ranges (e.g. Dec 25-28 rest days) -->
-    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">
-      {{ t('ui.vacation.to') }}
-      <input v-model="endDate" type="date" class="input mt-1 text-sm" :min="activeDate" />
-    </label>
-
     <!-- Day type -->
     <div class="space-y-2">
       <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('ui.vacation.dayType') }}</p>
@@ -99,30 +90,6 @@ async function removeCommitment(id: number) {
         </button>
       </div>
     </div>
-
-    <!-- Study session -->
-    <div v-if="currentDayType !== 'rest'" class="space-y-2">
-      <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('ui.specialDay.session') }}</p>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="s in SESSIONS"
-          :key="s"
-          type="button"
-          class="min-h-10 rounded-full border px-3.5 text-sm font-semibold transition"
-          :class="currentSession === s ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'"
-          :disabled="savingDay"
-          @click="applyDay({ session: s })"
-        >
-          {{ t(`ui.session.${s}`) }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Remark -->
-    <form class="flex gap-2" @submit.prevent="applyDay({ remark: remarkInput.trim() })">
-      <input v-model="remarkInput" class="input min-w-0 flex-1 text-sm" maxlength="120" :placeholder="t('ui.specialDay.remarkPlaceholder')" />
-      <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="submit" :disabled="savingDay">{{ t('ui.save') }}</button>
-    </form>
 
     <!-- Commitments -->
     <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
@@ -151,5 +118,35 @@ async function removeCommitment(id: number) {
         </button>
       </form>
     </div>
+
+    <!-- Rarely needed: longer study session, remark -->
+    <details class="border-t border-slate-200 pt-4 dark:border-slate-700">
+      <summary class="cursor-pointer text-sm font-semibold text-slate-600 dark:text-slate-300">{{ t('ui.specialDay.more') }}</summary>
+      <div class="mt-3 space-y-4">
+        <!-- Study session -->
+        <div v-if="currentDayType !== 'rest'" class="space-y-2">
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('ui.specialDay.session') }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="s in SESSIONS"
+              :key="s"
+              type="button"
+              class="min-h-10 rounded-full border px-3.5 text-sm font-semibold transition"
+              :class="currentSession === s ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'"
+              :disabled="savingDay"
+              @click="applyDay({ session: s })"
+            >
+              {{ t(`ui.session.${s}`) }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Remark -->
+        <form class="flex gap-2" @submit.prevent="applyDay({ remark: remarkInput.trim() })">
+          <input v-model="remarkInput" class="input min-w-0 flex-1 text-sm" maxlength="120" :placeholder="t('ui.specialDay.remarkPlaceholder')" />
+          <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="submit" :disabled="savingDay">{{ t('ui.save') }}</button>
+        </form>
+      </div>
+    </details>
   </section>
 </template>

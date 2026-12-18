@@ -101,6 +101,7 @@
       "max": "Max (4u)"
     },
     "specialDay": {
+      "more": "Meer opties",
       "session": "Studiesessie",
       "remarkPlaceholder": "Opmerking (bijv. Kerstvakantie, verjaardag)",
       "commitments": "Activiteiten & afspraken",
@@ -114,6 +115,15 @@
     "dayBusy": "Die dag wordt druk. Vraag Levi als je het wilt verdelen.",
     "vacation": {
       "button": "🏖 Vakantiedagen",
+      "pickFirst": "Tik op de eerste dag",
+      "pickLast": "Tik nu op de laatste dag",
+      "whatKind": "{from} tot en met {to}",
+      "vacation": "🏖 Vakantie",
+      "vacationHint": "Geen school, ik kan nog wel een beetje leren",
+      "rest": "😴 Niet leren",
+      "restHint": "Helemaal vrij",
+      "normal": "🏫 Weer normaal",
+      "normalHint": "Gewone schooldagen en weekenden",
       "from": "Van",
       "to": "Tot en met",
       "markVacation": "Markeer als vakantie",

@@ -29,6 +29,7 @@ body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text
 .fc .fc-daygrid-day.day-vacation { background: rgb(245 158 11 / 0.16); }
 .fc .fc-daygrid-day.is-exam { box-shadow: inset 0 0 0 2px rgb(244 63 94 / 0.7); }
 .fc .fc-daygrid-day.is-focus { background: rgb(99 102 241 / 0.18); }
+.fc .fc-daygrid-day.is-picked { background: rgb(99 102 241 / 0.45); }
 .fc .fc-toolbar-title { font-size: 1.05rem; }
 .fc .fc-button { min-height: 2.25rem; }
 
