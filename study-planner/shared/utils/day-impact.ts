@@ -1,6 +1,6 @@
 import type { IsoDate, ScheduleSnapshot } from '../types/planner'
 import { addDays } from './dates'
-import { countsTowardCap, itemsOn, maxSlotsFor } from './rules'
+import { countsTowardCap, isNoStudyDay, itemsOn, maxSlotsFor } from './rules'
 import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isRevisionItem, revisionDates } from './workload'
 
 // "What does this proposal do to those days?" Workload is a soft judgement in minutes (no per-day item cap).
@@ -50,7 +50,7 @@ export function dayImpact(dates: IsoDate[], before: ScheduleSnapshot, after: Sch
     const hasRevision = onDay.some(isRevisionItem)
     const otherPrep = pendingPrep.filter((i) => !isRevisionItem(i))
     let status: DayStatus = 'ok'
-    if (budgetMinutes === 0 && itemsAfter > 0) status = 'rest'
+    if (isNoStudyDay(date, after) && itemsAfter > 0) status = 'rest'
     else if (hasRevision && otherPrep.length > 0) status = 'revision_day'
     else if (minutesAfter > budgetMinutes) status = 'over'
     else if (budgetMinutes > 0 && minutesAfter >= budgetMinutes * BUSY_RATIO) status = 'busy'
@@ -99,7 +99,7 @@ export function lighterDays(after: ScheduleSnapshot, limit: IsoDate, max = 5): I
   const revision = revisionDates(after)
   for (let d = after.today; d < limit && out.length < max; d = addDays(d, 1)) {
     const budget = dayBudgetMinutes(d, after)
-    if (budget === 0 || revision.has(d)) continue
+    if (isNoStudyDay(d, after) || revision.has(d)) continue
     if (dayLoadMinutes(d, after) + DEFAULT_ITEM_MINUTES > budget * BUSY_RATIO) continue
     out.push(d)
   }
@@ -114,7 +114,7 @@ export function impactAdvice(impacts: DayImpact[]): string | null {
   const movable = crowded.some((d) => d.movableItems.length > 0)
   const why = 'over = more than the day can hold, rest = a rest day, revision_day = a revision day is for that one subject so other exam prep must not be there'
   if (movable) {
-    return `Too heavy: ${list}. (${why}.) Make room in the SAME proposal: add update_item changes (new date) that move pending exam_prep items from that day (see movable_items) to lighter days before their exam (see lighter_days / find_free_slots). Never move homework. If no lighter day exists before the exam, do not propose: ask the student one short question with two simple choices.`
+    return `Too heavy: ${list}. (${why}.) Make room in the SAME proposal: add update_item changes (new date) that move pending exam_prep items from that day (see movable_items) to lighter days before their exam (see lighter_days, or get_schedule for days under their budget). Never move homework. If no lighter day exists before the exam, do not propose: ask the student one short question with two simple choices.`
   }
   return `Too heavy: ${list}. (${why}.) Nothing can be moved off it (only homework or fixed items). Do not propose this as is: ask the student one short question with two simple choices (for example a different day, or keep it).`
 }

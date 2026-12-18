@@ -15,24 +15,17 @@ export const PROGRESS_KEYS = {
 
 const TOOL_KEYS: Record<string, string> = {
   get_schedule: PROGRESS_KEYS.schedule,
-  get_subject_details: PROGRESS_KEYS.schedule,
   get_progress: PROGRESS_KEYS.schedule,
   get_item_notes: PROGRESS_KEYS.schedule,
-  get_overdue: PROGRESS_KEYS.schedule,
-  find_free_slots: PROGRESS_KEYS.schedule,
   get_exams: PROGRESS_KEYS.exams,
-  get_exam_scope: PROGRESS_KEYS.exams,
   propose_exam_plan: PROGRESS_KEYS.plan,
-  propose_reshuffle: PROGRESS_KEYS.plan,
-  propose_item: PROGRESS_KEYS.plan,
-  propose_lighten_day: PROGRESS_KEYS.plan,
-  propose_update_subjects: PROGRESS_KEYS.plan,
+  find_options: PROGRESS_KEYS.plan,
   propose_changes: PROGRESS_KEYS.plan,
+  schedule: PROGRESS_KEYS.plan,
   save_memory: PROGRESS_KEYS.memory,
   forget_memory: PROGRESS_KEYS.memory,
   report_issue: PROGRESS_KEYS.thinking,
-  load_skill: PROGRESS_KEYS.skill,
-  show_widget: PROGRESS_KEYS.generic
+  load_skill: PROGRESS_KEYS.skill
 }
 
 export function progressKeyForTool(tool: string): string {

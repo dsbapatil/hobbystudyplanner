@@ -8,7 +8,7 @@ describe('examInsights', () => {
     const r = examInsights(snap({ exams: [exam({ id: 1, examDate: '2026-12-20' }), exam({ id: 2, examDate: '2026-12-01' })] }))
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ id: 1, daysLeft: 6, noPlan: true, prepTotal: 0, risk: 'ok' })
-    expect(r[0].freeSlotsBefore).toBe(18)
+    expect(r[0].freeSlotsBefore).toBe(19)
   })
 
   it('respects rest days and caps', () => {

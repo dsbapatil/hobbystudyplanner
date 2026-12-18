@@ -2,7 +2,7 @@
   "banner": {
     "dayComplete": "Dag klaar! Streak: {streak} op rij.",
     "weekendMode": "Weekendmodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je taken zijn voor toetsen.",
-    "vacationMode": "Vakantiemodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je taken zijn voor toetsen.",
+    "vacationMode": "Vakantiemodus: geen voorbereiding voor morgen. Huiswerk en leren voor toetsen kan gewoon.",
     "behind": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben.",
     "behindExam": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben. Je volgende toets is {examSubject} op {examDate}.",
     "allCaughtUp": "Helemaal bij! Top!",
@@ -42,6 +42,8 @@
     }
   },
   "error": {
+    "no_study_day": "Dat is een dag zonder studeren. Kies een andere dag.",
+
     "in_past": "Die dag is al voorbij.",
     "homework_fixed": "Huiswerk moet op zijn eigen dag gemaakt worden.",
     "category_not_allowed": "Dat kan niet op vakantiedagen.",
@@ -73,9 +75,23 @@
     "range_too_long": "Die periode is te lang.",
     "nothing_to_change": "Er is niets te wijzigen.",
     "subject_not_found": "Ik kan dat vak niet vinden.",
-    "too_many_changes": "Te veel wijzigingen tegelijk; probeer er minder."
+    "too_many_changes": "Te veel wijzigingen tegelijk; probeer er minder.",
+    "agenda_changed": "Je agenda is intussen veranderd. Laten we nog een keer kijken.",
+    "needs_override": "Dit gaat tegen een van je planregels in. Wil je het toch?",
+    "invalid_rule": "Die regel is niet goed gelukt. Probeer het anders te zeggen.",
+    "student_rule": "Dat gaat tegen een van je eigen planregels in."
+  },
+  "agenda": {
+    "warning": {
+      "doesnt_fit": "Er is geen dag meer voor \"{topic}\" voor de toets, dus het komt op je Later-lijst.",
+      "day_too_full": "{date} wordt behoorlijk vol.",
+      "prep_parked": "{count} taak/taken voor de volgende schooldag gaan naar je Later-lijst."
+    }
   },
   "ui": {
+    "handChange": {
+      "title": "Even kijken"
+    },
     "appName": "Studieplanner",
     "hi": "Hoi {name}!",
     "streak": "Studiestreak (dagen)",
@@ -120,10 +136,10 @@
     },
     "checklist": {
       "title": "{date}",
-      "masked": "Huiswerk en voorbereiding voor morgen zijn verborgen op vakantiedagen.",
+      "masked": "Voorbereiding voor morgen is verborgen op vakantiedagen.",
       "empty": "Niets gepland. Geniet van je vrije tijd of voeg iets toe.",
       "sectionEmpty": "Nog niets hier",
-      "notNeeded": "Niet nodig op een rustdag",
+      "notNeeded": "Vandaag niet nodig",
       "addTo": "Toevoegen aan {section}",
       "tick": "Markeer als klaar",
       "untick": "Markeer als niet klaar",
@@ -182,7 +198,7 @@
       "hideOthers": "Verberg andere opties",
       "more": "... en nog {count}",
       "unplaced": "{count} passen niet en gaan naar je Later-lijst",
-      "apply": "Gebruik dit plan",
+      "apply": "Ja, doen we!",
       "justOneTask": "Geef me nu even één taak",
       "dismiss": "Nu niet"
     },
@@ -231,7 +247,13 @@
       "collapse": "Chat sluiten",
       "newChat": "Nieuw gesprek",
       "newChatLabel": "Een nieuw gesprek met Levi beginnen",
-      "resetPrompt": "Opnieuw beginnen? Ik vergeet dit gesprek, je planning blijft gewoon staan 👍",
+      "resetPrompt": "Nieuw gesprek beginnen? Dit gesprek vind je terug bij Eerdere gesprekken 👍",
+      "pastChats": "Eerdere gesprekken",
+      "noPastChats": "Nog geen eerdere gesprekken.",
+      "checkinChat": "Check-in met Levi",
+      "deleteChat": "Verwijderen",
+      "deleteChatConfirm": "Zeker?",
+      "chatsFailed": "Dat lukte niet. Probeer het nog eens.",
       "resetYes": "Ja, opnieuw beginnen",
       "resetNo": "Blijf chatten",
       "addExam": "+ Toets toevoegen",
@@ -261,6 +283,15 @@
       "updateSubjectsTitle": "Nieuwe vakkenlijst",
       "saveSubjects": "Vakken opslaan",
       "subjectsUpdated": "Vakkenlijst bijgewerkt!",
+      "plan": {
+        "pick": "Wat past bij jou?",
+        "best": "Past het best",
+        "other": "Of zo",
+        "asAsked": "Of precies zoals je vroeg",
+        "apply": "Ja, doe dit",
+        "anyway": "Toch doen",
+        "later": "Zet \"{topic}\" op je Later-lijst"
+      },
       "changesTitle": "Levi stelt deze wijzigingen voor",
       "applyChanges": "{count} wijziging(en) toepassen",
       "remembered": "Levi heeft {count} voorkeur(en) onthouden",
@@ -317,6 +348,21 @@
       "empty": "Nog geen taken of notities gevonden."
     },
     "examDashboard": {
+      "filterLabel": "Toetsen filteren",
+      "upcoming": "Aankomend",
+      "past": "Geweest",
+      "all": "Alles",
+      "allSubjects": "Alle vakken",
+      "nextExam": "Volgende toets",
+      "inDays": "over {count} dagen",
+      "tomorrow": "morgen",
+      "today": "vandaag!",
+      "doneBadge": "klaar",
+      "emptyUpcoming": "Geen aankomende toetsen. Geniet ervan!",
+      "emptyPast": "Nog geen toetsen geweest.",
+      "emptyFilter": "Geen toetsen gevonden met dit filter.",
+      "tapToOpen": "Tik op een toets om de onderwerpen te zien",
+      "closeDetails": "Sluiten",
       "title": "Toetsvoortgang Dashboard",
       "subtitle": "Volg je voortgang per toets en bekijk notities van alle onderwerpen.",
       "overall": "Totale toetsvoorbereiding",
@@ -408,12 +454,18 @@
       "notes": "Notities voor Levi",
       "notesHint": "bijv. vindt wiskunde moeilijk, houdt van korte sessies",
       "studyLoad": "Standaard taken per dag",
+      "oneSubject": "Eén vak per dag",
+      "oneSubjectHint": "Ik plan het leren voor één toetsvak per dag, als er ruimte is.",
       "studyLoadHint": "Elke taak is ongeveer 40 minuten (standaard: 3). Zeg je voorkeur gerust tegen Levi.",
       "weekdaySlots": "Schooldagen",
       "weekendSlots": "Weekend",
       "vacationSlots": "Vakantie",
       "memories": "Wat Levi onthoudt",
       "memoriesHint": "Voorkeuren, makkelijke/moeilijke vakken, interesses en afspraken die Levi heeft onthouden.",
+      "rules": {
+        "title": "Mijn leerregels",
+        "confirm": "Stoppen met: \"{rule}\"?"
+      },
       "memoriesEmpty": "Nog niets opgeslagen — vertel je voorkeuren in de chat en Levi onthoudt ze.",
       "memoryRemoved": "Herinnering verwijderd.",
       "memoryCat": {

@@ -3,6 +3,7 @@ import type { Locale, ScheduleSnapshot, StudentProfile } from '../../shared/type
 import { AGENT_MODEL, MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
 import { classifyGeminiError, createGeminiClient, describeGeminiError, type AgentModelClient } from './client'
 import { buildContextText } from './context'
+import { claimsApplied, SAVING_NOW } from './claims'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from './guardrails'
 import { buildSystemPrompt, PROMPT_VERSION } from './prompts/system'
 import { preloadedSkills } from './skills'
@@ -13,6 +14,7 @@ import {
   type AgentReply,
   type AgentResult,
   type AgentRunInput,
+  type ApplyOption,
   type MemoryOp,
   type Proposal,
   type ReportedIssue,
@@ -48,6 +50,27 @@ export function extractReplyText(raw: string): string | undefined {
   return text
 }
 
+const FINAL_NUDGE = 'Tool budget used. Reply to the student now in plain text, in their language. Do not call tools.'
+
+const DEFAULT_PROPOSAL_REPLY: Record<Locale, string> = {
+  en: "Here's my suggestion, check it below and tap apply if it looks good!",
+  nl: 'Dit is mijn voorstel, kijk er hieronder even naar en tik op toepassen als het goed is!'
+}
+
+/** Pure read-only tools: identical calls within one turn return the cached result. */
+const MEMOIZABLE_TOOLS: ReadonlySet<string> = new Set([
+  'get_schedule', 'get_exams', 'get_progress', 'get_item_notes'
+])
+
+function stableStringify(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v) ?? 'null'
+}
+
 function toContents(history: AgentRunInput['history'], message: string): Content[] {
   const trimmed = (history ?? []).slice(-MAX_HISTORY_MESSAGES)
   // Gemini conversations must start with the user.
@@ -71,33 +94,26 @@ function fallback(locale: Locale, kind: 'unavailable' | 'busy' | 'confused', bas
 
 /**
  * Builds the validated reply from the model's plain text and the tool outputs.
- * - Intent, targetMode, payload, and uiAction always come from tools (never model-authored JSON).
+ * - Intent, targetMode, payload, and uiAction always come from the proposal (never model-authored JSON).
  */
 function assembleReply(
   replyText: string,
-  proposal: Proposal | undefined,
-  widgetMode: AgentReply['targetMode'],
-  uiAction: AgentReply['uiAction']
+  proposal: Proposal | undefined
 ): { reply: AgentReply; proposal?: Proposal } {
   if (!proposal) {
     return {
-      reply: {
-        replyText,
-        intent: 'chat_only',
-        ...(widgetMode ? { targetMode: widgetMode } : {}),
-        ...(uiAction ? { uiAction } : {})
-      }
+      reply: { replyText, intent: 'chat_only' }
     }
   }
   const mergedUiAction = proposal.proposedItem
-    ? { view: 'calendar' as const, focusDate: proposal.proposedItem.date, ...uiAction }
+    ? { view: 'calendar' as const, focusDate: proposal.proposedItem.date }
     : proposal.targetMode
-      ? { view: 'calendar' as const, ...uiAction }
-      : uiAction
+      ? { view: 'calendar' as const }
+      : undefined
   const reply: AgentReply = {
     replyText,
     intent: proposal.intent,
-    ...(proposal.targetMode ? { targetMode: proposal.targetMode } : widgetMode ? { targetMode: widgetMode } : {}),
+    ...(proposal.targetMode ? { targetMode: proposal.targetMode } : {}),
     ...(proposal.payload ? { payload: proposal.payload } : {}),
     ...(mergedUiAction ? { uiAction: mergedUiAction } : {})
   }
@@ -112,8 +128,8 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
       /* progress is best-effort and must never break the run */
     }
   }
-  let workingSnapshot: ScheduleSnapshot = input.snapshot
-  let workingProfile: StudentProfile = input.profile
+  const workingSnapshot: ScheduleSnapshot = input.snapshot
+  const workingProfile: StudentProfile = input.profile
   const base = { steps: 0, toolCalls: [] as ToolCallLog[], warnings: [] as string[], promptVersion: PROMPT_VERSION }
 
   const inputCheck = checkInputGuardrails(input.message, workingProfile.locale)
@@ -132,21 +148,28 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
 
   // Skills actually used this turn: the pre-injected check-in skill plus every successful load_skill call.
   const skillsUsed: string[] = preloadedSkills(inputCheck.sanitizedMessage).map((s) => s.id)
-  const systemInstruction = `${buildSystemPrompt()}\n\n${buildContextText(workingSnapshot, workingProfile, inputCheck.sanitizedMessage)}`
+  const systemInstruction = `${buildSystemPrompt()}\n\n${buildContextText(workingSnapshot, workingProfile, inputCheck.sanitizedMessage, input.openProposal)}`
   const declarations = buildFunctionDeclarations()
   const contents = toContents(input.history, inputCheck.sanitizedMessage)
   let proposal: Proposal | undefined
-  let widgetMode: AgentReply['targetMode']
-  let uiAction: AgentReply['uiAction']
+  let applyOption: ApplyOption | undefined
   const memoryOps: MemoryOp[] = []
   let reportedIssue: ReportedIssue | undefined
   let skillJustLoaded = false
+  const toolCache = new Map<string, ReturnType<typeof executeTool>>()
+  let lastFinishReason: string | undefined
 
   for (let step = 1; step <= MAX_STEPS; step++) {
     base.steps = step
     const forceFinal = step === MAX_STEPS
     let turn
     progress({ kind: forceFinal ? 'finalizing' : 'thinking' })
+    if (forceFinal && step > 1) {
+      // Merge the nudge into the trailing user (functionResponse) turn to keep role alternation valid.
+      const last = contents.at(-1)
+      if (last?.role === 'user') last.parts = [...(last.parts ?? []), { text: FINAL_NUDGE }]
+      else contents.push({ role: 'user', parts: [{ text: FINAL_NUDGE }] })
+    }
     try {
       turn = await client.generate({
         model: AGENT_MODEL,
@@ -154,13 +177,15 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
         contents,
         // Planning-grade thinking after a skill was loaded and for the final answer; LOW otherwise.
         ...(forceFinal || skillJustLoaded ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
-        ...(forceFinal ? {} : { functionDeclarations: declarations })
+        functionDeclarations: declarations,
+        ...(forceFinal ? { forbidToolCalls: true } : {})
       }, { onRetry: () => progress({ kind: 'retry' }) })
     } catch (err) {
       base.warnings.push(describeGeminiError(err))
       return fallback(workingProfile.locale, classifyGeminiError(err).code === 'rate_limited' ? 'busy' : 'unavailable', base)
     }
 
+    lastFinishReason = turn.finishReason
     if (turn.functionCalls.length > 0 && !forceFinal) {
       contents.push(turn.content)
       skillJustLoaded = false
@@ -171,7 +196,10 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
           return
         }
         progress({ kind: 'tool', tool: call.name })
-        const outcome = executeTool(call.name, call.args, { snapshot: workingSnapshot, profile: workingProfile })
+        const memoKey = MEMOIZABLE_TOOLS.has(call.name) ? `${call.name}:${stableStringify(call.args)}` : undefined
+        const cached = memoKey ? toolCache.get(memoKey) : undefined
+        const outcome = cached ?? executeTool(call.name, call.args, { snapshot: workingSnapshot, profile: workingProfile, openProposal: input.openProposal, newProposal: proposal !== undefined })
+        if (memoKey && !cached && outcome.ok) toolCache.set(memoKey, outcome)
         base.toolCalls.push({ name: call.name, args: call.args, ok: outcome.ok })
         if (call.name === 'load_skill' && outcome.ok) {
           const id = (call.args as { id?: unknown } | undefined)?.id
@@ -181,16 +209,13 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
         }
         if (outcome.memoryOp) {
           memoryOps.push(outcome.memoryOp)
-          if (outcome.memoryOp.kind === 'save' && outcome.memoryOp.defaultSlots) {
-            const merged = { ...workingSnapshot.defaultSlots, ...outcome.memoryOp.defaultSlots }
-            workingSnapshot = { ...workingSnapshot, defaultSlots: merged }
-            workingProfile = { ...workingProfile, defaultSlots: merged }
-          }
         }
         if (outcome.issue && !reportedIssue) reportedIssue = outcome.issue // max 1 per turn
-        if (outcome.proposal) proposal = outcome.proposal // the latest successful proposal wins
-        if (outcome.widgetMode) widgetMode = outcome.widgetMode
-        if (outcome.uiAction) uiAction = outcome.uiAction
+        if (outcome.applyOption) applyOption = outcome.applyOption
+        if (outcome.proposal) {
+          proposal = outcome.proposal // the latest successful proposal wins
+          applyOption = undefined // and replaces the card the student said yes to
+        }
         responses.push({ functionResponse: { id: call.id, name: call.name, response: { output: outcome.result } } })
       })
       contents.push({ role: 'user', parts: responses })
@@ -198,11 +223,21 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
     }
 
     // Plain-text final answer (or forced final step where any requested tool calls are ignored).
-    const replyText = extractReplyText(turn.text)
+    let replyText = extractReplyText(turn.text)
     if (!replyText) {
-      base.warnings.push('final answer was empty or invalid')
-      return fallback(workingProfile.locale, 'confused', base, { skillsUsed, ...(memoryOps.length ? { memoryOps } : {}), ...(reportedIssue ? { reportedIssue } : {}) })
+      const hasValidProposal = proposal !== undefined && validateProposalGuardrails(proposal, workingSnapshot, workingProfile).length === 0
+      if (applyOption) {
+        replyText = SAVING_NOW[workingProfile.locale]
+      } else if (hasValidProposal) {
+        base.warnings.push('final answer empty, used default proposal reply')
+        replyText = DEFAULT_PROPOSAL_REPLY[workingProfile.locale]
+      } else {
+        base.warnings.push('final answer was empty or invalid')
+        return fallback(workingProfile.locale, 'confused', base, { skillsUsed, ...(memoryOps.length ? { memoryOps } : {}), ...(reportedIssue ? { reportedIssue } : {}), ...(lastFinishReason ? { finishReason: lastFinishReason } : {}) })
+      }
     }
+
+    if (applyOption && claimsApplied(replyText)) replyText = SAVING_NOW[workingProfile.locale]
 
     // Runtime proposal guardrail: verify any tool proposal against deterministic shared rules.
     let safeProposal = proposal
@@ -214,7 +249,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
       }
     }
 
-    const { reply: assembled, proposal: used } = assembleReply(replyText, safeProposal, widgetMode, uiAction)
+    const { reply: assembled, proposal: used } = assembleReply(replyText, safeProposal)
     const guarded = applyOutputGuardrails(assembled, { locale: workingProfile.locale, hasProposal: Boolean(used) })
     base.warnings.push(...guarded.warnings)
     const checked = agentReplySchema.safeParse(guarded.reply)
@@ -229,8 +264,11 @@ export async function runAgent(input: AgentRunInput): Promise<AgentResult> {
       ...(used?.proposedItem ? { proposedItem: used.proposedItem } : {}),
       ...(used?.proposedSubjects ? { proposedSubjects: used.proposedSubjects } : {}),
       ...(used?.proposedChanges ? { proposedChanges: used.proposedChanges } : {}),
+      ...(used?.proposeParams ? { proposeParams: used.proposeParams } : {}),
+      ...(applyOption ? { applyOption } : {}),
       ...(memoryOps.length ? { memoryOps } : {}),
       ...(reportedIssue ? { reportedIssue } : {}),
+      ...(lastFinishReason ? { finishReason: lastFinishReason } : {}),
       aiUnavailable: false
     }
   }

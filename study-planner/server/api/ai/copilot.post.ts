@@ -5,6 +5,8 @@ import { createGeminiClient } from '../../agent/client'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
 import { resolveCopilotInput } from '../../agent/checkin'
 import { runAgent } from '../../agent/loop'
+import { runLevi, type LeviResult } from '../../agent/levi'
+import { neonStore } from '../../harness'
 import { progressPayload } from '../../agent/progress'
 import type { AgentProgress } from '../../agent/types'
 import type { H3Event } from 'h3'
@@ -28,12 +30,40 @@ const bodySchema = z
       .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(MAX_MESSAGE_CHARS) }))
       .max(MAX_HISTORY_MESSAGES * 2)
       .optional(),
+    /** Chat to continue. Missing or unknown ids start a new chat. */
+    sessionId: z.string().max(64).optional(),
+    /** The options card currently on the student's screen, so Levi can act on "yes, do A". */
+    openProposal: z
+      .object({
+        options: z
+          .array(
+            z.object({
+              id: z.enum(['a', 'b', 'c']),
+              recommended: z.boolean(),
+              lines: z.array(z.string().max(400)).max(120),
+              warnings: z.array(z.string().max(400)).max(120),
+              needsOverride: z.boolean()
+            })
+          )
+          .max(3)
+      })
+      .optional(),
     /** Proactive check-in: the server substitutes the sentinel message and ignores message/history. */
     checkin: z.boolean().optional()
   })
   .refine((v) => v.checkin === true || v.message !== undefined, { path: ['message'], message: 'message required' })
 
 type CopilotBody = z.infer<typeof bodySchema>
+
+/** Switched with `npm run agent:debug -- on|off`. If the setting can't be read, logging stays off. */
+async function agentDebugEnabled(): Promise<boolean> {
+  try {
+    const rows = await useDb()`SELECT value FROM app_config WHERE key = 'agent_debug'`
+    return rows[0]?.value === true
+  } catch {
+    return false
+  }
+}
 
 async function runCopilot(
   event: H3Event,
@@ -46,14 +76,20 @@ async function runCopilot(
 
   const input = resolveCopilotInput(b)
   const isCheckin = b.checkin === true
-  const result = await runAgent({
+  const agentInput = {
     message: input.message,
     history: input.history,
     snapshot,
     profile: profile ?? FALLBACK_PROFILE,
     client: geminiApiKey ? createGeminiClient(geminiApiKey) : undefined,
+    openProposal: isCheckin ? undefined : b.openProposal,
     onProgress
-  })
+  }
+  // LEVI_LOOP=classic runs the old loop (no sessions), for comparing answer quality.
+  const result: LeviResult =
+    process.env.LEVI_LOOP === 'classic'
+      ? await runAgent(agentInput)
+      : await runLevi({ ...agentInput, debug: await agentDebugEnabled(), session: { store: neonStore(useDb()), profileId, id: b.sessionId } })
 
   let defaultSlotsUpdated = false
   if (result.memoryOps?.length) {
@@ -75,7 +111,13 @@ async function runCopilot(
   const invalidAnswer = result.warnings.some((x) => x === 'final answer was empty or invalid' || x === 'assembled reply failed validation')
   if (providerWarning || result.aiUnavailable || invalidAnswer) {
     const m = /^gemini:(\w+):\s*(?:(\d{3})\s)?(.*)$/s.exec(providerWarning ?? '')
-    const detail = { steps: result.steps, promptVersion: result.promptVersion, model: AGENT_MODEL }
+    const detail = {
+      steps: result.steps,
+      promptVersion: result.promptVersion,
+      model: AGENT_MODEL,
+      ...(result.finishReason ? { finishReason: result.finishReason } : {}),
+      ...(invalidAnswer ? { warnings: result.warnings.filter((x) => !x.startsWith('gemini:') && !x.startsWith('client:')).map((x) => x.slice(0, 200)).slice(0, 5) } : {})
+    }
     void logError(
       providerWarning || result.aiUnavailable
         ? {
@@ -95,9 +137,12 @@ async function runCopilot(
   if (!isCheckin) void logTurnIssues(event, b, result, profile ?? FALLBACK_PROFILE, input.message)
   return ok({
     ...result.reply,
+    ...(result.sessionId ? { sessionId: result.sessionId } : {}),
     ...(result.proposedItem ? { proposedItem: result.proposedItem } : {}),
     ...(result.proposedSubjects ? { proposedSubjects: result.proposedSubjects } : {}),
     ...(result.proposedChanges ? { proposedChanges: result.proposedChanges } : {}),
+    ...(result.proposeParams ? { proposeParams: result.proposeParams } : {}),
+    ...(result.applyOption ? { applyOption: result.applyOption } : {}),
     ...(remembered.length ? { remembered } : {}),
     ...(defaultSlotsUpdated ? { defaultSlotsUpdated: true } : {})
   })

@@ -1,6 +1,8 @@
 import type { Exam, ScheduleSnapshot, StudentProfile, StudyItem, CalendarDayOverride } from '../../../shared/types/planner'
 import { dateRange } from '../../../shared/utils/dates'
 import data from './cases.json'
+import type { ScheduleExpect } from './schedule'
+import type { OpenProposal } from '../types'
 
 interface FixtureJson {
   today: string
@@ -22,6 +24,8 @@ export interface EvalExpect {
   replyMustNotMatch?: string
   /** The day is busy: the proposal must move exam prep (update_item with a new date) or Levi must ask a question without proposing. */
   moveOrAsk?: boolean
+  /** Applies the proposal to the fixture and checks the resulting calendar (see schedule.ts). */
+  schedule?: ScheduleExpect
 }
 
 export interface EvalCase {
@@ -30,13 +34,15 @@ export interface EvalCase {
   profile: string
   message: string
   history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  /** The options card on the student's screen. */
+  openProposal?: OpenProposal
   expect: EvalExpect
 }
 
 export function loadFixture(name: string): ScheduleSnapshot {
   const fx = (data.fixtures as unknown as Record<string, FixtureJson>)[name]
   if (!fx) throw new Error(`Unknown fixture ${name}`)
-  const items: StudyItem[] = structuredClone(fx.items)
+  const items: StudyItem[] = structuredClone(fx.items).map((i) => ({ ...i, notes: i.notes ?? '', estMinutes: i.estMinutes ?? 40 }))
   let nextId = Math.max(1000, ...items.map((i) => i.id + 1))
   for (const f of fx.fill ?? []) {
     for (const date of dateRange(f.from, f.to)) {

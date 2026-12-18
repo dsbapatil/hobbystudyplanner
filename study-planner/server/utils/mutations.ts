@@ -1,36 +1,39 @@
 import type { DayType, IsoDate, StudyItem } from '#shared/types/planner'
-import { DAILY_SLOT_CAP, defaultDayType } from '#shared/utils/rules'
+import { defaultDayType, defaultSlotsFor } from '#shared/utils/rules'
 import { clampItemMinutes, DEFAULT_ITEM_MINUTES } from '#shared/utils/workload'
 import type { ChangeStep } from '#shared/utils/changes'
-import type { Sql } from './db'
+import type { NeonQueryFunctionInTransaction } from '@neondatabase/serverless'
 
-// SQL builders shared by the single-entity routes and POST /api/changes/apply.
+/** The query function handed to `sql.transaction((txn) => ...)`. */
+type Txn = NeonQueryFunctionInTransaction<false, false>
+
+// SQL builders shared by the single-entity routes and `applySteps` (POST /api/agenda/schedule).
 // Each returns lazy queries to run inside `sql.transaction((txn) => [...])`, so callers decide what is atomic.
 // NOTE: DATE columns are cast ::text on the way out.
 
 export function insertItemQuery(
-  txn: Sql,
+  txn: Txn,
   profileId: number,
-  i: { date: IsoDate; subject: string; category: string; topicOrSection: string; examId: number | null; notes: string; estMinutes?: number }
+  i: { date: IsoDate; subject: string; category: string; topicOrSection: string; examId: number | null; notes: string; estMinutes?: number; pinned?: boolean }
 ) {
-  return txn`INSERT INTO study_items (profile_id, scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes)
-    VALUES (${profileId}, ${i.date}::date, ${i.subject}, ${i.category}, ${i.topicOrSection}, 'pending', ${i.examId}, ${i.notes}, ${clampItemMinutes(i.estMinutes ?? DEFAULT_ITEM_MINUTES)})
-    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes`
+  return txn`INSERT INTO study_items (profile_id, scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned)
+    VALUES (${profileId}, ${i.date}::date, ${i.subject}, ${i.category}, ${i.topicOrSection}, 'pending', ${i.examId}, ${i.notes}, ${clampItemMinutes(i.estMinutes ?? DEFAULT_ITEM_MINUTES)}, ${i.pinned === true})
+    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned`
 }
 
-export function updateItemQuery(txn: Sql, profileId: number, i: StudyItem) {
+export function updateItemQuery(txn: Txn, profileId: number, i: StudyItem) {
   return txn`UPDATE study_items SET status = ${i.status}, scheduled_date = ${i.scheduledDate}::date, topic_or_section = ${i.topicOrSection},
-      notes = ${i.notes}, subject = ${i.subject}, category = ${i.category}, exam_id = ${i.examId}
+      notes = ${i.notes}, subject = ${i.subject}, category = ${i.category}, exam_id = ${i.examId}, pinned = COALESCE(${i.pinned ?? null}::boolean, pinned)
     WHERE id = ${i.id} AND profile_id = ${profileId}
-    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes`
+    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned`
 }
 
-export const deleteItemQuery = (txn: Sql, profileId: number, id: number) =>
+export const deleteItemQuery = (txn: Txn, profileId: number, id: number) =>
   txn`DELETE FROM study_items WHERE id = ${id} AND profile_id = ${profileId} RETURNING id`
 
 /** [update exam, keep items' subject in step]. Missing fields keep their value. */
 export function updateExamQueries(
-  txn: Sql,
+  txn: Txn,
   profileId: number,
   id: number,
   p: { title?: string; subject?: string; examDate?: IsoDate; color?: string }
@@ -45,7 +48,7 @@ export function updateExamQueries(
 }
 
 /** Unfinished items go with the exam; done items stay (history/streak) and are detached via ON DELETE SET NULL. */
-export function deleteExamQueries(txn: Sql, profileId: number, id: number) {
+export function deleteExamQueries(txn: Txn, profileId: number, id: number) {
   return [
     txn`DELETE FROM study_items WHERE exam_id = ${id} AND profile_id = ${profileId} AND status <> 'done' RETURNING id`,
     txn`DELETE FROM exams WHERE id = ${id} AND profile_id = ${profileId} RETURNING id`
@@ -53,40 +56,82 @@ export function deleteExamQueries(txn: Sql, profileId: number, id: number) {
 }
 
 /** [upsert overrides, park what can no longer happen on vacation days]. */
-export function setDayQueries(txn: Sql, profileId: number, dates: IsoDate[], dayType: DayType | undefined, maxSlots: number | undefined) {
+export function setDayQueries(txn: Txn, profileId: number, dates: IsoDate[], dayType: DayType | undefined, maxSlots: number | undefined) {
   const dayTypes = dates.map((d) => dayType ?? defaultDayType(d))
-  const slots = maxSlots ?? DAILY_SLOT_CAP
+  const slots = dates.map((d, i) => maxSlots ?? defaultSlotsFor(dayTypes[i]!))
   const updateDayType = dayType !== undefined
   const updateMaxSlots = maxSlots !== undefined
   return [
     txn`INSERT INTO calendar_days (profile_id, date, day_type, max_slots)
-        SELECT ${profileId}::int, d, dt, ${slots}
-        FROM unnest(${dates}::date[], ${dayTypes}::varchar[]) AS t(d, dt)
+        SELECT ${profileId}::int, d, dt, s
+        FROM unnest(${dates}::date[], ${dayTypes}::varchar[], ${slots}::int[]) AS t(d, dt, s)
         ON CONFLICT (profile_id, date) DO UPDATE SET
           day_type = CASE WHEN ${updateDayType} THEN EXCLUDED.day_type ELSE calendar_days.day_type END,
           max_slots = CASE WHEN ${updateMaxSlots} THEN EXCLUDED.max_slots ELSE calendar_days.max_slots END
         RETURNING date::text AS date`,
     dayType === 'vacation'
       ? txn`UPDATE study_items SET status = 'spillover'
-            WHERE profile_id = ${profileId} AND scheduled_date = ANY(${dates}::date[]) AND status = 'pending' AND category IN ('homework', 'next_day_prep')
+            WHERE profile_id = ${profileId} AND scheduled_date = ANY(${dates}::date[]) AND status = 'pending' AND category = 'next_day_prep' AND NOT pinned
             RETURNING id`
       : txn`SELECT id FROM study_items WHERE false`
   ]
 }
 
-/** [profile list (when given), exams, items]; case-insensitive match on `from`. */
-export function renameSubjectQueries(txn: Sql, profileId: number, from: string, to: string, subjects?: string[]) {
+/**
+ * Keeps topics, study_items.topic_id and exam_topics in step with the items' (subject, topic_or_section, exam_id).
+ * Append AFTER the writes, in the same transaction. Idempotent; the order of the queries matters.
+ */
+export function syncTopicQueries(txn: Txn, profileId: number) {
+  return [
+    txn`INSERT INTO topics (profile_id, subject, name)
+        SELECT DISTINCT ON (s.profile_id, lower(s.subject), lower(s.topic_or_section)) s.profile_id, s.subject, s.topic_or_section
+        FROM study_items s
+        WHERE s.profile_id = ${profileId} AND NOT EXISTS (
+          SELECT 1 FROM topics t
+          WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
+        )
+        ORDER BY s.profile_id, lower(s.subject), lower(s.topic_or_section), s.id
+        ON CONFLICT DO NOTHING`,
+    txn`UPDATE study_items s SET topic_id = t.id
+        FROM topics t
+        WHERE s.profile_id = ${profileId} AND t.profile_id = s.profile_id
+          AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
+          AND s.topic_id IS DISTINCT FROM t.id`,
+    txn`INSERT INTO exam_topics (exam_id, topic_id)
+        SELECT DISTINCT s.exam_id, s.topic_id
+        FROM study_items s
+        WHERE s.profile_id = ${profileId} AND s.exam_id IS NOT NULL AND s.topic_id IS NOT NULL
+        ON CONFLICT DO NOTHING`
+  ]
+}
+
+/** [profile list (when given), exams, items, topics]; case-insensitive match on `from`. Follow with syncTopicQueries. */
+export function renameSubjectQueries(txn: Txn, profileId: number, from: string, to: string, subjects?: string[]) {
   return [
     subjects
       ? txn`UPDATE student_profile SET subjects = ${subjects}::text[] WHERE id = ${profileId} RETURNING subjects`
       : txn`SELECT 1 WHERE false`,
     txn`UPDATE exams SET subject = ${to} WHERE profile_id = ${profileId} AND lower(subject) = lower(${from}) RETURNING id`,
-    txn`UPDATE study_items SET subject = ${to} WHERE profile_id = ${profileId} AND lower(subject) = lower(${from}) RETURNING id`
+    txn`UPDATE study_items SET subject = ${to} WHERE profile_id = ${profileId} AND lower(subject) = lower(${from}) RETURNING id`,
+    // A topic that already exists under `to` is left alone: the sync re-points the items to that row.
+    txn`UPDATE topics t SET subject = ${to}
+        WHERE t.profile_id = ${profileId} AND lower(t.subject) = lower(${from}) AND NOT EXISTS (
+          SELECT 1 FROM topics o
+          WHERE o.profile_id = t.profile_id AND o.id <> t.id AND lower(o.subject) = lower(${to}) AND lower(o.name) = lower(t.name)
+        )`
   ]
 }
 
+/** Writes planned steps and keeps topics in step, all in one transaction. */
+export async function applySteps(profileId: number, steps: ChangeStep[]): Promise<void> {
+  await useDb().transaction((txn) => [
+    ...steps.flatMap((step) => queriesForStep(txn, profileId, step)),
+    ...syncTopicQueries(txn, profileId)
+  ])
+}
+
 /** Every query needed for one planned change, in order. */
-export function queriesForStep(txn: Sql, profileId: number, step: ChangeStep) {
+export function queriesForStep(txn: Txn, profileId: number, step: ChangeStep) {
   switch (step.kind) {
     case 'insert_item':
       return [insertItemQuery(txn, profileId, step.item)]
@@ -107,5 +152,15 @@ export function queriesForStep(txn: Sql, profileId: number, step: ChangeStep) {
       return setDayQueries(txn, profileId, step.dates, step.dayType, step.maxSlots)
     case 'rename_subject':
       return renameSubjectQueries(txn, profileId, step.from, step.to, step.subjects)
+    case 'add_commitment':
+      return [txn`INSERT INTO commitments (profile_id, name, minutes, weekday, date) VALUES (${profileId}, ${step.commitment.name}, ${step.commitment.minutes}, ${step.commitment.weekday}, ${step.commitment.date}::date)`]
+    case 'set_constraints':
+      return [txn`UPDATE student_profile SET default_slots = COALESCE(default_slots, '{}'::jsonb) || ${JSON.stringify(step.constraints)}::jsonb WHERE id = ${profileId}`]
+    case 'delete_commitment':
+      return [txn`DELETE FROM commitments WHERE id = ${step.id} AND profile_id = ${profileId}`]
+    case 'add_rule':
+      return [txn`INSERT INTO agenda_rules (profile_id, action, condition, remark) VALUES (${profileId}, ${step.rule.action}, ${step.rule.condition}, ${step.rule.remark})`]
+    case 'delete_rule':
+      return [txn`DELETE FROM agenda_rules WHERE id = ${step.id} AND profile_id = ${profileId}`]
   }
 }

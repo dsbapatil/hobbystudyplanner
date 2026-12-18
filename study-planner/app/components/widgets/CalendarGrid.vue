@@ -5,7 +5,7 @@ import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/vue3'
 import { colorForSubject } from '#shared/utils/palette'
-import { checkPlacement, effectiveDayType, isRestDay } from '#shared/utils/rules'
+import { effectiveDayType, isRestDay } from '#shared/utils/rules'
 
 const props = defineProps<{
   focusExamId?: number
@@ -13,8 +13,8 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
-const { snapshot, surface, today, moveItem, setDayTypeRange, setDayCapacityRange, openTaskBook, notify, dispatch } = usePlanner()
-const { tt, errorText } = useUiText()
+const { snapshot, surface, today, moveItem, setDayTypeRange, setDayCapacityRange, openTaskBook, dispatch } = usePlanner()
+const { tt } = useUiText()
 
 const activeExamId = computed(() => props.focusExamId ?? surface.value?.scope?.examId)
 const activeSubject = computed(() => (props.focusSubject ?? surface.value?.scope?.subject ?? '').trim().toLowerCase())
@@ -125,7 +125,7 @@ function dayClasses(date: string): string[] {
   const out: string[] = []
   const dt = effectiveDayType(date, s.overrides)
   if (dt === 'vacation') out.push('day-vacation')
-  else if (dt === 'weekend' || isRestDay(date, s.overrides)) out.push('day-off')
+  else if (dt === 'weekend' || isRestDay(date, s.overrides, s.defaultSlots)) out.push('day-off')
   if (s.exams.some((e) => e.examDate === date)) out.push('is-exam')
   if (surface.value?.focusDate === date) out.push('is-focus')
   return out
@@ -136,19 +136,19 @@ async function onDrop(info: EventDropArg) {
   const item = s?.items.find((i) => i.id === info.event.extendedProps.itemId)
   const date = info.event.startStr.slice(0, 10)
   if (!s || !item) return info.revert()
-  const check = checkPlacement({ category: item.category, examId: item.examId, itemId: item.id }, date, s)
-  if (!check.ok) {
-    info.revert()
-    notify(tt(check.message) || errorText(check.error ?? 'not_allowed'))
-    return
-  }
-  // The planner toasts server errors; we only need to snap back.
+  // The planner saves it, or asks first when there is something to decide. Cancelled or failed: snap back.
   if (!(await moveItem(item, date))) info.revert()
 }
 
+// A new function per computation: FullCalendar only re-runs the day shading when the callback changes.
+const dayCellClassNames = computed(() => {
+  // Read inside dayClasses (called later by FullCalendar), so track them here.
+  void surface.value?.focusDate
+  void JSON.stringify(snapshot.value?.overrides)
+  return (arg: { date: Date }) => dayClasses(`${arg.date.getFullYear()}-${String(arg.date.getMonth() + 1).padStart(2, '0')}-${String(arg.date.getDate()).padStart(2, '0')}`)
+})
+
 const options = computed(() => ({
-  // Re-render day shading when focus or day types change (read inside callbacks, so track them here).
-  _shade: `${surface.value?.focusDate}|${JSON.stringify(snapshot.value?.overrides)}`,
   plugins: [dayGridPlugin, interactionPlugin],
   initialView: isSmall.value ? 'dayGridWeek' : 'dayGridMonth',
   locales: [nlLocale],
@@ -161,7 +161,7 @@ const options = computed(() => ({
   editable: true,
   dayMaxEvents: 3,
   eventDurationEditable: false,
-  dayCellClassNames: (arg: { date: Date }) => dayClasses(`${arg.date.getFullYear()}-${String(arg.date.getMonth() + 1).padStart(2, '0')}-${String(arg.date.getDate()).padStart(2, '0')}`),
+  dayCellClassNames: dayCellClassNames.value,
   dateClick: (info: DateClickArg) => dispatch({ source: 'human', type: 'date_selected', date: info.dateStr.slice(0, 10) }),
   eventClick: (info: { event: { extendedProps: Record<string, unknown> } }) => {
     const itemId = info.event.extendedProps?.itemId

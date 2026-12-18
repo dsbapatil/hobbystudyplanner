@@ -184,7 +184,7 @@ function baseState(snapshot: ScheduleSnapshot, focusDate: IsoDate, banner?: UiTe
   const scope = cleanScope(preserveScope ? { subject: preserveScope.subject, examId: preserveScope.examId } : undefined)
   const common = { focusDate, activePayload: undefined, assistantPrompt: null, scope, composed: undefined }
 
-  if (isRestDay(focusDate, snapshot.overrides)) {
+  if (isRestDay(focusDate, snapshot.overrides, snapshot.defaultSlots)) {
     const reason: UiText = banner ?? { key: 'banner.restDay' }
     return {
       ...layout('rest_day'),
@@ -195,7 +195,7 @@ function baseState(snapshot: ScheduleSnapshot, focusDate: IsoDate, banner?: UiTe
   }
 
   if (focusDate === snapshot.today && isDayComplete(focusDate, snapshot.items)) {
-    const streak = computeStreak(snapshot.items, snapshot.today, snapshot.overrides)
+    const streak = computeStreak(snapshot.items, snapshot.today, snapshot.overrides, snapshot.defaultSlots)
     return {
       ...layout('day_complete'),
       ...common,
@@ -259,6 +259,15 @@ function evaluate(snapshot: ScheduleSnapshot, focusDate: IsoDate, calmBanner?: U
 
 /** While a reshuffle is open, refresh it as the student ticks or moves items. */
 function refreshBehind(current: SurfaceState, snapshot: ScheduleSnapshot): SurfacePatch {
+  // Options Levi prepared (replanning) are about upcoming items: keep them as long as they still apply.
+  const offered = current.activePayload?.reshuffleOptions ?? []
+  if (offered.length > 0 && offered.every((o) => o.strategy === 'custom')) {
+    const still = offered.filter(
+      (o) => validateMoves(o.moves, snapshot).invalid.length === 0 && o.moves.every((m) => snapshot.items.find((i) => i.id === m.itemId)?.status === 'pending')
+    )
+    return still.length > 0 ? { activePayload: { ...current.activePayload, reshuffleOptions: still } } : baseState(snapshot, current.focusDate)
+  }
+
   const ids = current.activePayload?.targetItemIds ?? []
   const remaining = snapshot.items.filter((i) => {
     if (!ids.includes(i.id) || i.status !== 'pending') return false

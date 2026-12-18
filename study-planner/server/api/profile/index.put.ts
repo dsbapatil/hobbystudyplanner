@@ -1,12 +1,7 @@
 import { z } from 'zod'
+import { constraintsSchema } from '#shared/utils/changes-schema'
 
-const defaultSlotsSchema = z
-  .object({
-    school: z.number().int().min(0).max(20).optional(),
-    weekend: z.number().int().min(0).max(20).optional(),
-    vacation: z.number().int().min(0).max(20).optional()
-  })
-  .optional()
+const defaultSlotsSchema = constraintsSchema.optional()
 
 const profileSchema = z.object({
   name: z.string().trim().min(1).max(64),

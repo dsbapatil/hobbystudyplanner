@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { ProposedChange } from '#shared/types/planner'
-import { ApiError, type ProposedItem } from '~/composables/useApi'
+import type { AgendaOption, ProposeParams } from '#shared/utils/engine'
+import { ApiError, type ChatSummary, type CopilotReply, type OpenProposal, type ProposedItem } from '~/composables/useApi'
 
 const { t } = useI18n()
 const route = useRoute()
-const { surface, snapshot, assistantOpen, dispatch, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, applyChanges, init, notify } = usePlanner()
-const { tt, formatDate } = useUiText()
+const { chatSessionId, setChatSession, restoreChat, openChat, surface, snapshot, assistantOpen, dispatch, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, init, notify } = usePlanner()
+const { tt, formatDate, errorText } = useUiText()
+const { lineText, warningTexts } = useAgendaText()
 const api = useApi()
 
 const open = assistantOpen
@@ -40,10 +42,15 @@ const pendingItem = ref<ProposedItem | null>(null)
 const confirmingItem = ref(false)
 const pendingSubjects = ref<string[] | null>(null)
 const confirmingSubjects = ref(false)
-const pendingChanges = ref<{ change: ProposedChange; keep: boolean }[] | null>(null)
+interface AgendaCard {
+  /** What Levi asked for, kept so it can be proposed again if the agenda changed in the meantime. */
+  request: { changes: ProposedChange[]; params?: ProposeParams }
+  options: AgendaOption[]
+  fingerprint: string
+}
+const agendaCard = shallowRef<AgendaCard | null>(null)
 const confirmingChanges = ref(false)
 const changesError = ref('')
-const keptCount = computed(() => pendingChanges.value?.filter((c) => c.keep).length ?? 0)
 const logEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
@@ -150,7 +157,7 @@ watch(
 watch(
   () => [status.value, hydrated.value] as const,
   ([st, h]) => {
-    if (st === 'ready' && h) void requestCheckin()
+    if (st === 'ready' && h) void restoreChat().then(requestCheckin)
   },
   { immediate: true }
 )
@@ -158,8 +165,7 @@ watch(checkinReply, (reply) => {
   if (!reply) return
   pendingItem.value = reply.proposedItem ?? null
   pendingSubjects.value = reply.proposedSubjects ?? null
-  pendingChanges.value = reply.proposedChanges?.length ? reply.proposedChanges.map((change) => ({ change, keep: true })) : null
-  changesError.value = ''
+  if (reply.proposedChanges?.length) void propose({ changes: reply.proposedChanges, params: reply.proposeParams })
   checkinReply.value = null
 })
 
@@ -253,6 +259,8 @@ async function send(message: string) {
   resetProgress()
   comingSoon.value = false
   const history = [...log.value]
+  const sentCard = agendaCard.value
+  const openProposal = sentCard?.options.length ? describeCard(sentCard) : null
   const epoch = chatEpoch.value
   const stale = () => epoch !== chatEpoch.value
   confirmingReset.value = false
@@ -260,16 +268,17 @@ async function send(message: string) {
   input.value = ''
   scrollLog()
   try {
-    const reply = await api.copilotStream(text, history, setProgress)
+    const reply = await api.copilotStream(text, history, setProgress, chatSessionId.value, openProposal)
     if (stale()) return
+    if (reply.sessionId) setChatSession(reply.sessionId)
     log.value.push({ role: 'assistant', text: reply.replyText })
     pendingItem.value = reply.proposedItem ?? null
     pendingSubjects.value = reply.proposedSubjects ?? null
-    pendingChanges.value = reply.proposedChanges?.length ? reply.proposedChanges.map((change) => ({ change, keep: true })) : null
-    changesError.value = ''
     scrollLog()
     // The agent only proposes; the app validates and decides what view/widget changes.
     await applyAgentReply(reply)
+    if (stale()) return
+    await handleAgendaReply(reply, sentCard)
   } catch (e) {
     if (stale()) return
     if (e instanceof ApiError && (e.status === 404 || e.code === 'not_found')) comingSoon.value = true
@@ -280,6 +289,50 @@ async function send(message: string) {
       scrollLog()
       if (open.value) focusInput()
     }
+  }
+}
+
+// ---- Past chats ----
+const showingChats = ref(false)
+const chats = ref<ChatSummary[]>([])
+const loadingChats = ref(false)
+const deletingId = ref<string | null>(null)
+
+async function toggleChats() {
+  showingChats.value = !showingChats.value
+  deletingId.value = null
+  if (!showingChats.value) return
+  loadingChats.value = true
+  try {
+    chats.value = (await api.listChats()).sessions
+  } catch {
+    notify(t('ui.assistant.chatsFailed'))
+  } finally {
+    loadingChats.value = false
+  }
+}
+async function pickChat(id: string) {
+  try {
+    await openChat(id)
+    showingChats.value = false
+    scrollLog()
+  } catch {
+    notify(t('ui.assistant.chatsFailed'))
+  }
+}
+async function removeChat(id: string) {
+  // First tap arms the button, second tap deletes.
+  if (deletingId.value !== id) {
+    deletingId.value = id
+    return
+  }
+  deletingId.value = null
+  try {
+    await api.deleteChat(id)
+    chats.value = chats.value.filter((c) => c.id !== id)
+    if (chatSessionId.value === id) resetChat()
+  } catch {
+    notify(t('ui.assistant.chatsFailed'))
   }
 }
 
@@ -307,7 +360,8 @@ watch(chatEpoch, () => {
   input.value = ''
   pendingItem.value = null
   pendingSubjects.value = null
-  pendingChanges.value = null
+  proposeSeq++
+  agendaCard.value = null
   changesError.value = ''
   confirmingItem.value = false
   confirmingSubjects.value = false
@@ -334,17 +388,85 @@ async function confirmProposedItem() {
   }
 }
 
-async function confirmProposedChanges() {
-  const list = pendingChanges.value
-  if (!list || confirmingChanges.value) return
-  const chosen = list.filter((c) => c.keep).map((c) => c.change)
-  if (chosen.length === 0) return
+// ---- Agenda changes: Levi asks, /api/agenda/propose works out the options, the student picks one ----
+let proposeSeq = 0
+
+function describeCard(card: AgendaCard): OpenProposal {
+  return {
+    options: card.options.map((o) => ({ id: o.id, recommended: o.recommended, lines: o.changes.map(lineText), warnings: warningTexts(o), needsOverride: o.needsOverride }))
+  }
+}
+
+async function propose(request: AgendaCard['request']) {
+  const seq = ++proposeSeq
+  const epoch = chatEpoch.value
+  agendaCard.value = null
+  changesError.value = ''
+  try {
+    const res = await api.agendaPropose(request.changes, request.params)
+    if (seq !== proposeSeq || epoch !== chatEpoch.value) return
+    agendaCard.value = { request, options: res.options, fingerprint: res.fingerprint }
+    if (res.assessment.status === 'invalid') changesError.value = errorText(res.assessment.error ?? 'generic', { subject: '' })
+  } catch (e) {
+    if (seq !== proposeSeq || epoch !== chatEpoch.value) return
+    const code = e instanceof ApiError ? e.code : 'network'
+    if (code === 'pin_required') return
+    agendaCard.value = { request, options: [], fingerprint: '' }
+    changesError.value = errorText(code)
+  }
+  scrollLog()
+}
+
+/** Saves one option exactly as it was shown. `override` is only true after the student explicitly said so. */
+async function applyOption(option: AgendaOption, override: boolean) {
+  const card = agendaCard.value
+  if (!card || confirmingChanges.value) return
+  if (option.needsOverride && !override) {
+    changesError.value = errorText('needs_override')
+    return
+  }
+  const epoch = chatEpoch.value
   confirmingChanges.value = true
   changesError.value = ''
-  const res = await applyChanges(chosen)
+  const res = await scheduleAgenda({
+    changes: option.changes,
+    fingerprint: card.fingerprint,
+    ...(override ? { override: true, overrideIndexes: option.overrideIndexes } : {})
+  })
+  if (epoch !== chatEpoch.value) return
   confirmingChanges.value = false
-  if ('error' in res) changesError.value = res.error
-  else pendingChanges.value = null
+  if (agendaCard.value !== card) return
+  if (!('code' in res)) {
+    agendaCard.value = null
+  } else if (res.code === 'agenda_changed') {
+    await propose(card.request)
+    if (agendaCard.value && !changesError.value) changesError.value = errorText('agenda_changed')
+  } else if (res.code !== 'pin_required') {
+    changesError.value = errorText(res.code, { subject: '' })
+  }
+  scrollLog()
+}
+
+async function handleAgendaReply(reply: CopilotReply, sentCard: AgendaCard | null) {
+  const wanted = reply.applyOption
+  if (wanted && sentCard && agendaCard.value === sentCard) {
+    const option = sentCard.options.find((o) => o.id === wanted.id)
+    if (option) await applyOption(option, wanted.override === true)
+  }
+  // Another kind of proposal replaces the card, or a later "yes" would save the old one. A plain answer leaves it,
+  // so the student can ask about it first.
+  if (!wanted && (reply.proposedItem || reply.proposedSubjects || reply.payload?.reshuffleOptions?.length || reply.payload?.syllabusDraft)) {
+    proposeSeq++
+    agendaCard.value = null
+    changesError.value = ''
+  }
+  if (reply.proposedChanges?.length) await propose({ changes: reply.proposedChanges, params: reply.proposeParams })
+}
+
+function dismissAgendaCard() {
+  if (agendaCard.value?.options.length) api.proposalRejected('edit_plan')
+  agendaCard.value = null
+  changesError.value = ''
 }
 
 async function confirmProposedSubjects() {
@@ -396,7 +518,18 @@ async function confirmProposedSubjects() {
             <p class="truncate text-sm font-medium opacity-80" aria-live="polite">{{ sending ? t('ui.assistant.thinking') : t('ui.assistant.status') }}</p>
           </div>
           <button
-            v-if="log.length > 0"
+            type="button"
+            class="val-icon-btn"
+            :aria-label="t('ui.assistant.pastChats')"
+            :title="t('ui.assistant.pastChats')"
+            :aria-pressed="showingChats"
+            :disabled="sending"
+            @click="toggleChats"
+          >
+            <svg viewBox="0 0 24 24" class="size-5" aria-hidden="true"><path d="M12 8v4l3 2M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button
+            v-if="log.length > 0 && !showingChats"
             type="button"
             class="val-new-btn"
             :aria-label="t('ui.assistant.newChatLabel')"
@@ -422,8 +555,24 @@ async function confirmProposedSubjects() {
           </button>
         </header>
 
+        <!-- Past chats -->
+        <div v-if="showingChats" class="min-h-0 flex-1 space-y-2 overflow-y-auto bg-gradient-to-b from-indigo-50/70 to-pink-50/60 px-4 py-4 dark:from-slate-800 dark:to-slate-800">
+          <p class="px-1 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ t('ui.assistant.pastChats') }}</p>
+          <p v-if="loadingChats" class="px-1 text-sm">…</p>
+          <p v-else-if="chats.length === 0" class="px-1 text-sm">{{ t('ui.assistant.noPastChats') }}</p>
+          <div v-for="c in chats" v-else :key="c.id" class="flex items-stretch gap-2">
+            <button type="button" class="val-chip min-w-0 flex-1 text-left" :aria-current="c.id === chatSessionId" @click="pickChat(c.id)">
+              <span class="block truncate">{{ c.title.startsWith('(') ? t('ui.assistant.checkinChat') : c.title }}</span>
+              <span class="block text-xs font-medium opacity-70">{{ formatDate(c.updatedAt.slice(0, 10)) }}</span>
+            </button>
+            <button type="button" class="val-chip shrink-0" @click="removeChat(c.id)">
+              {{ deletingId === c.id ? t('ui.assistant.deleteChatConfirm') : t('ui.assistant.deleteChat') }}
+            </button>
+          </div>
+        </div>
+
         <!-- Messages -->
-        <div ref="logEl" class="min-h-0 flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-indigo-50/70 to-pink-50/60 px-4 py-4 dark:from-slate-800 dark:to-slate-800" aria-live="polite">
+        <div v-show="!showingChats" ref="logEl" class="min-h-0 flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-indigo-50/70 to-pink-50/60 px-4 py-4 dark:from-slate-800 dark:to-slate-800" aria-live="polite">
           <div v-if="log.length === 0" class="space-y-3">
             <div class="flex items-end gap-2">
               <span class="size-11 shrink-0"><ValMascot /></span>
@@ -500,23 +649,16 @@ async function confirmProposedSubjects() {
             </div>
           </div>
 
-          <div v-if="pendingChanges" class="val-card">
-            <p class="font-bold">{{ t('ui.assistant.changesTitle') }}</p>
-            <ul class="space-y-1">
-              <li v-for="(row, i) in pendingChanges" :key="i">
-                <label class="flex min-h-11 cursor-pointer items-start gap-2 py-1">
-                  <input v-model="row.keep" type="checkbox" class="mt-0.5 size-5 shrink-0" :disabled="confirmingChanges" />
-                  <span :class="{ 'text-slate-500 line-through': !row.keep }">{{ row.change.summary }}</span>
-                </label>
-              </li>
-            </ul>
-            <p v-if="changesError" class="font-medium text-rose-700 dark:text-rose-300" role="alert">{{ changesError }}</p>
-            <div class="flex gap-2">
-              <button class="btn btn-primary !min-h-11 flex-1" type="button" :disabled="confirmingChanges || keptCount === 0" @click="confirmProposedChanges">
-                {{ t('ui.assistant.applyChanges', { count: keptCount }) }}
-              </button>
-              <button class="btn btn-soft !min-h-11 !px-3" type="button" :disabled="confirmingChanges" @click="pendingChanges = null; api.proposalRejected('edit_plan')">{{ t('ui.dismiss') }}</button>
-            </div>
+          <div v-if="agendaCard" class="val-card">
+            <AgendaOptions
+              :options="agendaCard.options"
+              :error="changesError"
+              :busy="confirmingChanges"
+              :disabled="sending"
+              :dismiss-label="t('ui.dismiss')"
+              @apply="applyOption"
+              @dismiss="dismissAgendaCard"
+            />
           </div>
 
           <div v-if="confirmingReset" class="val-card" role="group" aria-labelledby="val-reset-text" @keydown.esc.stop="cancelReset">
@@ -531,7 +673,7 @@ async function confirmProposedSubjects() {
         </div>
 
         <!-- Composer -->
-        <div class="space-y-2 border-t border-indigo-100 bg-white px-4 pb-4 pt-3 dark:border-slate-700 dark:bg-slate-800">
+        <div v-show="!showingChats" class="space-y-2 border-t border-indigo-100 bg-white px-4 pb-4 pt-3 dark:border-slate-700 dark:bg-slate-800">
           <div v-if="log.length > 0" class="flex flex-wrap gap-2">
             <button class="val-chip" type="button" :disabled="sending" @click="openExamWizard">{{ t('ui.assistant.planExam') }}</button>
             <button class="val-chip" type="button" :disabled="sending" @click="send(t('ui.assistant.catchUpMsg'))">{{ t('ui.assistant.catchUp') }}</button>

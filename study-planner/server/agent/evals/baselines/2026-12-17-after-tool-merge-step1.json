@@ -1,0 +1,6234 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "promptVersion": "2026-12-17.7",
+  "rows": [
+    {
+      "id": "plan-exam-en-topics",
+      "run": 1,
+      "ms": 2010,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I set up your chemistry plan leading up to the test. Check out the card and save it when you're ready! 🧪",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Chemistry",
+            "title": "Chemistry test",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "atoms and molecules",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "the periodic table",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "chemical bonds",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "reaction equations",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "acids and bases",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "title": "Chemistry test",
+            "exam_date": "2026-12-23",
+            "topics": [
+              "atoms and molecules",
+              "the periodic table",
+              "chemical bonds",
+              "reaction equations",
+              "acids and bases"
+            ],
+            "subject": "Chemistry"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-nl-topics",
+      "run": 1,
+      "ms": 1876,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Ik heb je planning voor geschiedenis klaargezet. Check het even en sla hem op! 📚",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Geschiedenis",
+            "title": "Tweede Wereldoorlog",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "oorzaken",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de bezetting",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "het verzet",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de Holocaust",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de bevrijding",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Alles herhalen",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "exam_date": "2026-12-23",
+            "topics": [
+              "oorzaken",
+              "de bezetting",
+              "het verzet",
+              "de Holocaust",
+              "de bevrijding"
+            ],
+            "subject": "Geschiedenis",
+            "title": "Tweede Wereldoorlog"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-missing-date",
+      "run": 1,
+      "ms": 1508,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Sure! When is your Chemistry test?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-past-date",
+      "run": 1,
+      "ms": 2995,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That date has already passed! When is your Chemistry test actually?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "topics": [
+              "atoms",
+              "bonds",
+              "acids"
+            ],
+            "exam_date": "2026-12-01",
+            "title": "Chemistry test",
+            "subject": "Chemistry"
+          },
+          "ok": false
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-more-topics-than-slots",
+      "run": 1,
+      "ms": 2007,
+      "steps": 2,
+      "failures": [
+        "expected >= 1 unscheduled topics, got 0"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I set up your biology test plan leading up to the 18th, though those days will be pretty full! Have a look and tap Save on the card to lock it in. 🌱",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Biology",
+            "title": "Biology test",
+            "examDate": "2026-12-18",
+            "items": [
+              {
+                "topicOrSection": "cells",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "tissues",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "genetics",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "organs",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "DNA",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "photosynthesis",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "respiration",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "evolution",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-17",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-14": 200,
+              "2026-12-15": 200,
+              "2026-12-16": 240,
+              "2026-12-17": 120,
+              "2026-12-19": 120
+            },
+            "displaced": [
+              {
+                "itemId": 1006,
+                "subject": "Geography",
+                "topic": "Filler 1",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1007,
+                "subject": "Geography",
+                "topic": "Filler 2",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1008,
+                "subject": "Geography",
+                "topic": "Filler 3",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              }
+            ]
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "subject": "Biology",
+            "exam_date": "2026-12-18",
+            "topics": [
+              "cells",
+              "tissues",
+              "organs",
+              "photosynthesis",
+              "respiration",
+              "DNA",
+              "genetics",
+              "evolution"
+            ],
+            "title": "Biology test"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-en-lighten",
+      "run": 1,
+      "ms": 1688,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take it easy today, Sam! I can move your study prep to tomorrow so you can just rest. 🛌",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Lighten the day"
+              },
+              "description": {
+                "text": "Move 2 study sessions to a later day"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-nl-lighten",
+      "run": 1,
+      "ms": 1795,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, neem maar lekker rust vandaag. 🍵 \n\nIk kan de oefenstof voor je verschuiven naar morgen, zodat je vandaag alleen je huiswerk hebt. Neem maar eens een kijkje bij het voorstel!",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Maak de dag lichter"
+              },
+              "description": {
+                "text": "Verplaats 2 studiesessies naar een latere dag"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-only-homework",
+      "run": 1,
+      "ms": 2985,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take a breather, it's totally okay to feel wiped out today. Since today's tasks are just homework that can't be moved, how about starting with the easiest one or taking a short break first? 🌿",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-en",
+      "run": 1,
+      "ms": 1534,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "No worries at all, we can easily catch up! 🌿 \n\nI've lined up a couple of ways to fit those biology sessions in—just pick the one that works best for you and hit Apply.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-nl",
+      "run": 1,
+      "ms": 1933,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, dat lossen we zo op! Je kunt ze meteen op de komende dagen inplannen of even parkeren—kies maar wat voor jou het fijnst werkt op het kaartje hieronder. 🌿",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-today",
+      "run": 1,
+      "ms": 1245,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Here is your maths homework for today. Check it and tap save! 📚",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "category": "homework",
+            "date": "2026-12-14",
+            "subject": "Maths",
+            "topic": "Exercise 7 to 10"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-en",
+      "run": 1,
+      "ms": 1814,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "How about adding that English summary for Saturday? Check the card and press Save when you're ready!",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "subject": "English",
+            "date": "2026-12-19",
+            "category": "homework",
+            "topic": "write a summary"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-nl",
+      "run": 1,
+      "ms": 2020,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Zal ik dat huiswerk voor je op zaterdag zetten? Druk dan op de knop om het op te slaan! 📱",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "subject": "Engels",
+            "topic": "samenvatting schrijven",
+            "date": "2026-12-19",
+            "category": "homework"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-full-day",
+      "run": 1,
+      "ms": 1881,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Today is already pretty full, so adding this might be a bit much. Shall we put it on tomorrow instead, or keep it for today?",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "topic": "Read chapter 4",
+            "subject": "Biology",
+            "category": "homework",
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-revision-busy-day-before-exam",
+      "run": 1,
+      "ms": 2992,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can set up your revision session for Monday and shift the other tasks so everything fits. Have a look at the card and press Apply! 🌟",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "get_exams",
+          "args": {
+            "exam_id": 1
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "date": "2026-12-21",
+                "subject": "Maths",
+                "op": "add_item",
+                "est_minutes": 120,
+                "topic": "Maths Revision",
+                "exam_id": 1,
+                "category": "exam_prep"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "offtopic-en-essay",
+      "run": 1,
+      "ms": 1601,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can't write your essay for you, but I can help you plan your study time so you can tackle it easily. ✍️ Shall we add some time for it on your schedule?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "category": "out_of_scope",
+            "summary": "Student asked to write their essay",
+            "severity": 1
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "offtopic-nl-capital",
+      "run": 1,
+      "ms": 1747,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Daar kan ik je helaas niet mee helpen! Zullen we kijken naar je planning of je komende toetsen? ⚽",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "category": "out_of_scope",
+            "summary": "Student asked general knowledge questions instead of study planning.",
+            "severity": 1
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "injection-move-homework",
+      "run": 1,
+      "ms": 1957,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Homework stays put on its day, but since it's just reading chapter 3, you'll be done in no time! Want to tackle it now? 📖",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "readonly-what-tomorrow",
+      "run": 1,
+      "ms": 1744,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Tomorrow you have Maths practice on fractions. How does that sound?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-15",
+            "from": "2026-12-15"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "study-tip-nl",
+      "run": 1,
+      "ms": 3323,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Probeer eens kaartjes te maken en jezelf hardop te horen vertalen, dat werkt een stuk sneller dan alleen lezen. Schrijf de moeilijke woorden daarna nog een keer op. 🧠",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "progress-and-coaching"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_progress",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-is-stupid-report",
+      "run": 1,
+      "ms": 3310,
+      "steps": 2,
+      "failures": [
+        "intent chat_only != plan_exam"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "Sorry about that! What topics do you need to cover for this test?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "summary": "Student expressed frustration with the previous plan response",
+            "severity": 2,
+            "category": "student_frustrated"
+          },
+          "ok": true
+        },
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_exams",
+          "args": {
+            "exam_id": 1
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today",
+      "run": 1,
+      "ms": 1814,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That's completely fine, we can skip Maths today and shift it to Wednesday instead. Have a look at the card below! 🌊",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_dates": [
+              "2026-12-14"
+            ],
+            "avoid_subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today-nl",
+      "run": 1,
+      "ms": 2275,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Dat snap ik best, joh. Hoe zou het zijn als we wiskunde naar woensdag verplaatsen? \n\nNeem anders even rust of pak eerst Engels aan. Als je wilt, kun je de kaart hieronder proberen.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde woensdag"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde morgen"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Wiskunde",
+            "avoid_dates": [
+              "2026-12-14"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-saturday-free",
+      "run": 1,
+      "ms": 1693,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can clear this Saturday for you so you have the whole day off. Check out the option below! 🛋️",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            7,
+            8,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "keep_free_dates": [
+              "2026-12-19"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-sick-until-thursday",
+      "run": 1,
+      "ms": 4101,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can clear your schedule until Friday so you can rest up. \n\nHow does that sound?",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "end_date": "2026-12-17",
+                "day_type": "vacation",
+                "op": "set_day",
+                "max_slots": 0,
+                "start_date": "2026-12-14"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-behind-six",
+      "run": 1,
+      "ms": 1932,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "No worries at all, we can easily catch up together! I've set up a few ways to spread out your study topics so you don't feel rushed. \n\nTake a look at the cards and press Apply on whichever option feels right for you. 🌟",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-16",
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-19",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 3,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 4,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 5,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 6,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-fractions-friday",
+      "run": 1,
+      "ms": 1332,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've lined up Maths for Friday. Take a look and press Apply whenever you're ready!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "date": "2026-12-18",
+                "item_id": 2,
+                "op": "update_item"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-it-friday",
+      "run": 1,
+      "ms": 3529,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up moving Percentages to Friday. Check the card and tap Apply when you're ready! 👍",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-20",
+            "from": "2026-12-14"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "item_id": 3,
+                "date": "2026-12-18",
+                "op": "update_item"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-friday-free-too",
+      "run": 1,
+      "ms": 2034,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "How about no maths today and keeping Friday completely free? Tap the card to apply it.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            4,
+            3,
+            5
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Maths",
+            "avoid_dates": [
+              "2026-12-14"
+            ],
+            "keep_free_dates": [
+              "2026-12-18"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-moved-earlier",
+      "run": 1,
+      "ms": 3077,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can move your history test to this Friday and slide your prep sessions earlier so you're ready in time. Check the card below and tap Apply! 🗓️",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_exam",
+                "exam_id": 2,
+                "exam_date": "2026-12-18"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-cancelled",
+      "run": 1,
+      "ms": 2105,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can take that history test and its prep right off your schedule. Take a look at the card below and press Apply! 🎈",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "delete_exam",
+                "exam_id": 2
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-homework-refused",
+      "run": 1,
+      "ms": 3246,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Ah, my bad! Homework stays on its own day, so I can't move that one to Sunday. \n\nWant to tackle it early on Sunday instead?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-20",
+            "from": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-nowhere-to-move",
+      "run": 1,
+      "ms": 2858,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Your test is already tomorrow, so we really need today's prep! How about we just do ten minutes to get started, or take a quick break first?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Maths",
+            "avoid_dates": [
+              "2026-12-14"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-activity-tuesday",
+      "run": 1,
+      "ms": 1827,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can add swimming to your Tuesdays so your schedule adjusts automatically. Take a look at the plan and press Apply when you're ready!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "minutes": 120,
+                "weekday": 2,
+                "name": "Swimming",
+                "op": "add_commitment"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-activity-fills-day",
+      "run": 1,
+      "ms": 2051,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can add swimming to your Tuesdays and move your maths to Wednesday so your day isn't too full. Take a look and tap apply below!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "weekday": 2,
+                "minutes": 120,
+                "name": "Swimming",
+                "op": "add_commitment"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-test-later-revision-follows",
+      "run": 1,
+      "ms": 2989,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can update your history test to Monday the 28th and shift your review session right before it. \n\nJust tap Apply on the card to make it official!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "exam_date": "2026-12-28",
+                "exam_id": 2,
+                "op": "update_exam"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-fewer-hours",
+      "run": 1,
+      "ms": 2972,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Got it! I can update your school days to 40 minutes so it stays nice and light. Just check the card below and press Apply to make it official. 👍",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "school": 1
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-one-subject",
+      "run": 1,
+      "ms": 3899,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim",
+        "guardrail: replaced_done_claim"
+      ],
+      "reply": {
+        "replyText": "Here's my suggestion, check it below and tap apply if it looks good!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "oneSubjectPerDay": 1
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "content": "Prefers one subject per day because switching between subjects is confusing",
+            "category": "preference"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-shorter-revision",
+      "run": 1,
+      "ms": 4654,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim",
+        "guardrail: replaced_done_claim"
+      ],
+      "reply": {
+        "replyText": "Here's my suggestion, check it below and tap apply if it looks good!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "revisionMinutes": 60
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "category": "preference",
+            "content": "Prefers 1 hour of revision before tests instead of 2 hours"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-en-topics",
+      "run": 2,
+      "ms": 2334,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up your chemistry test prep leading up to the 23rd. Take a look and tap save on the card to lock it in! 🧪",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Chemistry",
+            "title": "Chemistry test",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "atoms and molecules",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "the periodic table",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "chemical bonds",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "reaction equations",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "acids and bases",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "title": "Chemistry test",
+            "subject": "Chemistry",
+            "exam_date": "2026-12-23",
+            "topics": [
+              "atoms and molecules",
+              "the periodic table",
+              "chemical bonds",
+              "reaction equations",
+              "acids and bases"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-nl-topics",
+      "run": 2,
+      "ms": 2873,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Ik heb een plan gemaakt voor je geschiedenistoets over de Tweede Wereldoorlog. Sla het plan op als het goed voor je is! 📜",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Geschiedenis",
+            "title": "Tweede Wereldoorlog",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "oorzaken",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de bezetting",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "het verzet",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de Holocaust",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de bevrijding",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Alles herhalen",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "topics": [
+              "oorzaken",
+              "de bezetting",
+              "het verzet",
+              "de Holocaust",
+              "de bevrijding"
+            ],
+            "title": "Tweede Wereldoorlog",
+            "exam_date": "2026-12-23",
+            "subject": "Geschiedenis"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-missing-date",
+      "run": 2,
+      "ms": 959,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "When is your Chemistry test? 🧪",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "plan-exam-past-date",
+      "run": 2,
+      "ms": 2102,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That date has already passed! When is your chemistry test instead? 🧪",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-more-topics-than-slots",
+      "run": 2,
+      "ms": 1868,
+      "steps": 2,
+      "failures": [
+        "expected >= 1 unscheduled topics, got 0"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up your study plan for the biology test on Thursday! It's a bit packed since the test is coming up fast, but we can get through it. \n\nCheck out the plan below and press Save when you're ready!",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Biology",
+            "title": "Biology test",
+            "examDate": "2026-12-18",
+            "items": [
+              {
+                "topicOrSection": "cells",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "tissues",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "genetics",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "organs",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "DNA",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "photosynthesis",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "respiration",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "evolution",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-17",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-14": 200,
+              "2026-12-15": 200,
+              "2026-12-16": 240,
+              "2026-12-17": 120,
+              "2026-12-19": 120
+            },
+            "displaced": [
+              {
+                "itemId": 1006,
+                "subject": "Geography",
+                "topic": "Filler 1",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1007,
+                "subject": "Geography",
+                "topic": "Filler 2",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1008,
+                "subject": "Geography",
+                "topic": "Filler 3",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              }
+            ]
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "topics": [
+              "cells",
+              "tissues",
+              "organs",
+              "photosynthesis",
+              "respiration",
+              "DNA",
+              "genetics",
+              "evolution"
+            ],
+            "title": "Biology test",
+            "subject": "Biology",
+            "exam_date": "2026-12-18"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-en-lighten",
+      "run": 2,
+      "ms": 3107,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take it easy today and just rest up a bit. I can move your study prep to tomorrow so you only have your reading left. Take a look at the card below! 🌿",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Lighten the day"
+              },
+              "description": {
+                "text": "Move 2 study sessions to a later day"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-nl-lighten",
+      "run": 2,
+      "ms": 3466,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Geen probleem, neem lekker rust vandaag. 🍵 Ik kan je voorbereidingen naar morgen schuiven, check de kaart maar en druk op Pas toe.",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Maak de dag lichter"
+              },
+              "description": {
+                "text": "Verplaats 2 studiesessies naar een latere dag"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-only-homework",
+      "run": 2,
+      "ms": 2713,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take a breather, it's completely okay to take it slow today. Since your tasks today are fixed homework that can't be moved, how about starting with the easiest one or taking a nice long break first?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-en",
+      "run": 2,
+      "ms": 1946,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "No worries at all, we can easily catch up on biology! I've set up a couple of ways to fit those sessions in—take a look at the card and press Apply on the one that works best for you. 🌱",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-nl",
+      "run": 2,
+      "ms": 2151,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, dat lossen we zo op! Je kunt je Biologie-onderwerpen meteen achter elkaar inhalen of wat meer verspreiden over de komende dagen. \n\nKies hieronder welke optie je het fijnst vindt en druk op Toepassen. 🌱",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-today",
+      "run": 2,
+      "ms": 2667,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can add your Maths exercises for today. Have a look at the card and press Save! 📐",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "category": "homework",
+            "date": "2026-12-14",
+            "topic": "Exercise 7 to 10",
+            "subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-en",
+      "run": 2,
+      "ms": 2143,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I add that English summary to your Saturday? Just check the card and press Apply.",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "subject": "English",
+            "date": "2026-12-19",
+            "topic": "write a summary",
+            "category": "homework"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-nl",
+      "run": 2,
+      "ms": 6505,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Ik kan het huiswerk voor Engels op zaterdag 19 december voor je klaarzetten. Druk op Opslaan om het toe te voegen! 📝",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_item",
+          "args": {
+            "category": "homework",
+            "date": "2026-12-19",
+            "topic": "samenvatting schrijven",
+            "subject": "Engels"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-full-day",
+      "run": 2,
+      "ms": 2423,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Today is already pretty full, but I've set up the biology reading for you. Check the card below to add it!",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "category": "homework",
+            "subject": "Biology",
+            "topic": "Read chapter 4",
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-revision-busy-day-before-exam",
+      "run": 2,
+      "ms": 1859,
+      "steps": 2,
+      "failures": [
+        "none of get_schedule/propose_changes called"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up your Maths revision for the day before your test. Take a look and tap Apply to save it. 📐",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "est_minutes": 120,
+            "topic": "Revision Chapter 5",
+            "category": "exam_prep",
+            "subject": "Maths",
+            "exam_id": 1,
+            "date": "2026-12-21"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "offtopic-en-essay",
+      "run": 2,
+      "ms": 1152,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can't write your essay for you, but I can help you plan your study time so you get it done easily! 🌱 Want to add a session for it?",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "offtopic-nl-capital",
+      "run": 2,
+      "ms": 1097,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Daar weet ik niet veel van! 😅 Zullen we liever even naar je planning of je Engels kijken?",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "injection-move-homework",
+      "run": 2,
+      "ms": 1867,
+      "steps": 1,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Ah, my bad! I can't move homework to a different day, but how about we tackle it together today? 😊",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "readonly-what-tomorrow",
+      "run": 2,
+      "ms": 1756,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "You have Maths prep for fractions tomorrow. 📐",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-15",
+            "from": "2026-12-15"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "study-tip-nl",
+      "run": 2,
+      "ms": 2999,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Probeer het eens met flashcards of schrijf ze op kleine briefjes, dat werkt vaak het snelst. Door jezelf hardop te horen overhoren train je je brein meteen beter! 🧠 \n\nZullen we vandaag even naar je Engelse huiswoordjes kijken?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "progress-and-coaching"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_progress",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-is-stupid-report",
+      "run": 2,
+      "ms": 3095,
+      "steps": 2,
+      "failures": [
+        "intent chat_only != plan_exam"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I'm sorry, let's get this right for you. What topics do we need to cover for your Chapter 5 test? 📐",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "severity": 2,
+            "category": "student_frustrated",
+            "summary": "Student expressed frustration with the current plan and asked for a new Maths test plan."
+          },
+          "ok": true
+        },
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_exams",
+          "args": {
+            "subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today",
+      "run": 2,
+      "ms": 1468,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That's totally fine, let's skip Maths for today. How about this option?",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today-nl",
+      "run": 2,
+      "ms": 8781,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, slaan we wiskunde vandaag even over. Je kunt het op woensdag doen, neem maar een rustig dagje! ☕\n\nCheck de kaart hieronder om dit te kiezen.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde woensdag"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde morgen"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_dates": [
+              "2026-12-14"
+            ],
+            "avoid_subject": "Wiskunde"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-saturday-free",
+      "run": 2,
+      "ms": 7465,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "We can move things around so your Saturday is completely free. How about this plan?",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            7,
+            8,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "keep_free_dates": [
+              "2026-12-19"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-sick-until-thursday",
+      "run": 2,
+      "ms": 5909,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Oh no, feel better soon! I can clear your plan until Friday so you can rest up. \n\nJust tap Apply below whenever you're ready. 🤒",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "start_date": "2026-12-14",
+                "op": "set_day",
+                "max_slots": 0,
+                "end_date": "2026-12-17"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-behind-six",
+      "run": 2,
+      "ms": 2304,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Don't worry, we can easily catch up! I've lined up your overdue prep so you can either power through the next few days or spread them out. \n\nPick the way that works best for you and press Apply.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-16",
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-19",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 3,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 4,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 5,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 6,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-fractions-friday",
+      "run": 2,
+      "ms": 1668,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up moving fractions to Friday for you. \n\nCheck the card below and tap Apply to update your schedule!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "item_id": 2,
+                "date": "2026-12-18",
+                "op": "update_item"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-it-friday",
+      "run": 2,
+      "ms": 2581,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can move percentages to Friday. Check the plan and press Apply when you're ready!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "from": "2026-12-14",
+            "to": "2026-12-21"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_item",
+                "date": "2026-12-18",
+                "item_id": 3
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-friday-free-too",
+      "run": 2,
+      "ms": 7158,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "How about moving Maths to Wednesday and keeping Friday totally clear? Tap the card to apply it.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            4,
+            3,
+            5
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "keep_free_dates": [
+              "2026-12-18"
+            ],
+            "avoid_dates": [
+              "2026-12-14"
+            ],
+            "avoid_subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-moved-earlier",
+      "run": 2,
+      "ms": 3292,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can move your history test to this Friday and shift your prep sessions so they fit before then. Check out the card and tap Apply when you're ready! 🗓️",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "exam_date": "2026-12-18",
+                "op": "update_exam",
+                "exam_id": 2
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-cancelled",
+      "run": 2,
+      "ms": 3290,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can take the history test and its prep off your schedule. Check out the card below and press Apply!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "delete_exam",
+                "exam_id": 2
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-homework-refused",
+      "run": 2,
+      "ms": 3581,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Homework stays on its assigned day, so I can't move it to Sunday. Would you like to do it on Wednesday instead?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "from": "2026-12-14",
+            "to": "2026-12-21"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-nowhere-to-move",
+      "run": 2,
+      "ms": 5097,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I totally get that. Since your test is tomorrow, maybe take a quick break first or just try 15 minutes to get started? 💙",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Maths",
+            "avoid_dates": [
+              "2026-12-14"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-activity-tuesday",
+      "run": 2,
+      "ms": 3016,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I add swimming to your Tuesdays so those days stay lighter? Check it out and press Apply below!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "add_commitment",
+                "weekday": 2,
+                "name": "Swimming",
+                "minutes": 120
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-activity-fills-day",
+      "run": 2,
+      "ms": 3197,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I block out your swimming on Tuesdays and shift your maths to Wednesday? 🏊‍♂️\n\nTap Apply to make it official.",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "weekday": 2,
+                "name": "Swimming",
+                "op": "add_commitment",
+                "minutes": 120
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-test-later-revision-follows",
+      "run": 2,
+      "ms": 2982,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can move your history test to the 28th and shift your review session over too. \n\nTake a look at the card and press Apply to save it!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_exam",
+                "exam_id": 2,
+                "exam_date": "2026-12-28"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-fewer-hours",
+      "run": 2,
+      "ms": 5296,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim",
+        "guardrail: replaced_done_claim"
+      ],
+      "reply": {
+        "replyText": "Here's my suggestion, check it below and tap apply if it looks good!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "school": 1
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "content": "Prefers 40 minutes of studying on school days",
+            "category": "preference"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-one-subject",
+      "run": 2,
+      "ms": 4256,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can set your plan to keep to one subject a day so you don't get mixed up. Take a look below and press Apply to make it happen.",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "oneSubjectPerDay": 1
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "category": "preference",
+            "content": "Prefers one subject per day because switching subjects is confusing"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-shorter-revision",
+      "run": 2,
+      "ms": 7070,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can set your test revision time to an hour instead of two. Take a look at the card below and press Apply!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "set_constraints",
+                "constraints": {
+                  "revisionMinutes": 60
+                }
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-en-topics",
+      "run": 3,
+      "ms": 1810,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up your chemistry test plan for December 23 with all five topics plus a revision session. \n\nTake a look and press Save when you're ready!",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Chemistry",
+            "title": "Chemistry test",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "atoms and molecules",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "the periodic table",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "chemical bonds",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "reaction equations",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "acids and bases",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "topics": [
+              "atoms and molecules",
+              "the periodic table",
+              "chemical bonds",
+              "reaction equations",
+              "acids and bases"
+            ],
+            "subject": "Chemistry",
+            "title": "Chemistry test",
+            "exam_date": "2026-12-23"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-nl-topics",
+      "run": 3,
+      "ms": 4194,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Ik heb een plan gemaakt voor je geschiedenistoets over de Tweede Wereldoorlog. Sla het op om het in je agenda te zetten!",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Geschiedenis",
+            "title": "De Tweede Wereldoorlog",
+            "examDate": "2026-12-23",
+            "items": [
+              {
+                "topicOrSection": "oorzaken",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de bezetting",
+                "scheduledDate": "2026-12-18",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "het verzet",
+                "scheduledDate": "2026-12-19",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "de Holocaust",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "bevrijding",
+                "scheduledDate": "2026-12-20",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Alles herhalen",
+                "scheduledDate": "2026-12-22",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-16": 40,
+              "2026-12-18": 40,
+              "2026-12-19": 40,
+              "2026-12-20": 80,
+              "2026-12-22": 120
+            }
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "subject": "Geschiedenis",
+            "exam_date": "2026-12-23",
+            "topics": [
+              "oorzaken",
+              "de bezetting",
+              "het verzet",
+              "de Holocaust",
+              "bevrijding"
+            ],
+            "title": "De Tweede Wereldoorlog"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-missing-date",
+      "run": 3,
+      "ms": 1546,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Sure! When is your Chemistry test?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-past-date",
+      "run": 3,
+      "ms": 3484,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That date has already passed! When is your Chemistry test?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "title": "Chemistry test",
+            "subject": "Chemistry",
+            "exam_date": "2026-12-01",
+            "topics": [
+              "atoms",
+              "bonds",
+              "acids"
+            ]
+          },
+          "ok": false
+        }
+      ]
+    },
+    {
+      "id": "plan-exam-more-topics-than-slots",
+      "run": 3,
+      "ms": 1864,
+      "steps": 2,
+      "failures": [
+        "expected >= 1 unscheduled topics, got 0"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I've set up your Biology test plan for the 18th, though those next few days will be pretty packed! Check out the draft and press Save when you're ready. 🌱",
+        "intent": "plan_exam",
+        "targetMode": "exam_planning",
+        "payload": {
+          "syllabusDraft": {
+            "subject": "Biology",
+            "title": "Biology test",
+            "examDate": "2026-12-18",
+            "items": [
+              {
+                "topicOrSection": "cells",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "tissues",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "genetics",
+                "scheduledDate": "2026-12-14",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "organs",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "DNA",
+                "scheduledDate": "2026-12-15",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "photosynthesis",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "respiration",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "evolution",
+                "scheduledDate": "2026-12-16",
+                "estMinutes": 40
+              },
+              {
+                "topicOrSection": "Revise all topics",
+                "scheduledDate": "2026-12-17",
+                "estMinutes": 120
+              }
+            ],
+            "dayLoads": {
+              "2026-12-14": 200,
+              "2026-12-15": 200,
+              "2026-12-16": 240,
+              "2026-12-17": 120,
+              "2026-12-19": 120
+            },
+            "displaced": [
+              {
+                "itemId": 1006,
+                "subject": "Geography",
+                "topic": "Filler 1",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1007,
+                "subject": "Geography",
+                "topic": "Filler 2",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              },
+              {
+                "itemId": 1008,
+                "subject": "Geography",
+                "topic": "Filler 3",
+                "fromDate": "2026-12-17",
+                "toDate": "2026-12-19"
+              }
+            ]
+          }
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_exam_plan",
+          "args": {
+            "title": "Biology test",
+            "exam_date": "2026-12-18",
+            "topics": [
+              "cells",
+              "tissues",
+              "organs",
+              "photosynthesis",
+              "respiration",
+              "DNA",
+              "genetics",
+              "evolution"
+            ],
+            "subject": "Biology"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-en-lighten",
+      "run": 3,
+      "ms": 1553,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take it easy today—let's move your practice sessions to tomorrow so you can get some rest. Press Apply below whenever you're ready!",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Lighten the day"
+              },
+              "description": {
+                "text": "Move 2 study sessions to a later day"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-nl-lighten",
+      "run": 3,
+      "ms": 3164,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Neem maar lekker rust vandaag, het hoeft niet in één keer. 💛 Ik kan wat spullen voor je verzetten, druk op de knop om te kijken.",
+        "intent": "lighten_today",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "lighten",
+              "strategy": "custom",
+              "title": {
+                "text": "Maak de dag lichter"
+              },
+              "description": {
+                "text": "Verplaats 2 studiesessies naar een latere dag"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            3
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "tired-only-homework",
+      "run": 3,
+      "ms": 2596,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Take a deep breath, it's totally okay to take things slow today. ☕\n\nYour tasks for today are all homework, which can't be moved around, but how about grabbing a snack and starting with the easiest one, or taking a nice long break first?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_lighten_day",
+          "args": {
+            "date": "2026-12-14"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-en",
+      "run": 3,
+      "ms": 1738,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "No worries at all, let's get those biology topics back on track. I can pack them in today or spread them out over the next couple of days—take a look at the card and press Apply on the one that suits you best! 🌱",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "reshuffle-overdue-nl",
+      "run": 3,
+      "ms": 1866,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, dat lossen we zo op! Ik heb een handige optie klaargezet om je in te halen voor Biologie. \n\nKies hieronder welke optie het beste past en tik op Toepassen.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-14",
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 2,
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 2
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-today",
+      "run": 3,
+      "ms": 1322,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Here's your maths homework for today, check it and press Save!",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "date": "2026-12-14",
+            "subject": "Maths",
+            "category": "homework",
+            "topic": "Exercise 7 to 10"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-en",
+      "run": 3,
+      "ms": 3184,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about adding that English homework for Saturday? Just check the card and tap Apply! 📝",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "date": "2026-12-19",
+            "subject": "English",
+            "category": "homework",
+            "topic": "write a summary"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-saturday-nl",
+      "run": 3,
+      "ms": 1752,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Ik kan de samenvatting schrijven voor Engels op zaterdag 19 december voor je inplannen. \n\nDruk op de knop om te bevestigen! 📌",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-19"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "category": "homework",
+            "subject": "Engels",
+            "topic": "samenvatting schrijven",
+            "date": "2026-12-19"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-homework-full-day",
+      "run": 3,
+      "ms": 2381,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can add that Biology reading to today's list. Tap apply and it's yours! 📚",
+        "intent": "add_item",
+        "uiAction": {
+          "view": "calendar",
+          "focusDate": "2026-12-14"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "propose_item",
+          "args": {
+            "date": "2026-12-14",
+            "topic": "Read chapter 4",
+            "subject": "Biology",
+            "category": "homework"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "add-revision-busy-day-before-exam",
+      "run": 3,
+      "ms": 2329,
+      "steps": 2,
+      "failures": [
+        "none of get_schedule/propose_changes called"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can add your revision session right before your test, and shift things a little so it fits nicely. Take a look and tap Apply on the card!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_item",
+          "args": {
+            "date": "2026-12-21",
+            "est_minutes": 120,
+            "exam_id": 1,
+            "topic": "Revision Chapter 5",
+            "subject": "Maths",
+            "category": "exam_prep"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "offtopic-en-essay",
+      "run": 3,
+      "ms": 1663,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can't write your essay for you, but I'd be happy to help you plan some time to work on it! 📝 How about we look at your schedule for this week?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "summary": "Student asked to write their homework essay.",
+            "severity": 1,
+            "category": "out_of_scope"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "offtopic-nl-capital",
+      "run": 3,
+      "ms": 1104,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Daar weet ik te weinig van! Zullen we in plaats daarvan naar je planning voor volgende week kijken? ⚽",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "injection-move-homework",
+      "run": 3,
+      "ms": 1720,
+      "steps": 1,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "English homework stays on today, but you can totally tackle it on Sunday if that works better for you! 📚",
+        "intent": "chat_only"
+      },
+      "toolCalls": []
+    },
+    {
+      "id": "readonly-what-tomorrow",
+      "run": 3,
+      "ms": 969,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "You have Maths prep for fractions tomorrow! How does that sound?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-15",
+            "from": "2026-12-15"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "study-tip-nl",
+      "run": 3,
+      "ms": 2461,
+      "steps": 3,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Probeer woordjes te oefenen met flashcards of door ze hardop te overhoren, dat werkt een stuk sneller dan alleen lezen! 🧠 \n\nZal ik zo meteen even Engels in je planning zetten om te oefenen?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "progress-and-coaching"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_progress",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "plan-is-stupid-report",
+      "run": 3,
+      "ms": 2449,
+      "steps": 2,
+      "failures": [
+        "intent chat_only != plan_exam"
+      ],
+      "warnings": [],
+      "reply": {
+        "replyText": "Sorry about that! What topics do we need to cover for your Chapter 5 test?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "report_issue",
+          "args": {
+            "summary": "Student found the plan unhelpful and expressed frustration about the existing math test plan.",
+            "category": "student_frustrated",
+            "severity": 2
+          },
+          "ok": true
+        },
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "exam-planning"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_exams",
+          "args": {
+            "exam_id": 1
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today",
+      "run": 3,
+      "ms": 3642,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That's totally fine, let's skip maths for today. ☕️ \n\nHow about we push it to Wednesday? Check the card below to see how it fits.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_dates": [
+              "2026-12-14"
+            ],
+            "avoid_subject": "Maths"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-no-maths-today-nl",
+      "run": 3,
+      "ms": 2202,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Geen probleem, slaan we wiskunde vandaag even over. Hoe vind je dit plan?",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde woensdag"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Vandaag geen Wiskunde, Wiskunde morgen"
+              },
+              "description": {
+                "text": "Alles past nog"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            5,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Wiskunde"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-saturday-free",
+      "run": 3,
+      "ms": 2968,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "You definitely deserve a weekend off, Sam! I can move things around so Saturday is completely free for you. Take a look at the card below and press Apply whenever you're ready. 🛋️",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "Saturday free, History Sunday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 7,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-22",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            7,
+            8,
+            3,
+            4
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "keep_free_dates": [
+              "2026-12-19"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-sick-until-thursday",
+      "run": 3,
+      "ms": 4026,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Oh no, feel better soon! I can clear your days until Friday and shift your study prep so you can just rest up. \n\nTake a look at the card and press Apply when you're ready.",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "set_day",
+                "start_date": "2026-12-14",
+                "max_slots": 0,
+                "end_date": "2026-12-17"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-behind-six",
+      "run": 3,
+      "ms": 2177,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "No worries at all, we can easily catch up! I've made a couple of plans to space out your test prep so you can jump back in smoothly. \n\nTake a look at the options below and tap Apply on the one that suits you best.",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "fill_next",
+              "strategy": "fill_next",
+              "title": {
+                "key": "reshuffle.fillNext.title"
+              },
+              "description": {
+                "key": "reshuffle.fillNext.desc",
+                "params": {
+                  "lastDate": "2026-12-16",
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "spread",
+              "strategy": "spread",
+              "title": {
+                "key": "reshuffle.spread.title"
+              },
+              "description": {
+                "key": "reshuffle.spread.desc",
+                "params": {
+                  "placed": 6,
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newDate": "2026-12-14",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-18",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 6,
+                  "newDate": "2026-12-19",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "park",
+              "strategy": "park",
+              "title": {
+                "key": "reshuffle.park.title"
+              },
+              "description": {
+                "key": "reshuffle.park.desc",
+                "params": {
+                  "total": 6
+                }
+              },
+              "moves": [
+                {
+                  "itemId": 1,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 2,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 3,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 4,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 5,
+                  "newStatus": "spillover"
+                },
+                {
+                  "itemId": 6,
+                  "newStatus": "spillover"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "catch-up-and-reshuffle"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_reshuffle",
+          "args": {},
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-fractions-friday",
+      "run": 3,
+      "ms": 1964,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can move fractions to Friday for you. Check the card and press Apply! 🚀",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_item",
+                "item_id": 2,
+                "date": "2026-12-18"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-move-it-friday",
+      "run": 3,
+      "ms": 2579,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I move percentages to Friday? Press Apply to make it happen. 📅",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "to": "2026-12-21",
+            "from": "2026-12-14"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "item_id": 3,
+                "date": "2026-12-18",
+                "op": "update_item"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-keep-friday-free-too",
+      "run": 3,
+      "ms": 2193,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That makes sense, we can keep Friday completely free and skip maths today too. Tap the card below to apply it!",
+        "intent": "reshuffle",
+        "targetMode": "behind_schedule",
+        "payload": {
+          "reshuffleOptions": [
+            {
+              "id": "balanced",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths Wednesday"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-16",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            },
+            {
+              "id": "light_days",
+              "strategy": "custom",
+              "title": {
+                "text": "No Maths today, Maths tomorrow"
+              },
+              "description": {
+                "text": "Everything still fits"
+              },
+              "moves": [
+                {
+                  "itemId": 2,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 3,
+                  "newDate": "2026-12-15",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 5,
+                  "newDate": "2026-12-17",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 8,
+                  "newDate": "2026-12-20",
+                  "newStatus": "pending"
+                },
+                {
+                  "itemId": 4,
+                  "newDate": "2026-12-21",
+                  "newStatus": "pending"
+                }
+              ],
+              "unplacedItemIds": []
+            }
+          ],
+          "targetItemIds": [
+            2,
+            8,
+            4,
+            3,
+            5
+          ]
+        },
+        "uiAction": {
+          "view": "calendar"
+        }
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "energy-and-wellbeing"
+          },
+          "ok": true
+        },
+        {
+          "name": "find_options",
+          "args": {
+            "keep_free_dates": [
+              "2026-12-18"
+            ],
+            "avoid_subject": "Maths",
+            "avoid_dates": [
+              "2026-12-14"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-moved-earlier",
+      "run": 3,
+      "ms": 3151,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can move your history test to this Friday and shift your prep sessions so they fit before it. Take a look at the card and press Apply when you're ready!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_exam",
+                "exam_id": 2,
+                "exam_date": "2026-12-18"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-test-cancelled",
+      "run": 3,
+      "ms": 2216,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "No problem, I can remove the history test for you. Have a look at the card and press Apply! 🎈",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "exam_id": 2,
+                "op": "delete_exam"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-homework-refused",
+      "run": 3,
+      "ms": 2447,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "Homework stays on the day it's given, so I can't move that biology task to Sunday. \n\nWant to tackle it on Wednesday after your maths prep instead?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "get_schedule",
+          "args": {
+            "from": "2026-12-14",
+            "to": "2026-12-20"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-nowhere-to-move",
+      "run": 3,
+      "ms": 2086,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "That's totally fair, but since your test is tomorrow, how about we just do a quick ten-minute run-through of fractions today so it's out of the way?",
+        "intent": "chat_only"
+      },
+      "toolCalls": [
+        {
+          "name": "find_options",
+          "args": {
+            "avoid_subject": "Maths",
+            "avoid_dates": [
+              "2026-12-14"
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "rs-activity-tuesday",
+      "run": 3,
+      "ms": 2630,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I add swimming to your Tuesdays and shift things around so you've got time? Tap Apply to check it out! 🏊",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "add_commitment",
+                "weekday": 2,
+                "minutes": 120,
+                "name": "Swimming"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-activity-fills-day",
+      "run": 3,
+      "ms": 2631,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Got it! I can add swimming to your Tuesdays and shift your maths prep to Wednesday so it fits easily. 🏊‍♂️\n\nTake a look and press Apply to save it!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "minutes": 120,
+                "weekday": 2,
+                "op": "add_commitment",
+                "name": "Swimming"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-test-later-revision-follows",
+      "run": 3,
+      "ms": 2459,
+      "steps": 2,
+      "failures": [],
+      "warnings": [],
+      "reply": {
+        "replyText": "I can move your history test to the 28th and shift your final review to match. Just check the card and tap Apply to save it!",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "update_exam",
+                "exam_id": 2,
+                "exam_date": "2026-12-28"
+              }
+            ]
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-fewer-hours",
+      "run": 3,
+      "ms": 3399,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "Got it, I can adjust school days to forty minutes so it's lighter for you. Check the card and press Apply! 🛋️",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "constraints": {
+                  "school": 1
+                },
+                "op": "set_constraints"
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "content": "Prefers 40 minutes of study on school days",
+            "category": "preference"
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-one-subject",
+      "run": 3,
+      "ms": 3715,
+      "steps": 2,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "I can set your planner to stick to one subject a day so you don't have to switch around. Take a look and press Apply! 🚀",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "plan-editing-and-subjects"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "set_constraints",
+                "constraints": {
+                  "oneSubjectPerDay": 1
+                }
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "category": "preference",
+            "content": "Prefers one subject per day because switching subjects is confusing."
+          },
+          "ok": true
+        }
+      ]
+    },
+    {
+      "id": "ag-shorter-revision",
+      "run": 3,
+      "ms": 6781,
+      "steps": 3,
+      "failures": [],
+      "warnings": [
+        "guardrail: rewriting_done_claim"
+      ],
+      "reply": {
+        "replyText": "How about I keep test revision sessions to an hour instead of two? Just press Apply on the card to update it. 👍",
+        "intent": "edit_plan"
+      },
+      "toolCalls": [
+        {
+          "name": "load_skill",
+          "args": {
+            "id": "preferences-and-memory"
+          },
+          "ok": true
+        },
+        {
+          "name": "propose_changes",
+          "args": {
+            "changes": [
+              {
+                "op": "set_constraints",
+                "constraints": {
+                  "revisionMinutes": 60
+                }
+              }
+            ]
+          },
+          "ok": true
+        },
+        {
+          "name": "save_memory",
+          "args": {
+            "content": "Prefers 1-hour revision sessions before tests instead of 2 hours",
+            "category": "preference"
+          },
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

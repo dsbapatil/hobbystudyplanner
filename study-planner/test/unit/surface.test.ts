@@ -189,7 +189,7 @@ describe('agent_intent', () => {
     const p = resolveSurface(agent({ focusDate: '2026-12-18' }), normal(), snap())
     expect(p).toMatchObject({ mode: 'normal_day', focusDate: '2026-12-18', assistantPrompt: { text: 'Hoi!' } })
   })
-  it('openExamWizard opens the blank exam wizard when requested by show_widget', () => {
+  it('openExamWizard opens the blank exam wizard when requested', () => {
     const p = resolveSurface(agent({ targetMode: 'exam_planning', openExamWizard: true }), normal(), snap())
     expect(p).toMatchObject({ mode: 'exam_planning', bannerMessage: { key: 'banner.newExam' }, assistantPrompt: { text: 'Hoi!' } })
     expect(p.activePayload).toBeUndefined()

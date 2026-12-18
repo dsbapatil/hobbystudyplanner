@@ -43,20 +43,20 @@ describe('runAgent', () => {
     expect(r.aiUnavailable).toBe(false)
     expect(r.steps).toBe(1)
     expect(m.requests[0]!.systemInstruction).toContain('Reply language: English (en)')
-    expect(m.requests[0]!.functionDeclarations!.length).toBe(19)
+    expect(m.requests[0]!.functionDeclarations!.length).toBe(12)
   })
 
   it('multi-step: read tool then propose tool, payload carried from the tool result', async () => {
     const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
     const m = mock([
-      toolTurn(call('get_overdue')),
-      toolTurn(call('propose_reshuffle')),
+      toolTurn(call('get_schedule')),
+      toolTurn(call('find_options', { mode: 'catch_up' })),
       // The model tries to smuggle its own payload: it must be ignored.
       json({ replyText: 'Pick an option and press Apply.', intent: 'reshuffle', payload: { reshuffleOptions: [{ id: 'bogus', moves: [] }] } })
     ])
     const r = await runAgent({ message: "I'm behind", snapshot: s, profile, client: m.client })
     expect(r.steps).toBe(3)
-    expect(r.toolCalls.map((t) => t.name)).toEqual(['get_overdue', 'propose_reshuffle'])
+    expect(r.toolCalls.map((t) => t.name)).toEqual(['get_schedule', 'find_options'])
     expect(r.reply.intent).toBe('reshuffle')
     expect(r.reply.targetMode).toBe('behind_schedule')
     expect(r.reply.payload!.reshuffleOptions!.map((o) => o.id)).toContain('fill_next')
@@ -64,7 +64,7 @@ describe('runAgent', () => {
     // The tool result was sent back as a functionResponse in the next request.
     const last = m.snapshots[2]!.at(-1)!
     expect(last.role).toBe('user')
-    expect((last.parts![0] as any).functionResponse.name).toBe('propose_reshuffle')
+    expect((last.parts![0] as any).functionResponse.name).toBe('find_options')
     expect((last.parts![0] as any).functionResponse.response.output.ok).toBe(true)
   })
 
@@ -87,23 +87,23 @@ describe('runAgent', () => {
   })
 
   it('handles parallel function calls in one step', async () => {
-    const m = mock([toolTurn(call('get_exams'), call('get_overdue'), call('find_free_slots', { count: 3 })), json({ replyText: 'ok', intent: 'chat_only' })])
+    const m = mock([toolTurn(call('get_exams'), call('get_progress'), call('get_schedule')), json({ replyText: 'ok', intent: 'chat_only' })])
     const r = await runAgent({ message: 'overview', snapshot: snap(), profile, client: m.client })
-    expect(r.toolCalls.map((t) => t.name)).toEqual(['get_exams', 'get_overdue', 'find_free_slots'])
+    expect(r.toolCalls.map((t) => t.name)).toEqual(['get_exams', 'get_progress', 'get_schedule'])
     expect(m.snapshots[1]!.at(-1)!.parts).toHaveLength(3)
   })
 
   it('latest proposal wins and invalid tool args are returned to the model, not thrown', async () => {
     const s = snap({ exams: [exam({ id: 1, examDate: '2026-12-22' })], items: [item({ category: 'homework' }), item({ category: 'exam_prep', examId: 1 })] })
     const m = mock([
-      toolTurn(call('propose_item', { date: 'soon' })),
-      toolTurn(call('propose_lighten_day', { date: TODAY })),
+      toolTurn(call('propose_changes', { changes: [{ op: 'add_item', date: 'soon' }] })),
+      toolTurn(call('find_options', { mode: 'lighten', date: TODAY })),
       json({ replyText: 'I made a lighter option for today. Press Apply to use it.', intent: 'lighten_today' })
     ])
     const r = await runAgent({ message: "I'm tired", snapshot: s, profile, client: m.client })
     expect(r.toolCalls).toEqual([
-      { name: 'propose_item', args: { date: 'soon' }, ok: false },
-      expect.objectContaining({ name: 'propose_lighten_day', ok: true })
+      { name: 'propose_changes', args: { changes: [{ op: 'add_item', date: 'soon' }] }, ok: false },
+      expect.objectContaining({ name: 'find_options', ok: true })
     ])
     expect((m.snapshots[1]!.at(-1)!.parts![0] as any).functionResponse.response.output.error).toBe('invalid_arguments')
     expect(r.reply.intent).toBe('lighten_today')
@@ -117,7 +117,13 @@ describe('runAgent', () => {
     expect(m.requests).toHaveLength(MAX_STEPS)
     expect(r.steps).toBe(MAX_STEPS)
     expect(m.requests.slice(0, -1).every((q) => q.functionDeclarations?.length)).toBe(true)
-    expect(m.requests.at(-1)!.functionDeclarations).toBeUndefined()
+    expect(m.requests.slice(0, -1).every((q) => !q.forbidToolCalls)).toBe(true)
+    expect(m.requests.at(-1)!.functionDeclarations?.length).toBeGreaterThan(0)
+    expect(m.requests.at(-1)!.forbidToolCalls).toBe(true)
+    const lastParts = m.snapshots.at(-1)!.at(-1)!.parts!
+    expect(m.snapshots.at(-1)!.at(-1)!.role).toBe('user')
+    expect(lastParts.some((p: any) => typeof p.text === 'string' && p.text.includes('Tool budget used'))).toBe(true)
+    expect(lastParts.some((p: any) => p.functionResponse)).toBe(true)
     expect(r.reply.replyText).toBe('Here is what I found.')
     expect(r.warnings).toEqual([])
   })
@@ -129,6 +135,33 @@ describe('runAgent', () => {
     expect(r.reply.intent).toBe('chat_only')
     expect(r.aiUnavailable).toBe(false)
     expect(r.warnings.join()).toContain('empty or invalid')
+  })
+
+  it('empty forced final answer keeps a valid proposal with a default localized reply', async () => {
+    const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
+    const turns: ModelTurn[] = [toolTurn(call('find_options', { mode: 'catch_up' })), ...Array.from({ length: MAX_STEPS - 2 }, () => toolTurn(call('get_exams'))), { ...textTurn(''), finishReason: 'STOP' }]
+    const m = mock(turns)
+    const r = await runAgent({ message: "I'm behind", snapshot: s, profile: { ...profile, locale: 'nl' }, client: m.client })
+    expect(r.reply.intent).toBe('reshuffle')
+    expect(r.reply.payload).toBeDefined()
+    expect(r.reply.replyText.length).toBeGreaterThan(0)
+    expect(r.reply.replyText).toMatch(/voorstel/)
+    expect(r.warnings).toContain('final answer empty, used default proposal reply')
+    expect(r.warnings.join()).not.toContain('empty or invalid')
+    expect(r.finishReason).toBe('STOP')
+  })
+
+  it('memoizes identical read-only tool calls within a turn (key order independent), but still logs them', async () => {
+    const m = mock([
+      toolTurn(call('get_schedule', { from: '2026-12-14', to: '2026-12-16' })),
+      toolTurn(call('get_schedule', { to: '2026-12-16', from: '2026-12-14' }), call('get_exams')),
+      textTurn('Done.')
+    ])
+    const r = await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
+    expect(r.toolCalls.map((t) => t.name)).toEqual(['get_schedule', 'get_schedule', 'get_exams'])
+    const first = (m.snapshots[1]!.at(-1)!.parts![0] as any).functionResponse.response
+    const second = (m.snapshots[2]!.at(-1)!.parts![0] as any).functionResponse.response
+    expect(second).toEqual(first)
   })
 
   it('malformed JSON final answer falls back to a friendly chat_only reply (localized)', async () => {
@@ -148,9 +181,9 @@ describe('runAgent', () => {
     expect(fenced.reply).toEqual({ replyText: 'Hello', intent: 'chat_only' })
   })
 
-  it('plain-text final after a successful propose_reshuffle keeps the proposal with no warnings', async () => {
+  it('plain-text final after a successful catch_up keeps the proposal with no warnings', async () => {
     const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
-    const m = mock([toolTurn(call('propose_reshuffle')), textTurn('```\nPick an option and press Apply.\n```')])
+    const m = mock([toolTurn(call('find_options', { mode: 'catch_up' })), textTurn('```\nPick an option and press Apply.\n```')])
     const r = await runAgent({ message: "I'm behind", snapshot: s, profile, client: m.client })
     expect(r.reply.intent).toBe('reshuffle')
     expect(r.reply.replyText).toBe('Pick an option and press Apply.')
@@ -160,7 +193,7 @@ describe('runAgent', () => {
 
   it('derives intent from the proposal even when model text is plain or legacy chat_only JSON', async () => {
     const s = snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
-    const m = mock([toolTurn(call('propose_reshuffle')), json({ replyText: 'Pick an option and press Apply.', intent: 'chat_only' })])
+    const m = mock([toolTurn(call('find_options', { mode: 'catch_up' })), json({ replyText: 'Pick an option and press Apply.', intent: 'chat_only' })])
     const r = await runAgent({ message: "I'm behind", snapshot: s, profile, client: m.client })
     expect(r.reply.intent).toBe('reshuffle')
     expect(r.reply.payload).toBeDefined()
@@ -175,49 +208,21 @@ describe('runAgent', () => {
   })
 
   it('uses planning thinking after load_skill and on the final step only', async () => {
-    const m = mock([toolTurn(call('get_overdue')), toolTurn(call('load_skill', { id: 'exam-planning' })), toolTurn(call('get_overdue')), toolTurn(call('get_overdue')), textTurn('ok')])
+    const m = mock([toolTurn(call('get_progress')), toolTurn(call('load_skill', { id: 'exam-planning' })), toolTurn(call('get_progress')), toolTurn(call('get_progress')), textTurn('ok')])
     await runAgent({ message: 'x', snapshot: snap(), profile, client: m.client })
     expect(MAX_STEPS).toBe(5)
     expect(m.requests.map((r) => r.thinkingLevel)).toEqual([undefined, undefined, PLANNING_THINKING_LEVEL, undefined, PLANNING_THINKING_LEVEL])
   })
 
-  it('save_memory with default_slots immediately applies to propose_exam_plan in the same turn', async () => {
+  it('engine settings are only proposed, never saved by the agent', async () => {
     const m = mock([
-      toolTurn(
-        call('save_memory', {
-          category: 'preference',
-          content: 'Prefers 1.5h on weekdays and 3h on weekends',
-          default_slots: { school: 2, weekend: 4 }
-        })
-      ),
-      toolTurn(
-        call('propose_exam_plan', {
-          subject: 'Maths',
-          title: 'Ch 4',
-          exam_date: '2026-12-20',
-          topics: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'T13', 'T14']
-        })
-      ),
-      textTurn('Got it, I remembered your weekday/weekend preference and made a plan—press Save to apply!')
+      toolTurn(call('propose_changes', { changes: [{ op: 'set_constraints', constraints: { school: 2, weekend: 4 } }] })),
+      textTurn('I can plan lighter school days. Tap Apply if that works!')
     ])
-    const r = await runAgent({ message: '1.5h weekdays, 3h weekends, plan maths', snapshot: snap(), profile, client: m.client })
-    expect(r.memoryOps).toEqual([
-      {
-        kind: 'save',
-        category: 'preference',
-        content: 'Prefers 1.5h on weekdays and 3h on weekends',
-        defaultSlots: { school: 2, weekend: 4 }
-      }
-    ])
-    expect(r.reply.intent).toBe('plan_exam')
-    // School days have an 80-minute budget (2 sessions), the weekend 160: the plan fills budgets before overloading any day.
-    const counts = new Map<string, number>()
-    for (const it of r.reply.payload!.syllabusDraft!.items) {
-      if (it.scheduledDate) counts.set(it.scheduledDate, (counts.get(it.scheduledDate) ?? 0) + 1)
-    }
-    expect(counts.get('2026-12-14')).toBe(2)
-    expect(r.reply.payload!.syllabusDraft!.items.every((i) => i.scheduledDate)).toBe(true)
-    expect([...counts.entries()].filter(([d]) => d >= '2026-12-14' && d <= '2026-12-18').every(([, n]) => n <= 3)).toBe(true)
+    const r = await runAgent({ message: 'i can only do 1.5h on school days', snapshot: snap(), profile, client: m.client })
+    expect(r.reply.intent).toBe('edit_plan')
+    expect(r.proposedChanges).toEqual([expect.objectContaining({ op: 'set_constraints', constraints: { school: 2, weekend: 4 } })])
+    expect(r.memoryOps).toBeUndefined()
   })
 
   it('stays chat_only when no proposal tool was called', async () => {
@@ -234,7 +239,7 @@ describe('runAgent', () => {
   })
 
   it('exposes a proposed single item', async () => {
-    const m = mock([toolTurn(call('propose_item', { date: TODAY, subject: 'Maths', category: 'homework', topic: 'Ex 7' })), json({ replyText: 'Looks good, confirm it.', intent: 'add_item' })])
+    const m = mock([toolTurn(call('propose_changes', { changes: [{ op: 'add_item', date: TODAY, subject: 'Maths', category: 'homework', topic: 'Ex 7' }] })), json({ replyText: 'Looks good, confirm it.', intent: 'add_item' })])
     const r = await runAgent({ message: 'add', snapshot: snap(), profile, client: m.client })
     expect(r.reply.intent).toBe('add_item')
     expect(r.proposedItem).toMatchObject({ date: TODAY, topicOrSection: 'Ex 7' })
@@ -242,7 +247,7 @@ describe('runAgent', () => {
 
   it('exposes proposed subjects when updating the subject list via chat', async () => {
     const m = mock([
-      toolTurn(call('propose_update_subjects', { add: ['Spanish'], remove: ['History'] })),
+      toolTurn(call('propose_changes', { changes: [{ op: 'update_subjects', add: ['Spanish'], remove: ['History'] }] })),
       json({ replyText: 'Ready! Press Save subjects to update your list.', intent: 'update_subjects' })
     ])
     const r = await runAgent({
@@ -253,33 +258,6 @@ describe('runAgent', () => {
     })
     expect(r.reply.intent).toBe('update_subjects')
     expect(r.proposedSubjects).toEqual(['Biology', 'Maths', 'Spanish'])
-  })
-
-  it('show_widget sets targetMode and uiAction when there is no proposal', async () => {
-    const m = mock([toolTurn(call('show_widget', { mode: 'exam_planning' })), json({ replyText: 'Paste your topics.', intent: 'chat_only' })])
-    const r = await runAgent({ message: 'new exam', snapshot: snap(), profile, client: m.client })
-    expect(r.reply.targetMode).toBe('exam_planning')
-    expect(r.reply.uiAction).toEqual({ view: 'calendar', openExamWizard: true })
-    expect(r.reply.payload).toBeUndefined()
-  })
-
-  it('show_widget supports switching views, focusing a date, and opening a task notebook', async () => {
-    const examsM = mock([toolTurn(call('show_widget', { view: 'exams' })), json({ replyText: 'Here are your exams.', intent: 'chat_only' })])
-    const examsR = await runAgent({ message: 'show exams', snapshot: snap(), profile, client: examsM.client })
-    expect(examsR.reply.uiAction).toEqual({ view: 'exams' })
-
-    const notesM = mock([toolTurn(call('show_widget', { view: 'notes', subject: 'Biology' })), json({ replyText: 'Opening Biology notes.', intent: 'chat_only' })])
-    const notesR = await runAgent({ message: 'bio notes', snapshot: snap(), profile, client: notesM.client })
-    expect(notesR.reply.uiAction).toEqual({ view: 'notes', subject: 'Biology' })
-
-    const existing = item({ id: 42 })
-    const bookM = mock([toolTurn(call('show_widget', { task_id: 42 })), json({ replyText: 'Opened your notebook.', intent: 'chat_only' })])
-    const bookR = await runAgent({ message: 'open task 42', snapshot: snap({ items: [existing] }), profile, client: bookM.client })
-    expect(bookR.reply.uiAction).toEqual({ openTaskId: 42 })
-
-    const dateM = mock([toolTurn(call('show_widget', { focus_date: '2026-12-18' })), json({ replyText: 'Showing Friday.', intent: 'chat_only' })])
-    const dateR = await runAgent({ message: 'show friday', snapshot: snap(), profile, client: dateM.client })
-    expect(dateR.reply.uiAction).toEqual({ view: 'calendar', focusDate: '2026-12-18' })
   })
 
   it('Gemini error -> friendly fallback with aiUnavailable', async () => {

@@ -58,13 +58,13 @@ The **contract between them** is the closed set of tools, the agent's intent/pro
 | C6 | **Toggling a day to vacation/weekend that already has homework/prep** | DECIDED | Those items move to `spillover` with an explanatory banner. They no longer use slots. |
 | C7 | **Study on exam day?** | DECIDED | `exam_prep` **strictly before** the exam date. |
 | C8 | **Streak** | DECIDED | Computed, not stored: consecutive days up to yesterday (plus today if complete) where the day had at least one required item and every required non-spillover item was `done`. `next_day_prep` is not required. Days with no required items neither break nor extend the streak. |
-| C9 | **Exam edit/delete** | DECIDED | The student sets exam name/title, subject and date. Add `PATCH /api/exams/[id]` and `DELETE /api/exams/[id]`. Moving the date earlier makes later items overdue → reshuffle. Deleting deletes its pending items. |
+| C9 | **Exam edit/delete** | DECIDED | The student sets exam name/title, subject and date. Add `PATCH /api/exams/[id]` and `DELETE /api/exams/[id]`. Moving the date earlier makes later items overdue → reshuffle. Deleting deletes its pending items. Superseded for edits (Dec 2026): `PATCH /api/exams/[id]` is removed, exam edits go through `/api/agenda/propose` + `/schedule`. |
 | C10 | **Syllabus split: who picks dates?** | DECIDED | **Gemini only splits topics.** **Deterministic code assigns dates** (round-robin into free slots before the exam, respecting cap and day types). |
 | C11 | **Subjects & colors** | DECIDED | Free-text subject. Color from a fixed 8-colour palette, assigned per subject name (stored on `exams.color`, derived for homework). No subjects table. (The student profile lists subjects, but this does not create a subjects table.) |
 | C12 | **Agent intents (closed list)** | DECIDED | `plan_exam`, `reshuffle`, `add_item`, `lighten_today`, `chat_only`. Anything else falls back to `chat_only`. |
 | C13 | **Gemini failure** | DECIDED | Chat shows a friendly error. Every non-AI flow (deterministic reshuffle, manual exam entry) keeps working. |
 | C14 | **Editing past days** | DECIDED | Allowed (ticking late is common). A past day becoming fully done counts toward the streak. |
-| C15 | **Day-type toggle** | DECIDED | Single date from the capacity bar; date range from the calendar. Weekend → school is allowed. `POST /api/days/type` stays. |
+| C15 | **Day-type toggle** | DECIDED | Single date from the capacity bar; date range from the calendar. Weekend → school is allowed. Superseded (Dec 2026): `POST /api/days/type` is removed, day changes are `set_day` through `/api/agenda/propose` + `/schedule`. |
 | C16 | **PIN lock** | DECIDED | **In v1.** `APP_PIN` env var, `POST /api/auth/pin`, httpOnly cookie, checked in server middleware (`server/middleware/pin.ts`). |
 | C17 | **Calendar views** | DECIDED | Month on desktop, week (list-ish) on phones. Rejected drag-moves revert with a short toast explaining why (e.g. `day_full`, `homework_fixed`). |
 | C18 | **Manual exam entry** | DECIDED | "+ Add Exam" works without AI: topics one per line → deterministic split → same `SyllabusDraftCard`. |

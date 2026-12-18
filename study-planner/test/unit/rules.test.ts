@@ -44,7 +44,7 @@ describe('day types and caps', () => {
     expect(isCategoryAllowed('homework', 'school')).toBe(true)
     expect(isCategoryAllowed('homework', 'weekend')).toBe(true)
     expect(isCategoryAllowed('next_day_prep', 'weekend')).toBe(true)
-    expect(isCategoryAllowed('homework', 'vacation')).toBe(false)
+    expect(isCategoryAllowed('homework', 'vacation')).toBe(true)
     expect(isCategoryAllowed('next_day_prep', 'vacation')).toBe(false)
     expect(isCategoryAllowed('exam_prep', 'weekend')).toBe(true)
     expect(isCategoryAllowed('exam_prep', 'vacation')).toBe(true)
@@ -54,7 +54,8 @@ describe('day types and caps', () => {
       overrides: [{ date: '2026-12-19', dayType: 'vacation', maxSlots: 3 }],
       items: [item({ scheduledDate: '2026-12-19' }), item({ scheduledDate: '2026-12-19', category: 'exam_prep', examId: 1 })]
     })
-    expect(visibleItemsOn('2026-12-19', vacSnap)).toHaveLength(1)
+    expect(visibleItemsOn('2026-12-19', vacSnap)).toHaveLength(2)
+    expect(visibleItemsOn('2026-12-19', { ...vacSnap, items: [item({ scheduledDate: '2026-12-19', category: 'next_day_prep' })] })).toHaveLength(0)
   })
   it('does not count spillover toward the day', () => {
     const items = [item(), item({ status: 'spillover' }), item({ status: 'done' })]
@@ -95,11 +96,11 @@ describe('checkPlacement', () => {
     // A brand new homework item can be placed on a different school day.
     expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-15', s).ok).toBe(true)
   })
-  it('allows homework and prep on weekends, blocks them on vacation days, and allows exam prep anywhere', () => {
+  it('allows homework and prep on weekends, blocks only next-day prep on vacation days, and allows exam prep anywhere', () => {
     const s = snap({ exams: [ex], overrides: [{ date: '2026-12-17', dayType: 'vacation', maxSlots: 3 }] })
     expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-19', s).ok).toBe(true)
     expect(checkPlacement({ category: 'next_day_prep', examId: null }, '2026-12-20', s).ok).toBe(true)
-    expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-17', s).error).toBe('category_not_allowed')
+    expect(checkPlacement({ category: 'homework', examId: null }, '2026-12-17', s).ok).toBe(true)
     expect(checkPlacement({ category: 'next_day_prep', examId: null }, '2026-12-17', s).error).toBe('category_not_allowed')
     expect(checkPlacement(prep, '2026-12-17', s).ok).toBe(true)
     expect(checkPlacement(prep, '2026-12-19', s).ok).toBe(true)
@@ -120,10 +121,19 @@ describe('checkPlacement', () => {
     const crowded = snap({ exams: [ex], items: [...items, ...items.map((i) => item({ scheduledDate: i.scheduledDate, category: i.category, examId: i.examId }))] })
     expect(checkPlacement(prep, '2026-12-15', crowded).ok).toBe(true)
   })
-  it('a rest day (maxSlots 0) is soft: an explicit placement is allowed', () => {
+  it('a no-study day (maxSlots 0) takes no exam prep', () => {
     const s = snap({ exams: [ex], overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }] })
+    expect(checkPlacement(prep, '2026-12-16', s)).toMatchObject({ ok: false, error: 'no_study_day' })
+  })
+  it('activities make a day lighter but never off limits', () => {
+    const s = snap({ exams: [ex], commitments: [{ id: 1, name: 'Swimming', minutes: 180, weekday: 3, date: null }] })
     expect(dayBudgetMinutes('2026-12-16', s)).toBe(0)
     expect(checkPlacement(prep, '2026-12-16', s).ok).toBe(true)
+  })
+  it('a weekday limit beats the day-type default', () => {
+    const s = snap({ exams: [ex], defaultSlots: { school: 3, fri: 0 } })
+    expect(checkPlacement(prep, '2026-12-18', s)).toMatchObject({ error: 'no_study_day' })
+    expect(dayBudgetMinutes('2026-12-19', s)).toBe(160)
   })
   it('allows homework, next-day prep and exam prep on a day full of homework', () => {
     const fullDay = [1, 2, 3].map(() => item({ scheduledDate: '2026-12-15', category: 'homework' }))

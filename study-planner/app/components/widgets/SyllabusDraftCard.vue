@@ -18,7 +18,7 @@ const planSummary = ref<string | null>(null)
 const displaced = ref<DisplacedMove[]>([])
 const activeMoves = computed(() => {
   const rev = rows.value.find((r) => isRevisionName(r.topicOrSection) && r.scheduledDate)
-  return rev ? displaced.value.filter((m) => m.fromDate === rev.scheduledDate) : []
+  return displaced.value.filter((m) => m.reason === 'regroup' || m.fromDate === rev?.scheduledDate)
 })
 const newTopic = ref('')
 const rows = ref<DraftStudyItem[]>([])

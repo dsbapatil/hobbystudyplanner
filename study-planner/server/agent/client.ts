@@ -22,8 +22,12 @@ export interface ModelRequest {
   contents: Content[]
   /** Omitted/empty on the forced final step so Gemini answers in plain text. */
   functionDeclarations?: FunctionDeclarationLike[]
+  /** Forced final step: keep the declarations (history holds functionCall parts) but forbid new calls (mode NONE). */
+  forbidToolCalls?: boolean
   /** Defaults to THINKING_LEVEL. */
   thinkingLevel?: ThinkingLevel
+  /** Also return the model's thinking (debug logs). */
+  includeThoughts?: boolean
 }
 
 /** Side-channel hooks (kept out of ModelRequest so requests stay plain, cloneable data). */
@@ -37,6 +41,8 @@ export interface ModelTurn {
   functionCalls: ModelFunctionCall[]
   /** The model's own content, appended to the conversation verbatim (keeps thought signatures). */
   content: Content
+  /** Candidate finishReason (e.g. STOP, MAX_TOKENS, SAFETY), when the provider reported one. */
+  finishReason?: string
 }
 
 /** Minimal seam over Gemini so the loop is testable with a mock. */
@@ -161,17 +167,19 @@ export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY): AgentMo
         contents: req.contents,
         config: {
           systemInstruction: req.systemInstruction,
-          thinkingConfig: { thinkingLevel: req.thinkingLevel ?? THINKING_LEVEL },
+          thinkingConfig: { thinkingLevel: req.thinkingLevel ?? THINKING_LEVEL, ...(req.includeThoughts ? { includeThoughts: true } : {}) },
           abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
           ...(hasTools
             ? {
                 tools: [{ functionDeclarations: req.functionDeclarations }],
-                toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.AUTO } }
+                toolConfig: { functionCallingConfig: { mode: req.forbidToolCalls ? FunctionCallingConfigMode.NONE : FunctionCallingConfigMode.AUTO } }
               }
             : {})
         }
       }), { onRetry: hooks?.onRetry })
-      const parts = response.candidates?.[0]?.content?.parts ?? []
+      const candidate = response.candidates?.[0]
+      const finishReason = candidate?.finishReason ? String(candidate.finishReason) : undefined
+      const parts = candidate?.content?.parts ?? []
       const functionCalls = parts
         .filter((p) => p.functionCall)
         .map((p) => ({ id: p.functionCall!.id, name: p.functionCall!.name ?? '', args: p.functionCall!.args ?? {} }))
@@ -179,7 +187,7 @@ export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY): AgentMo
         .filter((p) => typeof p.text === 'string' && !p.thought)
         .map((p) => p.text)
         .join('')
-      return { text, functionCalls, content: { role: 'model', parts } }
+      return { text, functionCalls, content: { role: 'model', parts }, ...(finishReason ? { finishReason } : {}) }
     }
   }
 }

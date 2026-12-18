@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { IsoDate, ItemCategory, StudyItem } from '#shared/types/planner'
+import { groupBySubject } from '#shared/utils/checklist'
 import { notePreviewText } from '#shared/utils/notes'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
-import { checkPlacement, effectiveDayType, isCategoryAllowed, visibleItemsOn } from '#shared/utils/rules'
+import { effectiveDayType, isCategoryAllowed, visibleItemsOn } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
 import { filterItemsByScope, hasActiveScopeFilter } from '#shared/utils/surface'
 
@@ -39,7 +40,7 @@ const items = computed(() => filterItemsByScope(allDayItems.value, activeScope.v
 const groups = computed(() =>
   CATEGORIES.map((c) => ({
     category: c,
-    items: items.value.filter((i) => i.category === c),
+    items: groupBySubject(items.value.filter((i) => i.category === c)),
     allowed: isCategoryAllowed(c, dayType.value)
   }))
 )
@@ -158,11 +159,6 @@ async function submitAdd() {
   const subject = exam?.subject ?? form.subject.trim()
   if (!subject || !form.topic.trim() || !form.date) {
     addError.value = t('ui.add.fillAll')
-    return
-  }
-  const check = checkPlacement({ category: effectiveCategory, examId: exam?.id ?? null }, form.date, snapshot.value)
-  if (!check.ok) {
-    addError.value = tt(check.message)
     return
   }
   const ok = await addItem({

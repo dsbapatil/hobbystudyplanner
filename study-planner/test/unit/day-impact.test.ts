@@ -66,18 +66,17 @@ describe('agent tools: impact and advice', () => {
     expect(out.advice).toBeUndefined()
   })
 
-  it('a revision add defaults to 120 minutes and, on a busy day, comes with advice and movable items', () => {
+  it('a revision add defaults to 90 minutes and, on a busy day, the engine moves the other prep on the same card', () => {
     const r = run('propose_changes', { changes: [{ op: 'add_item', date: '2026-12-15', subject: 'Maths', category: 'exam_prep', topic: 'Revise everything' }] }, crowdedDay())
-    expect(r.proposal!.proposedChanges![0]).toMatchObject({ op: 'add_item', item: { estMinutes: 120 } })
+    // Only the request is proposed; /api/agenda/propose adds the knock-on moves to the card again.
+    expect(r.proposal!.proposedChanges).toEqual([expect.objectContaining({ op: 'add_item', item: expect.objectContaining({ estMinutes: 90 }) })])
     const out: any = r.result
-    expect(out.impact[0]).toMatchObject({ date: '2026-12-15', status: 'revision_day', minutes_after: 240 })
-    expect(out.impact[0].movable_items).toHaveLength(3)
-    expect(out.advice).toMatch(/update_item/)
-    expect(out.advice).toMatch(/Never move homework/)
-    expect(out.lighter_days).toContain('2026-12-16')
+    expect(out.agenda_check.status).toBe('fixed')
+    expect(out.agenda_check.also_changes).toHaveLength(3)
+    expect(out.impact.find((d: any) => d.date === '2026-12-15')).toMatchObject({ minutes_after: 90 })
   })
 
-  it('making room in the same proposal clears the advice and the card says so in plain words', () => {
+  it('moves off a day that receives something new and the card says so in plain words', () => {
     const s = crowdedDay()
     const ids = s.items.map((i) => i.id)
     const r = run('propose_changes', {
@@ -89,7 +88,7 @@ describe('agent tools: impact and advice', () => {
     const out: any = r.result
     expect(out.ok).toBe(true)
     expect(out.advice).toBeUndefined()
-    expect(out.impact.find((d: any) => d.date === '2026-12-15')).toMatchObject({ status: 'busy', minutes_after: 120 })
+    expect(out.impact.find((d: any) => d.date === '2026-12-15')).toMatchObject({ minutes_after: 90 })
     const summaries = r.proposal!.proposedChanges!.map((c) => c.summary)
     expect(summaries[1]).toBe('Move "Ex 1" to Wednesday 16 Dec to make room')
     const nl = executeTool('propose_changes', { changes: [
@@ -99,27 +98,28 @@ describe('agent tools: impact and advice', () => {
     expect(nl.proposal!.proposedChanges![1]!.summary).toMatch(/^Verplaats "Ex 1" naar woensdag 16 dec.* om ruimte te maken$/)
   })
 
-  it('a day that only holds homework gets advice to ask the student instead of moving', () => {
+  it('a day that only holds homework is reported as tight', () => {
     const s = base([item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15' }), item({ scheduledDate: '2026-12-15' })])
     const r = run('propose_changes', { changes: [{ op: 'add_item', date: '2026-12-15', subject: 'Maths', category: 'exam_prep', topic: 'Revise everything' }] }, s)
     const out: any = r.result
     expect(out.impact[0]).toMatchObject({ status: 'over' })
     expect(out.impact[0].movable_items).toEqual([])
-    expect(out.advice).toMatch(/ask the student one short question with two simple choices/)
+    expect(out.agenda_check).toMatchObject({ status: 'tight', days_that_get_too_full: ['2026-12-15'] })
   })
 
   it('est_minutes can be set explicitly on add_item', () => {
     const r = run('propose_changes', { changes: [{ op: 'add_item', date: '2026-12-16', subject: 'Maths', category: 'exam_prep', topic: 'Decimals', est_minutes: 60 }] }, base())
-    expect(r.proposal!.proposedChanges![0]).toMatchObject({ item: { estMinutes: 60 } })
+    expect(r.proposal!.proposedItem).toMatchObject({ estMinutes: 60 })
   })
 
-  it('get_schedule and find_free_slots expose minutes', () => {
+  it('get_schedule exposes minutes, also for lighter days', () => {
     const s = crowdedDay()
     const sched: any = run('get_schedule', { from: '2026-12-15', to: '2026-12-16' }, s).result
     expect(sched.days[0]).toMatchObject({ loadMinutes: 120, budgetMinutes: 120 })
     expect(sched.days[0].items.every((i: any) => i.est_minutes === 40)).toBe(true)
-    const free: any = run('find_free_slots', { count: 3 }, s).result
-    expect(free.days.map((d: any) => d.date)).toEqual([TODAY, '2026-12-16', '2026-12-17'])
-    expect(free.days[0]).toMatchObject({ loadMinutes: 0, budgetMinutes: 120, roomMinutes: 120 })
+    const week: any = run('get_schedule', {}, s).result
+    const lighter = week.days.filter((d: any) => d.budgetMinutes > 0 && d.loadMinutes < d.budgetMinutes && !d.revision_day)
+    expect(lighter.slice(0, 3).map((d: any) => d.date)).toEqual([TODAY, '2026-12-16', '2026-12-17'])
+    expect(lighter[0]).toMatchObject({ loadMinutes: 0, budgetMinutes: 120 })
   })
 })

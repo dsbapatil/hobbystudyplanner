@@ -1,4 +1,5 @@
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
+import { WEEKDAY_KEYS } from '#shared/types/planner'
 import type {
   CalendarDayOverride,
   DayType,
@@ -52,19 +53,23 @@ export const mapItem = (r: Row): StudyItem => ({
   status: r.status as ItemStatus,
   examId: r.exam_id == null ? null : Number(r.exam_id),
   notes: r.notes ?? '',
-  estMinutes: r.est_minutes == null ? DEFAULT_ITEM_MINUTES : Number(r.est_minutes)
+  estMinutes: r.est_minutes == null ? DEFAULT_ITEM_MINUTES : Number(r.est_minutes),
+  pinned: r.pinned === true
 })
 
 export function parseDefaultSlots(raw: unknown): DefaultSlots | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const src = raw as Record<string, unknown>
   const out: DefaultSlots = {}
-  for (const key of ['school', 'weekend', 'vacation'] as const) {
+  for (const key of ['school', 'weekend', 'vacation', ...WEEKDAY_KEYS] as const) {
     const val = src[key]
     if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 20) {
       out[key] = val
     }
   }
+  const revision = src.revisionMinutes
+  if (typeof revision === 'number' && Number.isInteger(revision) && revision >= 30 && revision <= 240) out.revisionMinutes = revision
+  if (src.oneSubjectPerDay === 0 || src.oneSubjectPerDay === 1) out.oneSubjectPerDay = src.oneSubjectPerDay
   return Object.keys(out).length > 0 ? out : undefined
 }
 
@@ -89,12 +94,14 @@ export const mapProfile = (r: Row, memories: StudentMemory[] = []): StudentProfi
 
 export async function loadSnapshot(profileId: number, today: IsoDate): Promise<ScheduleSnapshot> {
   const sql = useDb()
-  const [days, exams, items, profileRows] = await Promise.all([
+  const [days, exams, items, profileRows, commitments, rules] = await Promise.all([
     sql`SELECT date::text AS date, day_type, max_slots FROM calendar_days WHERE profile_id = ${profileId} ORDER BY date`,
     sql`SELECT id, subject, title, exam_date::text AS exam_date, color FROM exams WHERE profile_id = ${profileId} ORDER BY exam_date, id`,
-    sql`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes
+    sql`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned
         FROM study_items WHERE profile_id = ${profileId} ORDER BY scheduled_date, id`,
-    sql`SELECT default_slots FROM student_profile WHERE id = ${profileId}`
+    sql`SELECT default_slots FROM student_profile WHERE id = ${profileId}`,
+    sql`SELECT id, name, minutes, weekday, date::text AS date FROM commitments WHERE profile_id = ${profileId} AND (date IS NULL OR date >= ${today}::date) ORDER BY id`,
+    sql`SELECT id, action, condition, remark FROM agenda_rules WHERE profile_id = ${profileId} ORDER BY id`
   ])
   const defaultSlots = parseDefaultSlots(profileRows[0]?.default_slots)
   return {
@@ -102,6 +109,8 @@ export async function loadSnapshot(profileId: number, today: IsoDate): Promise<S
     overrides: days.map(mapDay),
     exams: exams.map(mapExam),
     items: items.map(mapItem),
+    commitments: commitments.map((r) => ({ id: Number(r.id), name: r.name, minutes: Number(r.minutes), weekday: r.weekday == null ? null : Number(r.weekday), date: (r.date as IsoDate | null) ?? null })),
+    rules: rules.map((r) => ({ id: Number(r.id), action: r.action as 'never' | 'avoid' | 'prefer', condition: r.condition, remark: r.remark ?? '' })),
     ...(defaultSlots ? { defaultSlots } : {})
   }
 }
@@ -170,7 +179,7 @@ export async function persistMemoryOps(
 
 /** Re-reads one item (dates cast to text). */
 export async function loadItem(profileId: number, id: number): Promise<StudyItem | null> {
-  const rows = await useDb()`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes
+  const rows = await useDb()`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned
     FROM study_items WHERE id = ${id} AND profile_id = ${profileId}`
   return rows[0] ? mapItem(rows[0]) : null
 }

@@ -1,5 +1,6 @@
 import type {
   DayType,
+  EngineConstraints,
   Exam,
   IsoDate,
   ItemCategory,
@@ -7,13 +8,15 @@ import type {
   ScheduleSnapshot,
   StudyItem
 } from '../types/planner'
+import { breaksNeverRule } from './agenda'
+import { evaluateRules, validateCondition } from './agenda-rules'
 import { dateRange } from './dates'
 import { defaultNewItemMinutes } from './exam-plan'
 import { clampItemMinutes } from './workload'
-import { checkPlacement,DAILY_SLOT_CAP, defaultDayType, examById, findOverride, type PlacementError } from './rules'
+import { checkPlacement, defaultDayType, defaultSlotsFor, examById, findOverride, type PlacementError } from './rules'
 
 // Pure validation + in-memory application of edits (items, exams, calendar days, subjects).
-// Shared by the API routes (PATCH item, POST item, /api/changes/apply) and the agent's propose_changes tool,
+// Shared by the API routes (/api/agenda/propose + schedule, PATCH item) and the agent's propose_changes tool,
 // so the rules cannot drift between "what Levi proposes" and "what the server accepts".
 
 export const MAX_CHANGES = 20
@@ -31,11 +34,18 @@ export type ChangeError =
   | 'subject_not_found'
   | 'too_many_changes'
   | 'validation'
+  | 'invalid_rule'
+  | 'student_rule'
+
+/** Planning-rule rejections a student may override. Everything else (not_found, validation, ...) stands. */
+export type OverridableError = 'in_past' | 'homework_fixed' | 'category_not_allowed' | 'after_exam_deadline' | 'no_study_day'
+const OVERRIDABLE = new Set<string>(['in_past', 'homework_fixed', 'category_not_allowed', 'after_exam_deadline', 'no_study_day'])
+export const isOverridable = (code: string): code is OverridableError => OVERRIDABLE.has(code)
 
 /** HTTP status for a stable error code. */
 export function errorStatus(code: string): number {
   if (code === 'not_found' || code === 'exam_missing' || code === 'subject_not_found') return 404
-  if (code === 'validation' || code === 'too_many_changes' || code === 'nothing_to_update') return 400
+  if (code === 'validation' || code === 'too_many_changes' || code === 'nothing_to_update' || code === 'invalid_rule') return 400
   return 409
 }
 
@@ -64,17 +74,22 @@ function placement(
   return check.ok ? null : bad(check.error!)
 }
 
-/** Validates a new item and resolves the subject (exam_prep takes the exam's subject) and examId. */
+/**
+ * Validates a new item and resolves the subject (exam_prep takes the exam's subject) and examId.
+ * With `override`, a planning-rule rejection is returned as `overridden` instead of failing.
+ */
 export function resolveNewItem(
   input: NewItemInput,
-  snapshot: ScheduleSnapshot
-): { ok: true; subject: string; examId: number | null } | Fail {
+  snapshot: ScheduleSnapshot,
+  opts: { override?: boolean } = {}
+): { ok: true; subject: string; examId: number | null; overridden?: ChangeError } | Fail {
   const examId = input.category === 'exam_prep' ? (input.examId ?? null) : null
   const exam = examById(examId, snapshot.exams)
   if (input.category === 'exam_prep' && !exam) return bad('exam_missing')
   const subject = exam ? exam.subject : clean(input.subject)
   if (!subject) return bad('validation')
   const fail = placement({ category: input.category, examId }, input.date, snapshot)
+  if (fail && opts.override && isOverridable(fail.error)) return { ok: true, subject, examId, overridden: fail.error }
   return fail ?? { ok: true, subject, examId }
 }
 
@@ -101,8 +116,10 @@ export function isEmptyItemPatch(p: ItemPatch): boolean {
 export function resolveItemPatch(
   item: StudyItem,
   patch: ItemPatch,
-  snapshot: ScheduleSnapshot
-): { ok: true; next: StudyItem } | Fail {
+  snapshot: ScheduleSnapshot,
+  opts: { override?: boolean } = {}
+): { ok: true; next: StudyItem; overridden?: ChangeError } | Fail {
+  let overridden: ChangeError | undefined
   if (isEmptyItemPatch(patch)) return bad('nothing_to_update')
 
   const category = patch.category ?? item.category
@@ -111,7 +128,10 @@ export function resolveItemPatch(
   const topic = patch.topicOrSection !== undefined ? clean(patch.topicOrSection) : item.topicOrSection
   if (!topic) return bad('validation')
 
-  if (item.category === 'homework' && date !== item.scheduledDate) return bad('homework_fixed')
+  if (item.category === 'homework' && date !== item.scheduledDate) {
+    if (!opts.override) return bad('homework_fixed')
+    overridden = 'homework_fixed'
+  }
 
   let examId: number | null = null
   let subject = patch.subject !== undefined ? clean(patch.subject) : item.subject
@@ -129,13 +149,18 @@ export function resolveItemPatch(
     // An unchanged past date must not fail with in_past just because the category changed.
     const basis = !moved && item.status !== 'spillover' && date < snapshot.today ? { ...snapshot, today: date } : snapshot
     const fail = placement({ category, examId, itemId: item.id }, date, basis)
-    if (fail) return fail
+    if (fail) {
+      if (!opts.override || !isOverridable(fail.error)) return fail
+      overridden ??= fail.error
+    }
   }
 
   return {
     ok: true,
+    ...(overridden ? { overridden } : {}),
     next: {
       ...item,
+      ...(overridden ? { pinned: true } : {}),
       scheduledDate: date,
       subject,
       category,
@@ -165,45 +190,60 @@ export function renameSubjectInList(subjects: string[], from: string, to: string
 // ---------- Changes ----------
 
 export type ChangeStep =
-  | { kind: 'insert_item'; item: { date: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId: number | null; notes: string; estMinutes: number } }
+  | { kind: 'insert_item'; item: { date: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId: number | null; notes: string; estMinutes: number; pinned?: boolean } }
   | { kind: 'update_item'; item: StudyItem }
   | { kind: 'delete_item'; id: number }
   | { kind: 'update_exam'; exam: Exam; subjectChanged: boolean }
   | { kind: 'delete_exam'; id: number }
   | { kind: 'set_day'; dates: IsoDate[]; dayType?: DayType; maxSlots?: number }
   | { kind: 'rename_subject'; from: string; to: string; subjects?: string[] }
+  | { kind: 'add_commitment'; commitment: { name: string; minutes: number; weekday: number | null; date: IsoDate | null } }
+  | { kind: 'delete_commitment'; id: number }
+  | { kind: 'set_constraints'; constraints: EngineConstraints }
+  | { kind: 'add_rule'; rule: { action: 'never' | 'avoid' | 'prefer'; condition: string; remark: string } }
+  | { kind: 'delete_rule'; id: number }
 
 export interface PlanContext {
   /** The student's profile subject list, when known (enables the subject_not_found check and the profile rewrite). */
   subjects?: string[]
+  /** Indexes of the changes the student explicitly allowed to break a planning rule. */
+  override?: ReadonlySet<number>
+  /** Also check the student's own `never` rules on the items these changes place (the agenda engine does). */
+  checkRules?: boolean
+  /** Defaults to MAX_CHANGES. */
+  maxChanges?: number
 }
 
-export type PlanChangeResult = { ok: true; snapshot: ScheduleSnapshot; step: ChangeStep; subjects?: string[] } | Fail
+export type PlanChangeResult =
+  | { ok: true; snapshot: ScheduleSnapshot; step: ChangeStep; subjects?: string[]; overridden?: ChangeError }
+  | Fail
 
 /** Validates one change against `snapshot` and returns the snapshot as it looks afterwards. Never mutates the input. */
-export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, ctx: PlanContext = {}): PlanChangeResult {
+export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, ctx: PlanContext = {}, opts: { override?: boolean } = {}): PlanChangeResult {
   switch (change.op) {
     case 'add_item': {
       const r = resolveNewItem(
         { date: change.item.date, subject: change.item.subject, category: change.item.category, examId: change.item.examId },
-        snapshot
+        snapshot,
+        opts
       )
       if (!r.ok) return r
       const topic = clean(change.item.topicOrSection)
       if (!topic) return bad('validation')
-      const row = { date: change.item.date, subject: r.subject, category: change.item.category, topicOrSection: topic, examId: r.examId, notes: change.item.notes ?? '', estMinutes: change.item.estMinutes != null ? clampItemMinutes(change.item.estMinutes) : defaultNewItemMinutes(topic, change.item.date, snapshot) }
+      const row = { date: change.item.date, subject: r.subject, category: change.item.category, topicOrSection: topic, examId: r.examId, notes: change.item.notes ?? '', estMinutes: change.item.estMinutes != null ? clampItemMinutes(change.item.estMinutes) : defaultNewItemMinutes(topic, change.item.date, snapshot), ...(r.overridden ? { pinned: true } : {}) }
       const tmpId = Math.min(0, ...snapshot.items.map((i) => i.id)) - 1
-      const created: StudyItem = { id: tmpId, scheduledDate: row.date, subject: row.subject, category: row.category, topicOrSection: topic, status: 'pending', examId: row.examId, notes: row.notes, estMinutes: row.estMinutes }
-      return { ok: true, snapshot: { ...snapshot, items: [...snapshot.items, created] }, step: { kind: 'insert_item', item: row } }
+      const created: StudyItem = { id: tmpId, scheduledDate: row.date, subject: row.subject, category: row.category, topicOrSection: topic, status: 'pending', examId: row.examId, notes: row.notes, estMinutes: row.estMinutes, ...(r.overridden ? { pinned: true } : {}) }
+      return { ok: true, snapshot: { ...snapshot, items: [...snapshot.items, created] }, step: { kind: 'insert_item', item: row }, overridden: r.overridden }
     }
 
     case 'update_item': {
       const item = snapshot.items.find((i) => i.id === change.itemId)
       if (!item) return bad('not_found')
-      const r = resolveItemPatch(item, change.patch, snapshot)
+      const r = resolveItemPatch(item, change.patch, snapshot, opts)
       if (!r.ok) return r
       return {
         ok: true,
+        overridden: r.overridden,
         snapshot: { ...snapshot, items: snapshot.items.map((i) => (i.id === item.id ? r.next : i)) },
         step: { kind: 'update_item', item: r.next }
       }
@@ -261,15 +301,15 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
         overrides.push({
           date,
           dayType: nextDayType,
-          maxSlots: change.maxSlots ?? existing?.maxSlots ?? snapshot.defaultSlots?.[nextDayType] ?? DAILY_SLOT_CAP
+          maxSlots: change.maxSlots ?? existing?.maxSlots ?? snapshot.defaultSlots?.[nextDayType] ?? defaultSlotsFor(nextDayType)
         })
       }
       overrides.sort((a, b) => a.date.localeCompare(b.date))
-      // A vacation day parks the homework and prep that can no longer happen there.
+      // A vacation day parks the next-day prep that can no longer happen there (homework stays).
       const items =
         change.dayType === 'vacation'
           ? snapshot.items.map((i) =>
-              set.has(i.scheduledDate) && i.status === 'pending' && (i.category === 'homework' || i.category === 'next_day_prep')
+              set.has(i.scheduledDate) && i.status === 'pending' && i.category === 'next_day_prep' && !i.pinned
                 ? { ...i, status: 'spillover' as const }
                 : i
             )
@@ -279,6 +319,44 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
         snapshot: { ...snapshot, overrides, items },
         step: { kind: 'set_day', dates, dayType: change.dayType, maxSlots: change.maxSlots }
       }
+    }
+
+    case 'add_commitment': {
+      const c = { ...change.commitment, name: clean(change.commitment.name) }
+      if (!c.name || (c.weekday == null) === (c.date == null)) return bad('validation')
+      if (c.date && c.date < snapshot.today) return bad('in_past')
+      const tmpId = Math.min(0, ...(snapshot.commitments ?? []).map((x) => x.id)) - 1
+      return {
+        ok: true,
+        snapshot: { ...snapshot, commitments: [...(snapshot.commitments ?? []), { id: tmpId, ...c }] },
+        step: { kind: 'add_commitment', commitment: c }
+      }
+    }
+
+    case 'delete_commitment': {
+      const rest = (snapshot.commitments ?? []).filter((c) => c.id !== change.commitmentId)
+      if (rest.length === (snapshot.commitments ?? []).length) return bad('not_found')
+      return { ok: true, snapshot: { ...snapshot, commitments: rest }, step: { kind: 'delete_commitment', id: change.commitmentId } }
+    }
+
+    case 'set_constraints': {
+      const constraints = Object.fromEntries(Object.entries(change.constraints).filter(([, v]) => v !== undefined)) as EngineConstraints
+      if (Object.keys(constraints).length === 0) return bad('nothing_to_update')
+      return { ok: true, snapshot: { ...snapshot, defaultSlots: { ...snapshot.defaultSlots, ...constraints } }, step: { kind: 'set_constraints', constraints } }
+    }
+
+    case 'set_rule': {
+      const rule = { action: change.action, condition: change.condition.trim(), remark: clean(change.remark) }
+      if (!rule.remark) return bad('validation')
+      if (!validateCondition(rule.condition).ok) return bad('invalid_rule')
+      const tmpId = Math.min(0, ...(snapshot.rules ?? []).map((x) => x.id)) - 1
+      return { ok: true, snapshot: { ...snapshot, rules: [...(snapshot.rules ?? []), { id: tmpId, ...rule }] }, step: { kind: 'add_rule', rule } }
+    }
+
+    case 'remove_rule': {
+      const rest = (snapshot.rules ?? []).filter((r) => r.id !== change.ruleId)
+      if (rest.length === (snapshot.rules ?? []).length) return bad('not_found')
+      return { ok: true, snapshot: { ...snapshot, rules: rest }, step: { kind: 'delete_rule', id: change.ruleId } }
     }
 
     case 'rename_subject': {
@@ -308,24 +386,113 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
   }
 }
 
+/**
+ * Homework is fixed to its day. resolveItemPatch blocks a direct move; this blocks the same move spread over
+ * several changes: delete + re-add on another day, or change the category first and move it afterwards.
+ * Returns the index of the offending change, or -1. Indexes in `allowed` (overridden) do not count.
+ */
+function homeworkMoveIndex(changes: ProposedChange[], before: ScheduleSnapshot, after: ScheduleSnapshot, allowed: ReadonlySet<number>): number {
+  for (const hw of before.items) {
+    if (hw.category !== 'homework' || hw.status === 'done') continue
+    const now = after.items.find((i) => i.id === hw.id)
+    if (now && now.scheduledDate !== hw.scheduledDate) {
+      const at = changes.findIndex((c, n) => !allowed.has(n) && c.op === 'update_item' && c.itemId === hw.id && c.patch.scheduledDate !== undefined)
+      if (at >= 0) return at
+    }
+    if (now?.category === 'homework') continue
+    // Deleted or no longer homework: the same subject's homework may not reappear on another day.
+    const readd = changes.findIndex((c, n) => !allowed.has(n) && c.op === 'add_item' && c.item.category === 'homework' && lc(c.item.subject) === lc(hw.subject) && c.item.date !== hw.scheduledDate)
+    if (readd >= 0) return readd
+  }
+  return -1
+}
+
+/** A planning rule that a change breaks (only reported for overridden changes, or with `checkRules`). */
+export interface RuleViolation {
+  index: number
+  error: OverridableError | 'student_rule'
+  /** The item the change places (negative for a new item). */
+  itemId: number
+  /** `student_rule`: the remarks of the rules that match. */
+  remarks?: string[]
+}
+
 export type PlanChangesResult =
-  | { ok: true; steps: ChangeStep[]; snapshot: ScheduleSnapshot; subjects?: string[] }
+  | { ok: true; steps: ChangeStep[]; snapshot: ScheduleSnapshot; subjects?: string[]; violations: RuleViolation[] }
   | { ok: false; index: number; error: ChangeError }
 
-/** Validates every change in order, each against the snapshot left by the previous ones. */
+/**
+ * Validates every change in order, each against the snapshot left by the previous ones.
+ * Changes listed in `ctx.override` may break planning rules; the items they place are pinned.
+ * With `ctx.checkRules`, a student `never` rule that rules out a placed item (judged on the end result) fails
+ * with `student_rule`, unless that change is overridden.
+ */
 export function planChanges(changes: ProposedChange[], snapshot: ScheduleSnapshot, ctx: PlanContext = {}): PlanChangesResult {
-  if (changes.length > MAX_CHANGES) return { ok: false, index: MAX_CHANGES, error: 'too_many_changes' }
+  const max = ctx.maxChanges ?? MAX_CHANGES
+  if (changes.length > max) return { ok: false, index: max, error: 'too_many_changes' }
+  const override = ctx.override ?? new Set<number>()
   let current = snapshot
   let subjects = ctx.subjects
   const steps: ChangeStep[] = []
+  const violations: RuleViolation[] = []
+  /** item id -> index of the last change that put it on a day. */
+  const placed = new Map<number, number>()
   for (let index = 0; index < changes.length; index++) {
-    const r = planChange(changes[index]!, current, { subjects })
+    const change = changes[index]!
+    const before = current
+    const r = planChange(change, current, { subjects }, { override: override.has(index) })
     if (!r.ok) return { ok: false, index, error: r.error }
     current = r.snapshot
     if (r.subjects) subjects = r.subjects
     steps.push(r.step)
+    let itemId: number | null = null
+    if (change.op === 'add_item') itemId = current.items.at(-1)!.id
+    else if (change.op === 'update_item') {
+      const p = change.patch
+      const was = before.items.find((i) => i.id === change.itemId)!
+      const now = current.items.find((i) => i.id === change.itemId)!
+      if (now.scheduledDate !== was.scheduledDate || now.category !== was.category || now.examId !== was.examId || (was.status === 'spillover' && p.status === 'pending')) itemId = change.itemId
+      // Renaming can make a task match a rule about that subject or topic. One that already broke a rule is not judged again.
+      else if (ctx.checkRules && (now.subject !== was.subject || now.topicOrSection !== was.topicOrSection) && !breaksNeverRule(was, before)) itemId = change.itemId
+    }
+    if (itemId != null) placed.set(itemId, index)
+    if (r.overridden && isOverridable(r.overridden)) violations.push({ index, error: r.overridden, itemId: itemId ?? (change as { itemId: number }).itemId })
   }
-  return { ok: true, steps, snapshot: current, subjects }
+  for (;;) {
+    const moved = homeworkMoveIndex(changes, snapshot, current, new Set(violations.filter((v) => v.error === 'homework_fixed').map((v) => v.index)))
+    if (moved < 0) break
+    if (!override.has(moved)) return { ok: false, index: moved, error: 'homework_fixed' }
+    const step = steps[moved]!
+    const id = step.kind === 'update_item' ? step.item.id : [...placed].find(([, n]) => n === moved)?.[0]
+    violations.push({ index: moved, error: 'homework_fixed', itemId: id ?? 0 })
+  }
+  if (ctx.checkRules || override.size) {
+    for (const [itemId, index] of placed) {
+      const item = current.items.find((i) => i.id === itemId)
+      // Homework's day is set by school, so the student's own rules have no say in it (like the rest-day rule).
+      if (!item || item.status !== 'pending' || item.category === 'homework' || !breaksNeverRule(item, current)) continue
+      if (!override.has(index)) {
+        if (ctx.checkRules) return { ok: false, index, error: 'student_rule' }
+        continue
+      }
+      const task = { id: item.id, subject: item.subject, topic: item.topicOrSection, category: item.category, minutes: item.estMinutes, date: item.scheduledDate, examId: item.examId }
+      const remarks = evaluateRules(task, item.scheduledDate, current, current.rules ?? []).never.map((x) => x.remark)
+      violations.push({ index, error: 'student_rule', itemId, remarks })
+    }
+  }
+  // An overridden item is pinned, both in the resulting agenda and in what gets written.
+  const pin = new Set(violations.map((v) => v.itemId))
+  if (pin.size) {
+    current = { ...current, items: current.items.map((i) => (pin.has(i.id) ? { ...i, pinned: true } : i)) }
+    for (const v of violations) {
+      const step = steps[v.index]!
+      if (step.kind === 'insert_item') step.item.pinned = true
+    }
+    steps.forEach((step, n) => {
+      if (step.kind === 'update_item' && pin.has(step.item.id)) steps[n] = { kind: 'update_item', item: { ...step.item, pinned: true } }
+    })
+  }
+  return { ok: true, steps, snapshot: current, subjects, violations }
 }
 
 export type ValidateChangesResult = { ok: true } | { ok: false; index: number; error: ChangeError }

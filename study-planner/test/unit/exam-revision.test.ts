@@ -9,11 +9,11 @@ const full = (date: string) => Array.from({ length: 3 }, () => item({ scheduledD
 const revisionOf = (items: Array<{ topicOrSection: string }>) => items.filter((i) => i.topicOrSection === REVISION_TITLES.en)
 
 describe('revision task', () => {
-  it('adds a 120 min revision the day before the exam, with no topics that day', () => {
+  it('adds a 90 min revision the day before the exam, with no topics that day', () => {
     const d = planWithRevision(['A', 'B', 'C', 'D', 'E'], EXAM, snap(), 'en')
     const rev = revisionOf(d.items)
     expect(rev).toHaveLength(1)
-    expect(rev[0]).toMatchObject({ scheduledDate: '2026-12-17', estMinutes: 120 })
+    expect(rev[0]).toMatchObject({ scheduledDate: '2026-12-17', estMinutes: 90 })
     expect(d.items.filter((i) => i.scheduledDate === '2026-12-17')).toHaveLength(1)
     expect(d.items.every((i) => i.scheduledDate)).toBe(true)
   })
@@ -64,7 +64,7 @@ describe('revision task', () => {
   })
   it('exam tomorrow: only the revision item, today', () => {
     const d = planWithRevision([], { ...EXAM, examDate: '2026-12-15' }, snap(), 'en')
-    expect(d.items).toEqual([{ topicOrSection: 'Revise all topics', scheduledDate: '2026-12-14', estMinutes: 120 }])
+    expect(d.items).toEqual([{ topicOrSection: 'Revise all topics', scheduledDate: '2026-12-14', estMinutes: 90 }])
   })
   it('does not duplicate when a revision-like topic exists', () => {
     const d = planWithRevision(['Chapter 1', 'Herhaling hoofdstuk 2'], EXAM, snap(), 'en')

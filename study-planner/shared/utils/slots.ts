@@ -1,10 +1,12 @@
 import type { IsoDate, ScheduleSnapshot } from '../types/planner'
+import { buildContext, matchRules, type RuleTask } from './agenda-rules'
 import { addDays } from './dates'
-import { checkPlacement, deadlineFor, SEARCH_HORIZON_DAYS, type PlacementInput } from './rules'
-import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isRevisionItem } from './workload'
+import { companyFor, compareKeys, dayKey, occupantsOn, type DayFactors } from './day-score'
+import { checkPlacement, deadlineFor, examById, isNoStudyDay, isReservedForOtherExam, SEARCH_HORIZON_DAYS, type PlacementInput } from './rules'
+import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, oneSubjectPerDay } from './workload'
 
-// Automatic date finding. There is no hard per-day item cap: days are ranked by load vs their minute budget.
-// Shared by the reshuffle options, the exam-plan distributor and the agent tools.
+// Automatic date finding. There is no hard per-day item cap: allowed days are ranked by `dayKey` (day-score.ts).
+// Shared by the reshuffle options, the exam-plan distributor, knock-on moves and the agent tools.
 
 export interface SlotSearch {
   /** First date to consider (inclusive). Defaults to today. */
@@ -15,6 +17,15 @@ export interface SlotSearch {
   reserved?: Map<IsoDate, number>
   /** Max sessions this proposal may take on any single day (used by "spread it out"). */
   maxPerDay?: number
+  /**
+   * Items the proposal being built has already given a date (id -> date). They count as being on that day, with their
+   * subject and minutes. `reserved` then only counts sessions for `maxPerDay`.
+   */
+  placed?: Map<number, IsoDate>
+  /** A day kept free for the plan's own revision session: judged like a revision day. */
+  reserveDate?: IsoDate | null
+  /** Ranking for the first topic of a new session of its subject (see `dayKey`). */
+  newSession?: boolean
 }
 
 function lastSearchDate(input: PlacementInput, snapshot: ScheduleSnapshot, search: SlotSearch, from: IsoDate): IsoDate {
@@ -24,68 +35,82 @@ function lastSearchDate(input: PlacementInput, snapshot: ScheduleSnapshot, searc
   return candidates.sort()[0]!
 }
 
-export interface PlacementDay {
+export interface PlacementDay extends DayFactors {
   date: IsoDate
-  /** Pending minutes already on the day (plus what this proposal reserved), without the item being moved. */
+  /** Pending minutes already on the day (plus what this proposal reserved), without the item being placed. */
   loadMinutes: number
   budgetMinutes: number
-  /** Budget 0: a rest day. Soft: used only when nothing else is allowed. */
-  rest: boolean
-  /** The day holds a revision session: it belongs to that subject, so other exam prep avoids it. */
-  revisionDay: boolean
+  /** `dayKey` of this day for the item: lower is better. */
+  key: number[]
 }
 
-/** Every date in the window where this kind of item is allowed by the hard rules, with its load. Never refuses for being busy. */
+/** Every date in the window where this kind of item is allowed by the hard rules, judged for it. Never refuses for being busy. */
 export function listPlacementDays(
   input: PlacementInput,
   snapshot: ScheduleSnapshot,
   search: SlotSearch = {}
 ): PlacementDay[] {
   const reserved = search.reserved ?? new Map<IsoDate, number>()
+  const placed = search.placed
+  if (placed?.size) snapshot = { ...snapshot, items: snapshot.items.map((i) => (placed.has(i.id) ? { ...i, scheduledDate: placed.get(i.id)! } : i)) }
+  // Reserved sessions without a known item count as a default-size task; placed items are already in the snapshot.
+  const reservedMinutes = (d: IsoDate) => (placed ? 0 : (reserved.get(d) ?? 0) * DEFAULT_ITEM_MINUTES)
   const from = search.from && search.from > snapshot.today ? search.from : snapshot.today
   const until = lastSearchDate(input, snapshot, search, from)
   const own = input.itemId != null ? snapshot.items.find((i) => i.id === input.itemId) : undefined
-  const revisionDays = new Set(snapshot.items.filter((i) => i.id !== input.itemId && isRevisionItem(i)).map((i) => i.scheduledDate))
+  const oneSubject = oneSubjectPerDay(snapshot)
+  const minutes = own?.estMinutes ?? input.minutes ?? DEFAULT_ITEM_MINUTES
   const out: PlacementDay[] = []
+  const rules = snapshot.rules ?? []
 
   for (let d = from; d <= until; d = addDays(d, 1)) {
     if (search.maxPerDay != null && (reserved.get(d) ?? 0) >= search.maxPerDay) continue
     if (!checkPlacement(input, d, snapshot).ok) continue
-    const ownMinutes = own && own.status === 'pending' && own.scheduledDate === d ? (own.estMinutes ?? DEFAULT_ITEM_MINUTES) : 0
+    let ruleRank = 0
+    const task: RuleTask = {
+      id: own?.id,
+      subject: own?.subject ?? examById(input.examId, snapshot.exams)?.subject ?? input.subject ?? '',
+      topic: own?.topicOrSection ?? input.topic ?? '',
+      category: input.category,
+      minutes,
+      date: own?.scheduledDate ?? d,
+      examId: input.examId
+    }
+    if (rules.length) {
+      const ctx = buildContext(task, d, snapshot)
+      ctx.day.minutes += reservedMinutes(d)
+      const match = matchRules(ctx, rules)
+      if (match.never.length) continue
+      ruleRank = match.avoid.length ? 1 : match.prefer.length ? -1 : 0
+    }
+    const ownMinutes = own && own.status === 'pending' && own.scheduledDate === d ? minutes : 0
+    const loadMinutes = dayLoadMinutes(d, snapshot) - ownMinutes + reservedMinutes(d)
     const budgetMinutes = dayBudgetMinutes(d, snapshot)
-    out.push({
-      date: d,
-      loadMinutes: dayLoadMinutes(d, snapshot) - ownMinutes + (reserved.get(d) ?? 0) * DEFAULT_ITEM_MINUTES,
-      budgetMinutes,
-      rest: budgetMinutes === 0,
-      revisionDay: input.category === 'exam_prep' && revisionDays.has(d)
-    })
+    const company = companyFor(task, occupantsOn(d, snapshot))
+    const factors: DayFactors = {
+      ...company,
+      revisionDay: input.category === 'exam_prep' && d === search.reserveDate ? 'own' : company.revisionDay,
+      rest: isNoStudyDay(d, snapshot),
+      otherExam: input.category === 'exam_prep' && isReservedForOtherExam(d, input.examId, snapshot),
+      ruleRank,
+      over: Math.max(0, loadMinutes + minutes - budgetMinutes)
+    }
+    out.push({ date: d, loadMinutes, budgetMinutes, ...factors, key: dayKey(factors, oneSubject, search.newSession) })
   }
   return out
 }
 
-/**
- * Best date for an item: the earliest day under budget; if every allowed day would go over, the least overloaded one.
- * Rest days and revision days are the last resort. Null only when no date is allowed at all.
- */
+/** Best date for an item: the best-ranked allowed day, the earliest one on a tie. Null only when no date is allowed at all. */
 export function findFirstFreeDate(
   input: PlacementInput,
   snapshot: ScheduleSnapshot,
   search: SlotSearch = {}
 ): IsoDate | null {
-  const est = (input.itemId != null ? snapshot.items.find((i) => i.id === input.itemId)?.estMinutes : undefined) ?? DEFAULT_ITEM_MINUTES
-  let best: { date: IsoDate; key: [number, number, number, number] } | null = null
+  let best: PlacementDay | null = null
   for (const d of listPlacementDays(input, snapshot, search)) {
-    const over = Math.max(0, d.loadMinutes + est - d.budgetMinutes)
-    const key: [number, number, number, number] = [d.rest ? 1 : 0, d.revisionDay ? 1 : 0, over > 0 ? 1 : 0, over]
-    if (!best || compareKey(key, best.key) < 0) best = { date: d.date, key }
+    if (!best || compareKeys(d.key, best.key) < 0) best = d
   }
   return best?.date ?? null
-}
-
-function compareKey(a: number[], b: number[]): number {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!
-  return 0
 }
 
 export function reserve(reserved: Map<IsoDate, number>, date: IsoDate): void {

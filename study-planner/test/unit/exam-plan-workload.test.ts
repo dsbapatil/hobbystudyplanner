@@ -44,7 +44,7 @@ describe('distributeTopics (workload-aware)', () => {
     expect(d.items[0]!.scheduledDate).toBe('2026-12-14')
   })
   it('spreads over the period and keeps dates chronological', () => {
-    const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, snap())
+    const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, snap({ defaultSlots: { oneSubjectPerDay: 0 } }))
     expect(d.items.map((i) => i.scheduledDate)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'])
     expect(d.items.map((i) => i.topicOrSection)).toEqual(['A', 'B', 'C', 'D'])
   })
@@ -114,22 +114,24 @@ describe('AI plan', () => {
     }
     const mixed = validateAiPlan({ items: [{ index: 0, date: '2026-12-16' }, { index: 1, date: '2026-12-19' }], summary: 's' }, input, s)
     expect(mixed.source).toBe('mixed')
-    expect(mixed.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).toBe('2026-12-16')
+    const cells = mixed.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate!
+    expect(cells > '2026-12-14' && cells < '2026-12-18').toBe(true)
     const restDate = validateAiPlan({ items: [{ index: 0, date: '2026-12-14' }], summary: 's' }, input, s)
     expect(restDate.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).not.toBe('2026-12-14')
   })
 
-  it('keeps AI dates on busy days (the budget is soft)', () => {
+  it('keeps AI dates that have room and moves one off a full day', () => {
     const busy = snap({ items: heavy('2026-12-15', 3) })
     const r = validateAiPlan({ items: [{ index: 0, date: '2026-12-15' }, { index: 1, date: '2026-12-16' }, { index: 2, date: '2026-12-16' }], summary: 's' }, input, busy)
-    expect(r.source).toBe('ai')
-    expect(r.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).toBe('2026-12-15')
+    expect(r.draft.items.find((i) => i.topicOrSection === 'Cells')!.scheduledDate).not.toBe('2026-12-15')
   })
 
-  it('accepts several AI topics on one day (no item cap)', () => {
-    const three = { ...EXAM, topics: ['a', 'b', 'c', 'd'].map((name) => ({ name })) }
+  it('splits topics the AI put on one day into sessions of two', () => {
+    const three = { ...EXAM, topics: ['a', 'b', 'c', 'd'].map((name) => ({ name, estMinutes: 30 })) }
     const r = validateAiPlan({ items: three.topics.map((_, index) => ({ index, date: '2026-12-14' })), summary: null }, three, snap())
-    expect(r.draft.items.filter((i) => i.scheduledDate === '2026-12-14')).toHaveLength(4)
+    const perDay = new Map<string, number>()
+    for (const i of r.draft.items.filter((i) => three.topics.some((t) => t.name === i.topicOrSection))) perDay.set(i.scheduledDate!, (perDay.get(i.scheduledDate!) ?? 0) + 1)
+    expect([...perDay.values()]).toEqual([2, 2])
   })
 
   it('falls back completely when the model throws or returns junk', async () => {

@@ -127,3 +127,114 @@ ALTER TABLE agent_issues ADD COLUMN IF NOT EXISTS student_message TEXT;
 ALTER TABLE agent_issues ADD COLUMN IF NOT EXISTS levi_reply TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_agent_issues_created_at ON agent_issues (created_at DESC);
+
+-- Agent harness (server/harness): chat sessions and their turns. Deleted with the profile.
+CREATE TABLE IF NOT EXISTS agent_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
+  state JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_turns (
+  session_id UUID NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  turn_index INT NOT NULL,
+  user_text TEXT NOT NULL,
+  reply TEXT NOT NULL,
+  contents JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (session_id, turn_index)
+);
+
+ALTER TABLE agent_turns ADD COLUMN IF NOT EXISTS tool_results JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- App-wide switches, e.g. agent_debug (npm run agent:debug -- on|off).
+CREATE TABLE IF NOT EXISTS app_config (
+  key VARCHAR(64) PRIMARY KEY,
+  value JSONB NOT NULL
+);
+
+INSERT INTO app_config (key, value) VALUES ('agent_debug', 'false'::jsonb) ON CONFLICT (key) DO NOTHING;
+
+-- Only written while agent_debug is on. Deleted together with its chat.
+CREATE TABLE IF NOT EXISTS agent_debug_logs (
+  id BIGSERIAL PRIMARY KEY,
+  session_id UUID NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
+  turn_index INT NOT NULL,
+  step INT NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  data JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_debug_logs_session ON agent_debug_logs (session_id, turn_index);
+
+-- Activities that make a day lighter for studying: weekly (weekday, 0 = Sunday) or on one date.
+CREATE TABLE IF NOT EXISTS commitments (
+  id SERIAL PRIMARY KEY,
+  profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
+  name VARCHAR(64) NOT NULL,
+  minutes INT NOT NULL CHECK (minutes BETWEEN 15 AND 720),
+  weekday INT CHECK (weekday BETWEEN 0 AND 6),
+  date DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK ((weekday IS NULL) <> (date IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_commitments_profile ON commitments (profile_id);
+
+-- Topics, exam scope and agenda rules (spec 6.1.1, additive first pass).
+CREATE TABLE IF NOT EXISTS topics (
+  id SERIAL PRIMARY KEY,
+  profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
+  subject VARCHAR(64) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  study_note TEXT NOT NULL DEFAULT ''
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_topics_unique ON topics (profile_id, lower(subject), lower(name));
+
+CREATE TABLE IF NOT EXISTS exam_topics (
+  exam_id INT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+  topic_id INT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+  PRIMARY KEY (exam_id, topic_id)
+);
+
+CREATE TABLE IF NOT EXISTS agenda_rules (
+  id SERIAL PRIMARY KEY,
+  profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
+  action VARCHAR(8) NOT NULL CHECK (action IN ('never', 'avoid', 'prefer')),
+  condition VARCHAR(500) NOT NULL,
+  remark VARCHAR(240) NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agenda_rules_profile ON agenda_rules (profile_id);
+
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS topic_id INT REFERENCES topics(id) ON DELETE SET NULL;
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE calendar_days ADD COLUMN IF NOT EXISTS remark VARCHAR(120) NOT NULL DEFAULT '';
+
+-- Backfill (idempotent). Keep in step with syncTopicQueries in server/utils/mutations.ts.
+INSERT INTO topics (profile_id, subject, name)
+SELECT DISTINCT ON (s.profile_id, lower(s.subject), lower(s.topic_or_section)) s.profile_id, s.subject, s.topic_or_section
+FROM study_items s
+WHERE NOT EXISTS (
+  SELECT 1 FROM topics t
+  WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
+)
+ORDER BY s.profile_id, lower(s.subject), lower(s.topic_or_section), s.id
+ON CONFLICT DO NOTHING;
+
+UPDATE study_items s SET topic_id = t.id
+FROM topics t
+WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
+  AND s.topic_id IS DISTINCT FROM t.id;
+
+INSERT INTO exam_topics (exam_id, topic_id)
+SELECT DISTINCT s.exam_id, s.topic_id
+FROM study_items s
+WHERE s.exam_id IS NOT NULL AND s.topic_id IS NOT NULL
+ON CONFLICT DO NOTHING;

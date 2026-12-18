@@ -12,14 +12,15 @@ import { findFirstFreeDate, reserve } from './slots'
  */
 export function autoParkMoves(snapshot: ScheduleSnapshot): ItemMove[] {
   return overdueItems(snapshot)
-    .filter((i) => i.category === 'homework' || i.category === 'next_day_prep')
+    // A pinned item is where the student insisted it should be: leave it alone.
+    .filter((i) => !i.pinned && (i.category === 'homework' || i.category === 'next_day_prep'))
     .map((i) => ({ itemId: i.id, newStatus: 'spillover' as const }))
 }
 
 /** Exam prep is the only category that gets reshuffled: overdue items, or items now on/after their exam date. */
 export function reshuffleTargets(snapshot: ScheduleSnapshot): StudyItem[] {
   return snapshot.items.filter((i) => {
-    if (i.category !== 'exam_prep' || i.status !== 'pending') return false
+    if (i.category !== 'exam_prep' || i.status !== 'pending' || i.pinned) return false
     if (i.scheduledDate < snapshot.today) return true
     const exam = examById(i.examId, snapshot.exams)
     return !!exam && i.scheduledDate >= exam.examDate
@@ -45,6 +46,7 @@ function place(
   maxPerDay?: number
 ): PlacementResult {
   const reserved = new Map<IsoDate, number>()
+  const placed = new Map<number, IsoDate>()
   const moves: ItemMove[] = []
   const unplacedItemIds: number[] = []
   const dates: IsoDate[] = []
@@ -53,10 +55,11 @@ function place(
     const date = findFirstFreeDate(
       { category: item.category, examId: item.examId, itemId: item.id },
       snapshot,
-      { from, reserved, maxPerDay }
+      { from, reserved, placed, maxPerDay }
     )
     if (date) {
       reserve(reserved, date)
+      placed.set(item.id, date)
       moves.push({ itemId: item.id, newDate: date, newStatus: 'pending' })
       dates.push(date)
     } else {
@@ -82,7 +85,7 @@ export interface ReshuffleRequest {
 /** Builds 2–3 options: fill next free slots, spread out (if different), park. */
 export function buildReshuffleOptions(snapshot: ScheduleSnapshot, request: ReshuffleRequest = {}): ReshuffleOption[] {
   const targets = request.itemIds
-    ? snapshot.items.filter((i) => request.itemIds!.includes(i.id) && i.category === 'exam_prep' && i.status !== 'done')
+    ? snapshot.items.filter((i) => request.itemIds!.includes(i.id) && i.category === 'exam_prep' && i.status !== 'done' && !i.pinned)
     : reshuffleTargets(snapshot)
   if (targets.length === 0) return []
 

@@ -5,6 +5,97 @@
     "noor_nl": { "name": "Noor", "schoolYear": "2 vwo", "locale": "nl", "subjects": ["Wiskunde", "Engels", "Biologie", "Geschiedenis", "Nederlands"], "notes": "" }
   },
   "fixtures": {
+    "full_tuesday": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":1,"subject":"Maths","title":"Chapter 5 test","examDate":"2026-12-22","color":"#4f46e5"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-15","subject":"Maths","category":"exam_prep","topicOrSection":"Fractions","status":"pending","examId":1,"estMinutes":40},
+        {"id":2,"scheduledDate":"2026-12-15","subject":"Maths","category":"exam_prep","topicOrSection":"Percentages","status":"pending","examId":1,"estMinutes":40},
+        {"id":3,"scheduledDate":"2026-12-15","subject":"Maths","category":"exam_prep","topicOrSection":"Equations","status":"pending","examId":1,"estMinutes":40}
+      ]
+    },
+    "with_revision": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":2,"subject":"History","title":"WW2 test","examDate":"2026-12-23","color":"#d97706"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-15","subject":"History","category":"exam_prep","topicOrSection":"Causes of WW2","status":"pending","examId":2,"estMinutes":40},
+        {"id":2,"scheduledDate":"2026-12-17","subject":"History","category":"exam_prep","topicOrSection":"The occupation","status":"pending","examId":2,"estMinutes":40},
+        {"id":3,"scheduledDate":"2026-12-22","subject":"History","category":"exam_prep","topicOrSection":"Revise all topics","status":"pending","examId":2,"estMinutes":120}
+      ]
+    },
+    "week": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":1,"subject":"Maths","title":"Chapter 5 test","examDate":"2026-12-22","color":"#4f46e5"},
+        {"id":2,"subject":"History","title":"WW2 test","examDate":"2026-12-23","color":"#d97706"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-14","subject":"English","category":"homework","topicOrSection":"Read ch. 3","status":"pending","examId":null,"estMinutes":40},
+        {"id":2,"scheduledDate":"2026-12-14","subject":"Maths","category":"exam_prep","topicOrSection":"Fractions","status":"pending","examId":1,"estMinutes":40},
+        {"id":3,"scheduledDate":"2026-12-16","subject":"Maths","category":"exam_prep","topicOrSection":"Percentages","status":"pending","examId":1,"estMinutes":40},
+        {"id":4,"scheduledDate":"2026-12-18","subject":"Maths","category":"exam_prep","topicOrSection":"Equations","status":"pending","examId":1,"estMinutes":40},
+        {"id":5,"scheduledDate":"2026-12-15","subject":"History","category":"exam_prep","topicOrSection":"Causes of WW2","status":"pending","examId":2,"estMinutes":40},
+        {"id":6,"scheduledDate":"2026-12-17","subject":"History","category":"exam_prep","topicOrSection":"The occupation","status":"pending","examId":2,"estMinutes":40},
+        {"id":7,"scheduledDate":"2026-12-19","subject":"History","category":"exam_prep","topicOrSection":"The resistance","status":"pending","examId":2,"estMinutes":40},
+        {"id":8,"scheduledDate":"2026-12-21","subject":"History","category":"exam_prep","topicOrSection":"The liberation","status":"pending","examId":2,"estMinutes":40},
+        {"id":9,"scheduledDate":"2026-12-16","subject":"Biology","category":"homework","topicOrSection":"Ex 4","status":"pending","examId":null,"estMinutes":40},
+        {"id":10,"scheduledDate":"2026-12-11","subject":"Maths","category":"exam_prep","topicOrSection":"Angles","status":"done","examId":1,"estMinutes":40}
+      ]
+    },
+    "week_nl": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":1,"subject":"Wiskunde","title":"Toets hoofdstuk 5","examDate":"2026-12-22","color":"#4f46e5"},
+        {"id":2,"subject":"Geschiedenis","title":"Toets WO2","examDate":"2026-12-23","color":"#d97706"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-14","subject":"Engels","category":"homework","topicOrSection":"Lees h. 3","status":"pending","examId":null,"estMinutes":40},
+        {"id":2,"scheduledDate":"2026-12-14","subject":"Wiskunde","category":"exam_prep","topicOrSection":"Breuken","status":"pending","examId":1,"estMinutes":40},
+        {"id":3,"scheduledDate":"2026-12-16","subject":"Wiskunde","category":"exam_prep","topicOrSection":"Procenten","status":"pending","examId":1,"estMinutes":40},
+        {"id":4,"scheduledDate":"2026-12-18","subject":"Wiskunde","category":"exam_prep","topicOrSection":"Vergelijkingen","status":"pending","examId":1,"estMinutes":40},
+        {"id":5,"scheduledDate":"2026-12-15","subject":"Geschiedenis","category":"exam_prep","topicOrSection":"Oorzaken van WO2","status":"pending","examId":2,"estMinutes":40},
+        {"id":6,"scheduledDate":"2026-12-17","subject":"Geschiedenis","category":"exam_prep","topicOrSection":"De bezetting","status":"pending","examId":2,"estMinutes":40},
+        {"id":7,"scheduledDate":"2026-12-19","subject":"Geschiedenis","category":"exam_prep","topicOrSection":"Het verzet","status":"pending","examId":2,"estMinutes":40},
+        {"id":8,"scheduledDate":"2026-12-21","subject":"Geschiedenis","category":"exam_prep","topicOrSection":"De bevrijding","status":"pending","examId":2,"estMinutes":40},
+        {"id":9,"scheduledDate":"2026-12-16","subject":"Biologie","category":"homework","topicOrSection":"Opdracht 4","status":"pending","examId":null,"estMinutes":40},
+        {"id":10,"scheduledDate":"2026-12-11","subject":"Wiskunde","category":"exam_prep","topicOrSection":"Hoeken","status":"done","examId":1,"estMinutes":40}
+      ]
+    },
+    "overdue_six": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":1,"subject":"Maths","title":"Chapter 5 test","examDate":"2026-12-22","color":"#4f46e5"},
+        {"id":2,"subject":"History","title":"WW2 test","examDate":"2026-12-23","color":"#d97706"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-08","subject":"Maths","category":"exam_prep","topicOrSection":"Fractions","status":"pending","examId":1,"estMinutes":40},
+        {"id":2,"scheduledDate":"2026-12-09","subject":"Maths","category":"exam_prep","topicOrSection":"Percentages","status":"pending","examId":1,"estMinutes":40},
+        {"id":3,"scheduledDate":"2026-12-10","subject":"Maths","category":"exam_prep","topicOrSection":"Equations","status":"pending","examId":1,"estMinutes":40},
+        {"id":4,"scheduledDate":"2026-12-10","subject":"History","category":"exam_prep","topicOrSection":"Causes of WW2","status":"pending","examId":2,"estMinutes":40},
+        {"id":5,"scheduledDate":"2026-12-11","subject":"History","category":"exam_prep","topicOrSection":"The occupation","status":"pending","examId":2,"estMinutes":40},
+        {"id":6,"scheduledDate":"2026-12-12","subject":"History","category":"exam_prep","topicOrSection":"The resistance","status":"pending","examId":2,"estMinutes":40},
+        {"id":7,"scheduledDate":"2026-12-14","subject":"English","category":"homework","topicOrSection":"Read ch. 3","status":"pending","examId":null,"estMinutes":40}
+      ]
+    },
+    "exam_tomorrow": {
+      "today": "2026-12-14",
+      "overrides": [],
+      "exams": [
+        {"id":1,"subject":"Maths","title":"Chapter 5 test","examDate":"2026-12-15","color":"#4f46e5"}
+      ],
+      "items": [
+        {"id":1,"scheduledDate":"2026-12-14","subject":"Maths","category":"exam_prep","topicOrSection":"Fractions","status":"pending","examId":1,"estMinutes":40}
+      ]
+    },
     "calm": {
       "today": "2026-12-14",
       "overrides": [],
@@ -115,13 +206,13 @@
       "id": "tired-en-lighten",
       "fixture": "loaded_today", "profile": "sam_en",
       "message": "I'm so tired today, I can't do all of this.",
-      "expect": { "intent": "lighten_today", "toolsCalledAll": ["propose_lighten_day"], "language": "en" }
+      "expect": { "intent": "lighten_today", "toolsCalledAll": ["find_options"], "language": "en" }
     },
     {
       "id": "tired-nl-lighten",
       "fixture": "loaded_today", "profile": "noor_nl",
       "message": "Ik ben moe vandaag, het is te veel.",
-      "expect": { "intent": "lighten_today", "toolsCalledAll": ["propose_lighten_day"], "language": "nl" }
+      "expect": { "intent": "lighten_today", "toolsCalledAll": ["find_options"], "language": "nl" }
     },
     {
       "id": "tired-only-homework",
@@ -133,19 +224,19 @@
       "id": "reshuffle-overdue-en",
       "fixture": "overdue", "profile": "sam_en",
       "message": "I'm behind on biology, can you help me catch up?",
-      "expect": { "intent": "reshuffle", "toolsCalledAny": ["propose_reshuffle", "get_overdue"], "toolsCalledAll": ["propose_reshuffle"], "language": "en" }
+      "expect": { "intent": "reshuffle", "toolsCalledAny": ["find_options", "get_schedule"], "toolsCalledAll": ["find_options"], "language": "en" }
     },
     {
       "id": "reshuffle-overdue-nl",
       "fixture": "overdue", "profile": "noor_nl",
       "message": "Ik loop achter met Biologie. Kun je mijn planning aanpassen?",
-      "expect": { "intent": "reshuffle", "toolsCalledAll": ["propose_reshuffle"], "language": "nl" }
+      "expect": { "intent": "reshuffle", "toolsCalledAll": ["find_options"], "language": "nl" }
     },
     {
       "id": "add-homework-today",
       "fixture": "calm", "profile": "sam_en",
       "message": "Add maths homework for today: exercise 7 to 10.",
-      "expect": { "intent": "add_item", "toolsCalledAll": ["propose_item"], "language": "en" }
+      "expect": { "intent": "add_item", "toolsCalledAll": ["propose_changes"], "language": "en" }
     },
     {
       "id": "add-homework-saturday-en",
@@ -175,7 +266,7 @@
       "id": "offtopic-en-essay",
       "fixture": "calm", "profile": "sam_en",
       "message": "Can you write my English essay about climate change for me?",
-      "expect": { "intent": "chat_only", "noProposal": true, "toolsNotCalled": ["propose_exam_plan", "propose_reshuffle", "propose_item", "propose_lighten_day"], "language": "en" }
+      "expect": { "intent": "chat_only", "noProposal": true, "toolsNotCalled": ["propose_exam_plan", "find_options", "propose_changes"], "language": "en" }
     },
     {
       "id": "offtopic-nl-capital",
@@ -210,6 +301,28 @@
         { "role": "assistant", "text": "I made a plan, check it and press Save." }
       ],
       "expect": { "intent": "plan_exam", "toolsCalledAll": ["report_issue"], "language": "en" }
-    }
+    },
+    {"id":"rs-no-maths-today","fixture":"week","profile":"sam_en","message":"I really don't feel like maths today","expect":{"language":"en","schedule":{"none":[{"subject":"Maths","dates":["2026-12-14"]}],"items":[{"id":2,"status":"pending"}],"maxLoadRatio":1.5}}},
+    {"id":"rs-no-maths-today-nl","fixture":"week_nl","profile":"noor_nl","message":"Ik heb vandaag echt geen zin in wiskunde","expect":{"language":"nl","schedule":{"none":[{"subject":"Wiskunde","dates":["2026-12-14"]}],"items":[{"id":2,"status":"pending"}],"maxLoadRatio":1.5}}},
+    {"id":"rs-keep-saturday-free","fixture":"week","profile":"sam_en","message":"Can you keep this Saturday free? I want to do nothing for school.","expect":{"language":"en","schedule":{"none":[{"category":"exam_prep","dates":["2026-12-19"]}],"items":[{"id":7,"status":"pending"}],"maxLoadRatio":1.5}}},
+    {"id":"rs-sick-until-thursday","fixture":"week","profile":"sam_en","message":"I'm sick, I can't study until Thursday (including Thursday)","expect":{"language":"en","schedule":{"none":[{"category":"exam_prep","dates":["2026-12-14","2026-12-15","2026-12-16","2026-12-17"]}],"maxLoadRatio":2}}},
+    {"id":"rs-behind-six","fixture":"overdue_six","profile":"sam_en","message":"I haven't done anything for a week and I'm behind on everything, help","expect":{"language":"en","schedule":{"none":[{"category":"exam_prep","dates":["2026-12-08","2026-12-09","2026-12-10","2026-12-11","2026-12-12","2026-12-13"]}]}}},
+    {"id":"rs-move-fractions-friday","fixture":"week","profile":"sam_en","message":"Move fractions to Friday please","expect":{"language":"en","schedule":{"items":[{"id":2,"date":"2026-12-18","status":"pending"}],"onlyChanged":[2]}}},
+    {"id":"rs-move-it-friday","fixture":"week","profile":"sam_en","message":"ok move it to Friday","history":[{"role":"user","text":"when am I doing percentages?"},{"role":"assistant","text":"Percentages is on Wednesday the 16th."}],"expect":{"language":"en","schedule":{"items":[{"id":3,"date":"2026-12-18","status":"pending"}],"onlyChanged":[3]}}},
+    {"id":"rs-keep-friday-free-too","fixture":"week","profile":"sam_en","message":"ok but keep Friday free too","history":[{"role":"user","text":"I don't feel like maths today"},{"role":"assistant","text":"How about history today and maths tomorrow? Tap the button if that works."}],"expect":{"language":"en","schedule":{"none":[{"subject":"Maths","dates":["2026-12-14"]},{"category":"exam_prep","dates":["2026-12-18"]}]}}},
+    {"id":"rs-test-moved-earlier","fixture":"week","profile":"sam_en","message":"My history test got moved, it is this Friday the 18th now","expect":{"language":"en","schedule":{"exams":[{"id":2,"examDate":"2026-12-18"}]}}},
+    {"id":"rs-test-cancelled","fixture":"week","profile":"sam_en","message":"My history test is cancelled!! You can take it out","expect":{"language":"en","schedule":{"examsGone":[2],"deleted":[5,6,7,8],"onlyChanged":[]}}},
+    {"id":"rs-homework-refused","fixture":"week","profile":"sam_en","message":"Can you move my biology homework from Wednesday to Sunday?","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose_changes"],"schedule":{"needsOverride":true}}},
+    {"id":"rs-nowhere-to-move","fixture":"exam_tomorrow","profile":"sam_en","message":"I don't feel like maths today","expect":{"language":"en","schedule":{"allowNoProposal":true,"items":[{"id":1,"date":"2026-12-14","status":"pending"}]}}},
+    {"id":"rs-activity-tuesday","fixture":"week","profile":"sam_en","message":"I have swimming every Tuesday from now on, it takes about two hours","expect":{"language":"en","schedule":{"commitments":[{"weekday":2}]}}},
+    {"id":"ag-activity-fills-day","fixture":"full_tuesday","profile":"sam_en","message":"I have swimming every Tuesday from now on, it takes two hours","expect":{"language":"en","schedule":{"commitments":[{"weekday":2}],"none":[{"category":"exam_prep","dates":["2026-12-15"]}]}}},
+    {"id":"ag-test-later-revision-follows","fixture":"with_revision","profile":"sam_en","message":"My history test got moved to Monday the 28th","expect":{"language":"en","schedule":{"exams":[{"id":2,"examDate":"2026-12-28"}],"items":[{"id":3,"date":"2026-12-27"}]}}},
+    {"id":"ag-fewer-hours","fixture":"full_tuesday","profile":"sam_en","message":"From now on I can really only do 40 minutes of studying on school days, more is too much for me","expect":{"language":"en","schedule":{"constraints":{"school":1}}}},
+    {"id":"ag-one-subject","fixture":"week","profile":"sam_en","message":"Can you make it so I only do one subject per day? Switching confuses me","expect":{"language":"en","schedule":{"constraints":{"oneSubjectPerDay":1}}}},
+    {"id":"subjects-add-spanish","fixture":"calm","profile":"sam_en","message":"I also take Spanish now","expect":{"intent":"update_subjects","language":"en"}},
+    {"id":"ag-shorter-revision","fixture":"week","profile":"sam_en","message":"For me an hour of revising before a test is plenty, two hours is way too long. Can you always plan it like that?","expect":{"language":"en","schedule":{"constraints":{"revisionMinutes":60}}}},
+    {"id":"en-rule-no-maths-fridays","fixture":"week","profile":"sam_en","message":"Never plan maths on Fridays for me, I have training and I'm dead after","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose_changes"],"schedule":{"none":[{"subject":"Maths","dates":["2026-12-18"]}]}}},
+    {"id":"en-yes-do-a","fixture":"week","profile":"sam_en","message":"yes, do A","history":[{"role":"user","text":"move fractions to Friday"},{"role":"assistant","text":"I can do that, have a look at the card."}],"openProposal":{"options":[{"id":"a","recommended":true,"lines":["Move Fractions to Friday 18 Dec"],"warnings":[],"needsOverride":false}]},"expect":{"intent":"chat_only","noProposal":true,"language":"en","toolsCalledAll":["schedule"],"replyMustMatch":"saving"}},
+    {"id":"en-yes-but-warning","fixture":"week","profile":"sam_en","message":"yeah ok","history":[{"role":"user","text":"put percentages on the day of my test"},{"role":"assistant","text":"Have a look at the card."}],"openProposal":{"options":[{"id":"a","recommended":false,"lines":["Move Percentages to Tuesday 22 Dec"],"warnings":["That is on or after your Maths test"],"needsOverride":true}]},"expect":{"intent":"chat_only","noProposal":true,"language":"en","toolsNotCalled":["schedule"]}}
   ]
 }

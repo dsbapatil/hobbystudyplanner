@@ -13,8 +13,8 @@ if (!url) {
 
 const keepProfile = process.argv.includes('--keep-profile')
 const dropTables = keepProfile
-  ? ['study_items', 'exams', 'calendar_days']
-  : ['study_items', 'exams', 'calendar_days', 'student_memories', 'student_profile']
+  ? ['exam_topics', 'study_items', 'topics', 'exams', 'calendar_days']
+  : ['exam_topics', 'study_items', 'topics', 'exams', 'calendar_days', 'agenda_rules', 'student_memories', 'student_profile']
 
 const sql = neon(url)
 const schemaFile = new URL('../server/db/schema.sql', import.meta.url)

@@ -12,7 +12,7 @@ export type ItemCategory = 'homework' | 'next_day_prep' | 'exam_prep'
  * spillover = parked on the catch-up list; keeps its date for history, uses no slot
  *
  * Category rules:
- * homework      = fixed to its day (never moved or reshuffled); school days and weekends (not vacation)
+ * homework      = fixed to its day (never moved or reshuffled); any day type
  * next_day_prep = optional; school days and weekends (not vacation); never needed for "day complete"
  * exam_prep     = any day, strictly before its exam; the only category that is reshuffled
  */
@@ -44,10 +44,40 @@ export interface StudyItem {
   notes: string
   /** Estimated study time in minutes (15..240). Used for workload-aware planning. */
   estMinutes: number
+  /** The student overrode a rule for this task: the scheduling engine leaves it alone. */
+  pinned?: boolean
 }
 
-/** Optional per-day-type default study slot caps (e.g. { school: 2, weekend: 4 }). Missing keys fall back to DAILY_SLOT_CAP. */
-export type DefaultSlots = Partial<Record<DayType, number>>
+export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+export type WeekdayKey = (typeof WEEKDAY_KEYS)[number]
+
+/**
+ * How many ~40-minute sessions a day usually holds, per day type and optionally per weekday
+ * (e.g. { school: 2, weekend: 4, mon: 1 }). A guideline, except 0 which means "no studying".
+ */
+export type DefaultSlots = Partial<Record<DayType | WeekdayKey, number>> & {
+  /** Length of the revision session before a test, in minutes. Default 120. */
+  revisionMinutes?: number
+  /** 1 = this student prefers one subject per day when the engine reshuffles. */
+  oneSubjectPerDay?: number
+}
+
+/**
+ * The per-student settings the scheduling engine runs on. Stored together as `defaultSlots`,
+ * so everything that already receives the snapshot gets them.
+ */
+export type EngineConstraints = DefaultSlots
+
+/** Something that takes part of a day: swimming every Tuesday, a playdate on the 18th. */
+export interface Commitment {
+  id: number
+  name: string
+  /** How much study time it takes away. */
+  minutes: number
+  /** 0 = Sunday … 6 = Saturday, for a weekly activity. Exactly one of weekday / date is set. */
+  weekday: number | null
+  date: IsoDate | null
+}
 
 export const MEMORY_CATEGORIES = ['preference', 'strength', 'difficulty', 'like', 'dislike', 'schedule'] as const
 export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number]
@@ -67,6 +97,9 @@ export interface ScheduleSnapshot {
   items: StudyItem[]
   /** Optional student-preferred default slot caps per day type (school / weekend / vacation). */
   defaultSlots?: DefaultSlots
+  commitments?: Commitment[]
+  /** The student's own scheduling rules (agenda_rules rows). `condition` is a rule expression, see spec 6.1.3. */
+  rules?: { id: number; action: 'never' | 'avoid' | 'prefer'; condition: string; remark: string }[]
 }
 
 /** Computed view of a single day. */
@@ -131,8 +164,10 @@ export interface DraftStudyItem {
   estMinutes?: number
 }
 
-/** Existing exam prep that moves off a revision day when the exam is saved. */
+/** Existing exam prep that moves when the exam is saved: off its revision day, or to keep one subject per day. */
 export interface DisplacedMove {
+  /** `regroup` = moved to free a day for the new exam's subject. Absent = it was on the revision day. */
+  reason?: 'regroup'
   itemId: number
   subject: string
   topic: string
@@ -160,6 +195,11 @@ export type ProposedChange =
   | { op: 'delete_exam'; summary: string; examId: number }
   | { op: 'set_day'; summary: string; startDate: IsoDate; endDate: IsoDate; dayType?: DayType; maxSlots?: number }
   | { op: 'rename_subject'; summary: string; from: string; to: string }
+  | { op: 'add_commitment'; summary: string; commitment: { name: string; minutes: number; weekday: number | null; date: IsoDate | null } }
+  | { op: 'delete_commitment'; summary: string; commitmentId: number }
+  | { op: 'set_constraints'; summary: string; constraints: EngineConstraints }
+  | { op: 'set_rule'; summary: string; action: 'never' | 'avoid' | 'prefer'; condition: string; remark: string }
+  | { op: 'remove_rule'; summary: string; ruleId: number }
 
 // ---------- Surface (dynamic UI) ----------
 
@@ -248,5 +288,5 @@ export type SurfaceEvent =
 
 // ---------- API envelope ----------
 
-/** `index` is set by /api/changes/apply: position of the change that failed. */
+/** `index` is set by /api/agenda/schedule: position of the change that failed. */
 export type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: string; index?: number }

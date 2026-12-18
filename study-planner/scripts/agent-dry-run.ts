@@ -49,9 +49,9 @@ async function main() {
 
   const progress = executeTool('get_progress', {}, ctx).result
   const exams = executeTool('get_exams', {}, ctx).result
-  const overdue = executeTool('get_overdue', {}, ctx).result
+  const overdue = (executeTool('get_schedule', {}, ctx).result as { overdue?: unknown }).overdue
   const firstExamId = snapshot.exams.find((e) => e.examDate >= snapshot.today)?.id
-  const examScope = firstExamId != null ? executeTool('get_exam_scope', { exam_id: firstExamId }, ctx).result : null
+  const examScope = firstExamId != null ? executeTool('get_exams', { exam_id: firstExamId }, ctx).result : null
 
   console.log(
     JSON.stringify(

@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import type { DefaultSlots, Locale, StudentMemory } from '#shared/types/planner'
 import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
-import { DAILY_SLOT_CAP } from '#shared/utils/rules'
+import { defaultSlotsFor } from '#shared/utils/rules'
 import { ApiError } from '~/composables/useApi'
 
 const { t, locale } = useI18n()
 const api = useApi()
-const { profile, snapshot, switchLocale, notify, saveProfile, renameSubject, removeMemory } = usePlanner()
+const { profile, snapshot, reload, switchLocale, notify, saveProfile, renameSubject, removeMemory, removeRule } = usePlanner()
 const { errorText } = useUiText()
+
+const rules = computed(() => snapshot.value?.rules?.filter((r) => r.remark.trim()) ?? [])
+const removingRule = ref(false)
+
+async function deleteRule(rule: { id: number; remark: string }) {
+  if (removingRule.value || !window.confirm(t('ui.profile.rules.confirm', { rule: rule.remark }))) return
+  removingRule.value = true
+  await removeRule(rule)
+  removingRule.value = false
+}
 
 const SUGGESTED_SUBJECTS: readonly string[] = DEFAULT_SUBJECTS
 
@@ -17,9 +27,10 @@ const form = reactive({
   locale: (locale.value === 'en' ? 'en' : 'nl') as Locale,
   subjects: [...DEFAULT_SUBJECTS] as string[],
   notes: '',
-  schoolSlots: DAILY_SLOT_CAP,
-  weekendSlots: DAILY_SLOT_CAP,
-  vacationSlots: DAILY_SLOT_CAP
+  schoolSlots: defaultSlotsFor('school'),
+  weekendSlots: defaultSlotsFor('weekend'),
+  vacationSlots: defaultSlotsFor('vacation'),
+  oneSubjectPerDay: true
 })
 const memories = ref<StudentMemory[]>([])
 const newSubject = ref('')
@@ -105,9 +116,10 @@ async function load() {
         locale: p.locale,
         subjects: p.subjects.length > 0 ? [...p.subjects] : [...DEFAULT_SUBJECTS],
         notes: p.notes,
-        schoolSlots: p.defaultSlots?.school ?? DAILY_SLOT_CAP,
-        weekendSlots: p.defaultSlots?.weekend ?? DAILY_SLOT_CAP,
-        vacationSlots: p.defaultSlots?.vacation ?? DAILY_SLOT_CAP
+        schoolSlots: p.defaultSlots?.school ?? defaultSlotsFor('school'),
+        weekendSlots: p.defaultSlots?.weekend ?? defaultSlotsFor('weekend'),
+        vacationSlots: p.defaultSlots?.vacation ?? defaultSlotsFor('vacation'),
+        oneSubjectPerDay: p.defaultSlots?.oneSubjectPerDay !== 0
       })
       memories.value = p.memories ? [...p.memories] : []
     } else {
@@ -134,10 +146,12 @@ async function save() {
   if (newSubject.value.trim()) addSubject()
   saving.value = true
   try {
-    const defaultSlots: DefaultSlots = {}
-    if (form.schoolSlots !== DAILY_SLOT_CAP) defaultSlots.school = form.schoolSlots
-    if (form.weekendSlots !== DAILY_SLOT_CAP) defaultSlots.weekend = form.weekendSlots
-    if (form.vacationSlots !== DAILY_SLOT_CAP) defaultSlots.vacation = form.vacationSlots
+    // Keep per-weekday limits (set through Levi); this form only edits the three day types.
+    const { school: _s, weekend: _w, vacation: _v, ...perWeekday } = profile.value?.defaultSlots ?? {}
+    const defaultSlots: DefaultSlots = { ...perWeekday, oneSubjectPerDay: form.oneSubjectPerDay ? 1 : 0 }
+    if (form.schoolSlots !== defaultSlotsFor('school')) defaultSlots.school = form.schoolSlots
+    if (form.weekendSlots !== defaultSlotsFor('weekend')) defaultSlots.weekend = form.weekendSlots
+    if (form.vacationSlots !== defaultSlotsFor('vacation')) defaultSlots.vacation = form.vacationSlots
     const saved = await saveProfile({
       name: form.name.trim(),
       schoolYear: form.schoolYear.trim(),
@@ -181,7 +195,11 @@ async function submitPin() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  // Opened directly: the schedule (which holds the study rules) may not be loaded yet.
+  if (!snapshot.value) reload().catch(() => {})
+})
 </script>
 
 <template>
@@ -287,6 +305,14 @@ onMounted(load)
         </div>
       </div>
 
+      <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+        <span>
+          <span class="block text-sm font-semibold">{{ t('ui.profile.oneSubject') }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t('ui.profile.oneSubjectHint') }}</span>
+        </span>
+        <input v-model="form.oneSubjectPerDay" type="checkbox" role="switch" class="size-6 shrink-0 accent-indigo-600" />
+      </label>
+
       <label class="block text-sm font-semibold">{{ t('ui.profile.notes') }}<textarea v-model="form.notes" class="input mt-1 min-h-24" :placeholder="t('ui.profile.notesHint')" /></label>
 
       <div v-if="!firstRun" class="space-y-2">
@@ -319,6 +345,16 @@ onMounted(load)
 
       <button class="btn btn-primary w-full" type="submit" :disabled="saving || !form.name.trim()">{{ t('ui.save') }}</button>
     </form>
+
+    <section v-if="!loading && !loadFailed && !firstRun && rules.length > 0" class="card mt-4 space-y-3">
+      <h2 class="text-lg font-bold">{{ t('ui.profile.rules.title') }}</h2>
+      <ul class="space-y-2">
+        <li v-for="r in rules" :key="r.id" class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 py-1 pl-3 pr-1 text-sm dark:bg-slate-800/70">
+          <span class="min-w-0 break-words py-2">{{ r.remark }}</span>
+          <button type="button" class="btn btn-soft !min-h-11 shrink-0 !px-3 text-xs" :disabled="removingRule" @click="deleteRule(r)">{{ t('ui.remove') }}</button>
+        </li>
+      </ul>
+    </section>
 
     <form v-if="!loading && !loadFailed && !firstRun" class="card mt-4 space-y-3" autocomplete="off" @submit.prevent="submitPin">
       <h2 class="text-lg font-bold">{{ t('ui.pin.changeTitle') }}</h2>

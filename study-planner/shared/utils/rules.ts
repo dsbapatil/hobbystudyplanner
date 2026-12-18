@@ -1,3 +1,4 @@
+import { WEEKDAY_KEYS } from '../types/planner'
 import type {
   CalendarDayOverride,
   DayInfo,
@@ -14,8 +15,13 @@ import { addDays, weekday } from './dates'
 
 // Deterministic scheduling rules. Pure functions only: no DB, no network, no clock.
 
-/** 3 slots ≈ 2 hours of study per day. */
+/** 3 slots ≈ 2 hours of study on a school day. */
 export const DAILY_SLOT_CAP = 3
+
+/** Usual sessions per day type when the student set nothing themselves. */
+export function defaultSlotsFor(dayType: DayType): number {
+  return dayType === 'school' ? DAILY_SLOT_CAP : 4
+}
 
 /** How far ahead we look for free slots when an item has no deadline. */
 export const SEARCH_HORIZON_DAYS = 60
@@ -33,12 +39,41 @@ export function effectiveDayType(date: IsoDate, overrides: CalendarDayOverride[]
   return findOverride(date, overrides)?.dayType ?? defaultDayType(date)
 }
 
+/** Public holidays (MM-DD) that are rest days unless the student says otherwise for that date. */
+const PUBLIC_HOLIDAYS = new Set(['12-25', '12-26', '01-01'])
+
+export function isPublicHoliday(date: IsoDate): boolean {
+  return PUBLIC_HOLIDAYS.has(date.slice(5))
+}
+
 export function maxSlotsFor(date: IsoDate, overrides: CalendarDayOverride[], defaultSlots?: DefaultSlots): number {
   const override = findOverride(date, overrides)
   if (override) return override.maxSlots
+  if (isPublicHoliday(date)) return 0
   const dayType = defaultDayType(date)
-  const preferred = defaultSlots?.[dayType]
-  return typeof preferred === 'number' ? preferred : DAILY_SLOT_CAP
+  return defaultSlots?.[WEEKDAY_KEYS[weekday(date)]!] ?? defaultSlots?.[dayType] ?? defaultSlotsFor(dayType)
+}
+
+/** A day the student does not study at all. The only kind of day that is off limits: busy days are just lighter. */
+export function isNoStudyDay(date: IsoDate, snapshot: ScheduleSnapshot): boolean {
+  return maxSlotsFor(date, snapshot.overrides, snapshot.defaultSlots) === 0
+}
+
+/**
+ * Is `date` better left alone by prep for exam `examId`, because it is another subject's exam day or the day
+ * before another subject's exam (their revision day)? A preference: exam weeks sometimes leave no choice.
+ */
+export function isReservedForOtherExam(date: IsoDate, examId: number | null, snapshot: ScheduleSnapshot): boolean {
+  const own = examById(examId, snapshot.exams)
+  if (own && date === addDays(own.examDate, -1)) return false
+  return snapshot.exams.some((e) => {
+    if (e.id === examId || e.examDate < snapshot.today) return false
+    if (own && e.subject.toLowerCase() === own.subject.toLowerCase()) return false
+    if (e.examDate === date) return true
+    let eve = addDays(e.examDate, -1)
+    while (eve > snapshot.today && isNoStudyDay(eve, snapshot)) eve = addDays(eve, -1)
+    return eve === date
+  })
 }
 
 /** A declared rest day (0 slots): no pressure, streak is protected. */
@@ -51,9 +86,9 @@ export function isLightDay(date: IsoDate, overrides: CalendarDayOverride[], defa
   return maxSlotsFor(date, overrides, defaultSlots) === 1
 }
 
-/** homework and next_day_prep are allowed on school days and weekends (masked on vacation days); exam_prep can happen any day. */
+/** next_day_prep is masked on vacation days; homework and exam_prep can happen on any day type. */
 export function isCategoryAllowed(category: ItemCategory, dayType: DayType): boolean {
-  return dayType !== 'vacation' || category === 'exam_prep'
+  return dayType !== 'vacation' || category !== 'next_day_prep'
 }
 
 /** Parked (spillover) items do not use a slot. */
@@ -65,10 +100,10 @@ export function itemsOn(date: IsoDate, items: StudyItem[]): StudyItem[] {
   return items.filter((i) => i.scheduledDate === date)
 }
 
-/** Items shown in the checklist for a date (category mask applied). */
+/** Items shown in the checklist for a date (category mask applied; a pinned item is always shown). */
 export function visibleItemsOn(date: IsoDate, snapshot: ScheduleSnapshot): StudyItem[] {
   const dayType = effectiveDayType(date, snapshot.overrides)
-  return itemsOn(date, snapshot.items).filter((i) => isCategoryAllowed(i.category, dayType))
+  return itemsOn(date, snapshot.items).filter((i) => i.pinned || isCategoryAllowed(i.category, dayType))
 }
 
 export function dayLoad(date: IsoDate, items: StudyItem[]): number {
@@ -128,7 +163,7 @@ export function nextSchoolDay(after: IsoDate, overrides: CalendarDayOverride[]):
 
 // ---------- Placement validation ----------
 
-export type PlacementError = 'in_past' | 'homework_fixed' | 'category_not_allowed' | 'after_exam_deadline' | 'exam_missing'
+export type PlacementError = 'in_past' | 'no_study_day' | 'homework_fixed' | 'category_not_allowed' | 'after_exam_deadline' | 'exam_missing'
 
 export interface PlacementCheck {
   ok: boolean
@@ -142,11 +177,15 @@ export interface PlacementInput {
   examId: number | null
   /** The item being moved, if any (homework stays on its own day). */
   itemId?: number
+  /** For a new item: what the student's own rules match on. An existing item's values are looked up by `itemId`. */
+  subject?: string
+  topic?: string
+  minutes?: number
 }
 
 /**
  * Can an item of this kind be placed (as pending) on `date`? Hard rules only: no past dates, exam prep strictly
- * before the exam, no homework/prep on vacation days, homework stays on its day. How busy a day is is a soft
+ * before the exam, no next-day prep on vacation days, homework stays on its day. How busy a day is is a soft
  * judgement (see workload.ts / day-impact.ts), never a rejection.
  */
 export function checkPlacement(
@@ -173,6 +212,10 @@ export function checkPlacement(
       error: 'category_not_allowed',
       message: { key: 'error.category_not_allowed' }
     }
+  }
+
+  if (input.category !== 'homework' && isNoStudyDay(date, snapshot)) {
+    return { ok: false, error: 'no_study_day', message: { key: 'error.no_study_day' } }
   }
 
   if (input.category === 'exam_prep') {

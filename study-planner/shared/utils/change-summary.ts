@@ -10,7 +10,7 @@ const T = {
     retitle: (t: string) => `rename to "${t}"`,
     notes: 'update notes',
     subject: (s: string) => `subject ${s}`,
-    category: (c: string) => `type ${c}`,
+    category: (c: string) => `type ${({ homework: 'homework', next_day_prep: 'prep for tomorrow', exam_prep: 'test prep' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `exam ${e}`,
     noExam: 'no exam',
     status: (s: string) => `mark as ${s}`,
@@ -24,8 +24,20 @@ const T = {
     dayType: (t: string) => `set as ${t} day`,
     slots: (n: number) => `${n} study session${n === 1 ? '' : 's'} max`,
     rename: (a: string, b: string) => `Rename subject ${a} to ${b}`,
+    addCommitment: (n: string, when: string) => `Remember ${n} ${when}, so that day is lighter`,
+    delCommitment: (n: string) => `Remove ${n} from your week`,
+    every: (d: string) => `every ${d}`,
+    on: (d: string) => `on ${d}`,
     roomMove: (topic: string, day: string) => `Move "${topic}" to ${day} to make room`,
-    unknown: 'item'
+    unknown: 'item',
+    addRule: (remark: string) => `New planning rule: ${remark}`,
+    delRule: (remark: string) => `Remove the planning rule: ${remark}`,
+    someRule: 'one of your planning rules',
+    perDay: (when: string, n: number) => (n === 0 ? `no studying ${when}` : `about ${n * 40} minutes of studying ${when}`),
+    revisionLength: (n: number) => `revision before a test takes about ${n} minutes`,
+    oneSubject: (on: boolean) => (on ? 'one subject per day where possible' : 'mixing subjects on a day is fine'),
+    when: { school: 'on school days', weekend: 'in the weekend', vacation: 'in the holidays', mon: 'on Mondays', tue: 'on Tuesdays', wed: 'on Wednesdays', thu: 'on Thursdays', fri: 'on Fridays', sat: 'on Saturdays', sun: 'on Sundays' },
+    plan: 'Plan with'
   },
   nl: {
     add: (topic: string, subject: string, date: string) => `Voeg "${topic}" (${subject}) toe op ${date}`,
@@ -34,7 +46,7 @@ const T = {
     retitle: (t: string) => `hernoem naar "${t}"`,
     notes: 'notities bijwerken',
     subject: (s: string) => `vak ${s}`,
-    category: (c: string) => `soort ${c}`,
+    category: (c: string) => `soort ${({ homework: 'huiswerk', next_day_prep: 'voorbereiden voor morgen', exam_prep: 'leren voor een toets' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `toets ${e}`,
     noExam: 'geen toets',
     status: (s: string) => `markeer als ${s}`,
@@ -48,8 +60,20 @@ const T = {
     dayType: (t: string) => `instellen als ${({ school: 'schooldag', weekend: 'weekenddag', vacation: 'vakantiedag' } as Record<string, string>)[t] ?? t}`,
     slots: (n: number) => `maximaal ${n} studiesessie${n === 1 ? '' : 's'}`,
     rename: (a: string, b: string) => `Hernoem vak ${a} naar ${b}`,
+    addCommitment: (n: string, when: string) => `${n} onthouden (${when}), dan is die dag lichter`,
+    delCommitment: (n: string) => `${n} uit je week halen`,
+    every: (d: string) => `elke ${d}`,
+    on: (d: string) => `op ${d}`,
     roomMove: (topic: string, day: string) => `Verplaats "${topic}" naar ${day} om ruimte te maken`,
-    unknown: 'taak'
+    unknown: 'taak',
+    addRule: (remark: string) => `Nieuwe planregel: ${remark}`,
+    delRule: (remark: string) => `Planregel weghalen: ${remark}`,
+    someRule: 'een van je planregels',
+    perDay: (when: string, n: number) => (n === 0 ? `niet leren ${when}` : `ongeveer ${n * 40} minuten leren ${when}`),
+    revisionLength: (n: number) => `herhalen voor een toets duurt ongeveer ${n} minuten`,
+    oneSubject: (on: boolean) => (on ? 'liefst één vak per dag' : 'vakken mixen op een dag is prima'),
+    when: { school: 'op schooldagen', weekend: 'in het weekend', vacation: 'in de vakantie', mon: 'op maandag', tue: 'op dinsdag', wed: 'op woensdag', thu: 'op donderdag', fri: 'op vrijdag', sat: 'op zaterdag', sun: 'op zondag' },
+    plan: 'Plannen met'
   }
 } as const
 
@@ -103,5 +127,27 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
     }
     case 'rename_subject':
       return t.rename(change.from, change.to)
+    case 'add_commitment': {
+      const c = change.commitment
+      const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'nl' ? 'nl-NL' : 'en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+      // 2026-01-04 is a Sunday, so day 4 + weekday gives a date with that weekday.
+      const when = c.weekday != null ? t.every(fmt(`2026-01-${String(4 + c.weekday).padStart(2, '0')}`, { weekday: 'long' })) : t.on(fmt(c.date!, { weekday: 'long', day: 'numeric', month: 'short' }))
+      return t.addCommitment(c.name, when)
+    }
+    case 'set_constraints': {
+      const parts = Object.entries(change.constraints).flatMap(([key, value]) => {
+        if (value === undefined) return []
+        if (key === 'revisionMinutes') return [t.revisionLength(value)]
+        if (key === 'oneSubjectPerDay') return [t.oneSubject(value === 1)]
+        return [t.perDay(t.when[key as keyof typeof t.when], value)]
+      })
+      return `${t.plan}: ${parts.join(', ')}`
+    }
+    case 'set_rule':
+      return t.addRule(change.remark)
+    case 'remove_rule':
+      return t.delRule(snapshot.rules?.find((r) => r.id === change.ruleId)?.remark || t.someRule)
+    case 'delete_commitment':
+      return t.delCommitment(snapshot.commitments?.find((c) => c.id === change.commitmentId)?.name ?? t.unknown)
   }
 }

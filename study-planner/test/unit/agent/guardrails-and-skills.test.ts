@@ -22,7 +22,7 @@ const run = (name: string, args: unknown, snapshot = snap()) => executeTool(name
 
 beforeEach(() => resetIds())
 
-describe('new read tools (exam scope, subject details, progress, notes)', () => {
+describe('new read tools (exam scope, progress, notes)', () => {
   const s = snap({
     exams: [
       exam({ id: 1, subject: 'Biology', title: 'Cells test', examDate: '2026-12-18' }),
@@ -37,8 +37,8 @@ describe('new read tools (exam scope, subject details, progress, notes)', () => 
     ]
   })
 
-  it('get_exam_scope returns ordered topics, completion percentage and notes preview', () => {
-    const out: any = run('get_exam_scope', { subject: 'biology' }, s).result
+  it('get_exams with a subject returns ordered topics, completion percentage and notes preview', () => {
+    const out: any = run('get_exams', { subject: 'biology' }, s).result
     expect(out.ok).toBe(true)
     expect(out.exam).toMatchObject({ id: 1, subject: 'Biology', title: 'Cells test', days_left: 4 })
     expect(out.summary).toMatchObject({ total: 3, done: 1, pending: 2, overdue: 1, completion_pct: 33 })
@@ -46,18 +46,18 @@ describe('new read tools (exam scope, subject details, progress, notes)', () => 
     expect(out.topics[0]).toMatchObject({ has_notes: true, notes_preview: 'Nucleus controls cell' })
   })
 
-  it('get_exam_scope fails cleanly when missing filter or unknown exam', () => {
-    expect(run('get_exam_scope', {}, s).result).toMatchObject({ ok: false, error: 'missing_filter' })
-    expect(run('get_exam_scope', { exam_id: 999 }, s).result).toMatchObject({ ok: false, error: 'exam_not_found' })
+  it('get_exams lists upcoming exams without a filter and fails cleanly on an unknown exam', () => {
+    const list: any = run('get_exams', {}, s).result
+    expect(list.exams.map((e: any) => e.id)).toEqual([1, 2])
+    expect(list.topics).toBeUndefined()
+    expect(run('get_exams', { exam_id: 999 }, s).result).toMatchObject({ ok: false, error: 'exam_not_found' })
+    expect(run('get_exams', { subject: 'Latin' }, s).result).toMatchObject({ ok: false, error: 'exam_not_found' })
   })
 
-  it('get_subject_details returns profile flag, exams, items, and stats', () => {
-    const out: any = run('get_subject_details', { subject: 'Biology' }, s).result
-    expect(out.ok).toBe(true)
-    expect(out.in_profile).toBe(true)
-    expect(out.exams).toHaveLength(1)
-    expect(out.items).toHaveLength(3)
-    expect(out.stats).toMatchObject({ total: 3, done: 1, overdue: 1, completion_pct: 33 })
+  it('get_exams finds past exams by id, and by subject when none is upcoming', () => {
+    const past = snap({ exams: [exam({ id: 7, subject: 'History', examDate: '2026-12-01' })] })
+    expect(run('get_exams', { subject: 'history' }, past).result).toMatchObject({ exam: { id: 7, is_past: true } })
+    expect(run('get_exams', { exam_id: 7, subject: 'Biology' }, past).result).toMatchObject({ exam: { id: 7, is_past: true } })
   })
 
   it('get_progress returns streak, 7-day completion, subject stats and exam readiness', () => {

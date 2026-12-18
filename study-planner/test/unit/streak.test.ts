@@ -32,6 +32,10 @@ describe('computeStreak', () => {
     const overrides = [{ date: '2026-12-13', dayType: 'school' as const, maxSlots: 0 }]
     expect(computeStreak([done(TODAY), item({ scheduledDate: '2026-12-13' }), done('2026-12-12')], TODAY, overrides)).toBe(2)
   })
+  it('treats a no-study weekday like a rest day', () => {
+    // 2026-12-13 is a Sunday.
+    expect(computeStreak([done(TODAY), item({ scheduledDate: '2026-12-13' }), done('2026-12-12')], TODAY, [], { sun: 0 })).toBe(2)
+  })
   it('does not break or extend the streak when today is a rest day', () => {
     const overrides = [{ date: TODAY, dayType: 'school' as const, maxSlots: 0 }]
     expect(computeStreak([done(TODAY), done('2026-12-13'), done('2026-12-12')], TODAY, overrides)).toBe(2)

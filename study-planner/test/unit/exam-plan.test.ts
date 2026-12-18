@@ -24,7 +24,7 @@ describe('splitTopicsText', () => {
 describe('distributeTopics', () => {
   it('spaces topics evenly over free days and never uses the exam day', () => {
     // Free days: Dec 14..20 (7 days). 3 topics -> evenly spread.
-    const d = distributeTopics(['A', 'B', 'C'], mk('2026-12-21'), snap())
+    const d = distributeTopics(['A', 'B', 'C'], mk('2026-12-21'), snap({ defaultSlots: { oneSubjectPerDay: 0 } }))
     expect(d.items.map((i) => i.scheduledDate)).toEqual(['2026-12-15', '2026-12-17', '2026-12-19'])
     expect(d.items.every((i) => i.scheduledDate! < '2026-12-21')).toBe(true)
   })

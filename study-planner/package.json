@@ -14,6 +14,7 @@
     "agent:inspect": "npx jiti scripts/agent-inspect.ts",
     "agent:dry-run": "npx jiti scripts/agent-dry-run.ts",
     "agent:eval": "npx jiti server/agent/evals/run.ts",
+    "agent:debug": "node --env-file=.env scripts/agent-debug.mjs",
     "logs": "node --env-file=.env scripts/show-errors.mjs",
     "issues": "node --env-file=.env scripts/show-issues.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",

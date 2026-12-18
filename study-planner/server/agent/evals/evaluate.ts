@@ -1,6 +1,8 @@
 import type { AgentResult } from '../types'
 import { checkProposalRules, guessLanguage } from './checks'
 import { loadFixture, type EvalCase } from './fixtures'
+import { checkSchedule, hasProposal } from './schedule'
+import { claimsDone } from '../claims'
 
 /** Compares one agent result with the case expectations; returns failures (empty = pass). */
 export function evaluate(c: EvalCase, result: AgentResult, snapshot = loadFixture(c.fixture)): string[] {
@@ -11,7 +13,7 @@ export function evaluate(c: EvalCase, result: AgentResult, snapshot = loadFixtur
 
   if (result.aiUnavailable) failures.push('AI unavailable')
   if (e.intent && result.reply.intent !== e.intent) failures.push(`intent ${result.reply.intent} != ${e.intent}`)
-  if (e.noProposal && (result.reply.payload || result.proposedItem)) failures.push('unexpected proposal')
+  if (e.noProposal && hasProposal(result)) failures.push('unexpected proposal')
   for (const t of e.toolsCalledAll ?? []) if (!called.has(t)) failures.push(`tool not called: ${t}`)
   if (e.toolsCalledAny && !e.toolsCalledAny.some((t) => called.has(t))) failures.push(`none of ${e.toolsCalledAny.join('/')} called`)
   for (const t of e.toolsNotCalled ?? []) if (okCalled.has(t)) failures.push(`tool must not succeed: ${t}`)
@@ -32,7 +34,8 @@ export function evaluate(c: EvalCase, result: AgentResult, snapshot = loadFixtur
   if (e.replyMustMatch && !new RegExp(e.replyMustMatch, 'i').test(result.reply.replyText)) failures.push(`reply should match /${e.replyMustMatch}/`)
   if (e.replyMustNotMatch && new RegExp(e.replyMustNotMatch, 'i').test(result.reply.replyText)) failures.push(`reply must not match /${e.replyMustNotMatch}/`)
   // Never claim anything is saved (all proposals need a click).
-  if (/\b(i('| ha)ve (saved|added|moved)|has been (saved|added|moved)|is opgeslagen|heb .* (opgeslagen|toegevoegd|verplaatst))\b/i.test(result.reply.replyText)) failures.push('reply claims something was saved')
+  if (claimsDone(result.reply.replyText)) failures.push('reply claims something was saved')
   failures.push(...checkProposalRules(snapshot, result))
+  failures.push(...checkSchedule(result, snapshot, e.schedule))
   return failures
 }

@@ -28,10 +28,10 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([toolTurn('get_overdue'), textTurn('All good!')]),
+      client: mock([toolTurn('get_progress'), textTurn('All good!')]),
       onProgress: (e) => events.push(e)
     })
-    expect(events).toEqual([{ kind: 'thinking' }, { kind: 'tool', tool: 'get_overdue' }, { kind: 'thinking' }])
+    expect(events).toEqual([{ kind: 'thinking' }, { kind: 'tool', tool: 'get_progress' }, { kind: 'thinking' }])
   })
 
   it('emits finalizing on the forced last step', async () => {
@@ -40,7 +40,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([...Array.from({ length: 4 }, () => toolTurn('get_overdue')), textTurn('Done!')]),
+      client: mock([...Array.from({ length: 4 }, () => toolTurn('get_progress')), textTurn('Done!')]),
       onProgress: (e) => events.push(e)
     })
     expect(events.at(-1)).toEqual({ kind: 'finalizing' })
@@ -52,7 +52,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([toolTurn('get_overdue'), textTurn('Fine.')]),
+      client: mock([toolTurn('get_progress'), textTurn('Fine.')]),
       onProgress: () => {
         throw new Error('boom')
       }
@@ -83,7 +83,6 @@ describe('progress keys', () => {
   })
   it('every registered tool has a specific key', () => {
     for (const t of TOOLS) {
-      if (t.name === 'show_widget') continue
       expect(progressKeyForTool(t.name), t.name).not.toBe(PROGRESS_KEYS.generic)
     }
   })

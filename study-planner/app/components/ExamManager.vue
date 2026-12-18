@@ -3,13 +3,11 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const { snapshot, today, updateExam, removeExam, dispatch } = usePlanner()
-const router = useRouter()
+const { snapshot, today, updateExam, removeExam } = usePlanner()
 const { formatDate } = useUiText()
 
 const edits = reactive<Record<number, { title: string; subject: string; color: string; examDate: string }>>({})
 const busyId = ref<number | null>(null)
-const overdueFor = ref<Record<number, number>>({})
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 
 watch(
@@ -27,23 +25,15 @@ async function save(id: number) {
   const orig = snapshot.value?.exams.find((x) => x.id === id)
   if (!e || !orig) return
   busyId.value = id
-  const overdue = await updateExam(id, {
+  const ok = await updateExam(id, {
     title: e.title.trim() && e.title.trim() !== orig.title ? e.title.trim() : undefined,
     subject: e.subject.trim() && e.subject.trim() !== orig.subject ? e.subject.trim() : undefined,
     color: HEX_RE.test(e.color) && e.color.toLowerCase() !== orig.color.toLowerCase() ? e.color : undefined,
     examDate: e.examDate && e.examDate !== orig.examDate ? e.examDate : undefined
   })
   busyId.value = null
-  if (overdue && overdue.length > 0) overdueFor.value = { ...overdueFor.value, [id]: overdue.length }
-}
-
-/** Overdue topics after a date change: jump to the planner and open the catch-up (reshuffle) picker. */
-async function openReshuffle(id: number) {
-  const { [id]: _drop, ...rest } = overdueFor.value
-  overdueFor.value = rest
-  emit('close')
-  if (router.currentRoute.value.path !== '/') await router.push('/')
-  dispatch({ source: 'human', type: 'didnt_finish_clicked' })
+  // Cancelled or not saved: show the exam as it really is.
+  if (!ok) edits[id] = { title: orig.title, subject: orig.subject, color: orig.color, examDate: orig.examDate }
 }
 
 async function remove(id: number) {
@@ -74,10 +64,6 @@ async function remove(id: number) {
             <input v-if="edits[e.id]" v-model="edits[e.id]!.examDate" type="date" class="input !w-auto flex-1" :min="today" :aria-label="t('ui.draft.examDate')" />
             <button class="btn btn-primary" :disabled="busyId === e.id" @click="save(e.id)">{{ t('ui.save') }}</button>
             <button class="btn btn-danger" :disabled="busyId === e.id" @click="remove(e.id)">{{ t('ui.remove') }}</button>
-          </div>
-          <div v-if="overdueFor[e.id]" class="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
-            <span class="flex-1">{{ t('ui.exams.overdue', { count: overdueFor[e.id] }) }}</span>
-            <button class="btn btn-primary !min-h-10 !px-3 text-xs" type="button" @click="openReshuffle(e.id)">{{ t('ui.exams.reshuffleNow') }}</button>
           </div>
         </div>
       </div>

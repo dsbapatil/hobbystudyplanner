@@ -43,11 +43,12 @@ describe('slots', () => {
   it('avoids rest days and revision days unless nothing else is allowed', () => {
     const rest = { date: '2026-12-14', dayType: 'school' as const, maxSlots: 0 }
     expect(findFirstFreeDate(prep, snap({ exams: [ex], overrides: [rest] }))).toBe('2026-12-15')
-    // Only a rest day is left before the exam: it is still allowed as the last resort.
-    expect(findFirstFreeDate(prep, snap({ exams: [ex], overrides: [rest, ...['2026-12-15', '2026-12-16', '2026-12-17'].map((date) => ({ date, dayType: 'vacation' as const, maxSlots: 0 }))] }))).toBe('2026-12-14')
+    // Only no-study days are left before the exam: nothing is placed.
+    expect(findFirstFreeDate(prep, snap({ exams: [ex], overrides: [rest, ...['2026-12-15', '2026-12-16', '2026-12-17'].map((date) => ({ date, dayType: 'vacation' as const, maxSlots: 0 }))] }))).toBeNull()
     const other = exam({ id: 2, subject: 'History', examDate: '2026-12-15' })
     const revision = item({ scheduledDate: '2026-12-14', category: 'exam_prep', examId: 2, subject: 'History', topicOrSection: 'Revise all topics', estMinutes: 120 })
-    expect(findFirstFreeDate(prep, snap({ exams: [ex, other], items: [revision] }))).toBe('2026-12-15')
+    // The 14th is History's revision day and the 15th its exam day, so the first calm day is the 16th.
+    expect(findFirstFreeDate(prep, snap({ exams: [ex, other], items: [revision] }))).toBe('2026-12-16')
     // Only the revision day is allowed (exam on the 15th): use it rather than failing.
     expect(findFirstFreeDate({ category: 'exam_prep', examId: 3 }, snap({ exams: [exam({ id: 3, examDate: '2026-12-15' }), other], items: [revision] }))).toBe('2026-12-14')
   })
@@ -59,6 +60,7 @@ describe('slots', () => {
         { date: '2026-12-20', dayType: 'vacation', maxSlots: 3 }
       ]
     })
-    expect(findFirstFreeDate({ category: 'homework', examId: null }, vac, { from: '2026-12-19' })).toBe('2026-12-21')
+    expect(findFirstFreeDate({ category: 'next_day_prep', examId: null }, vac, { from: '2026-12-19' })).toBe('2026-12-21')
+    expect(findFirstFreeDate({ category: 'homework', examId: null }, vac, { from: '2026-12-19' })).toBe('2026-12-19')
   })
 })

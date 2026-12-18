@@ -2,7 +2,7 @@
   "banner": {
     "dayComplete": "Day complete! Streak: {streak} in a row.",
     "weekendMode": "Weekend mode: homework and prep for tomorrow are hidden. Your tasks are for exam prep.",
-    "vacationMode": "Vacation mode: homework and prep for tomorrow are hidden. Your tasks are for exam prep.",
+    "vacationMode": "Vacation mode: no prep for tomorrow. You can still do homework and study for tests.",
     "behind": "A few topics ({count}) from earlier still need a new spot.",
     "behindExam": "A few topics ({count}) from earlier still need a new spot. Your next exam is {examSubject} on {examDate}.",
     "allCaughtUp": "All caught up. Nice!",
@@ -42,6 +42,8 @@
     }
   },
   "error": {
+    "no_study_day": "That is a no-study day. Pick another day.",
+
     "in_past": "That day is already in the past.",
     "homework_fixed": "Homework has to be done on its own day.",
     "category_not_allowed": "That is not allowed on vacation days.",
@@ -73,9 +75,23 @@
     "range_too_long": "That date range is too long.",
     "nothing_to_change": "Nothing to change.",
     "subject_not_found": "I could not find that subject.",
-    "too_many_changes": "Too many changes at once; try fewer."
+    "too_many_changes": "Too many changes at once; try fewer.",
+    "agenda_changed": "Your agenda changed in the meantime. Let's look at it again.",
+    "needs_override": "This breaks one of your planning rules. Do you still want it?",
+    "invalid_rule": "That rule did not come out right. Try saying it another way.",
+    "student_rule": "That goes against one of your own planning rules."
+  },
+  "agenda": {
+    "warning": {
+      "doesnt_fit": "There is no day left for \"{topic}\" before the test, so it goes on your Later list.",
+      "day_too_full": "{date} gets pretty full.",
+      "prep_parked": "{count} task(s) for the next school day go on your Later list."
+    }
   },
   "ui": {
+    "handChange": {
+      "title": "Just checking"
+    },
     "appName": "Study Planner",
     "hi": "Hi {name}!",
     "streak": "Study streak (days)",
@@ -120,10 +136,10 @@
     },
     "checklist": {
       "title": "{date}",
-      "masked": "Homework and prep for tomorrow are hidden on vacation days.",
+      "masked": "Prep for tomorrow is hidden on vacation days.",
       "empty": "Nothing planned. Enjoy the free time or add something.",
       "sectionEmpty": "Nothing here yet",
-      "notNeeded": "Not needed on a rest day",
+      "notNeeded": "Not needed today",
       "addTo": "Add to {section}",
       "tick": "Mark as done",
       "untick": "Mark as not done",
@@ -182,7 +198,7 @@
       "hideOthers": "Hide other options",
       "more": "... and {count} more",
       "unplaced": "{count} will not fit and go to your Later list",
-      "apply": "Use this plan",
+      "apply": "Yes, let's do it",
       "justOneTask": "Just give me one task for now",
       "dismiss": "Not now"
     },
@@ -231,7 +247,13 @@
       "collapse": "Close chat",
       "newChat": "New chat",
       "newChatLabel": "Start a new chat with Levi",
-      "resetPrompt": "Start fresh? I'll forget this chat, your plan stays safe 👍",
+      "resetPrompt": "Start a new chat? You can find this one back under Past chats 👍",
+      "pastChats": "Past chats",
+      "noPastChats": "No past chats yet.",
+      "checkinChat": "Check-in with Levi",
+      "deleteChat": "Delete",
+      "deleteChatConfirm": "Sure?",
+      "chatsFailed": "That did not work. Try again.",
       "resetYes": "Yes, start fresh",
       "resetNo": "Keep chatting",
       "addExam": "+ Add exam",
@@ -261,6 +283,15 @@
       "updateSubjectsTitle": "Updated subject list",
       "saveSubjects": "Save subjects",
       "subjectsUpdated": "Subject list updated!",
+      "plan": {
+        "pick": "Which one works for you?",
+        "best": "Best fit",
+        "other": "Or like this",
+        "asAsked": "Or exactly like you asked",
+        "apply": "Yes, do this",
+        "anyway": "Do it anyway",
+        "later": "Put \"{topic}\" on your Later list"
+      },
       "changesTitle": "Levi suggests these changes",
       "applyChanges": "Apply {count} change(s)",
       "remembered": "Levi remembered {count} preference(s)",
@@ -317,6 +348,21 @@
       "empty": "No matching tasks or notes yet."
     },
     "examDashboard": {
+      "filterLabel": "Filter exams",
+      "upcoming": "Upcoming",
+      "past": "Past",
+      "all": "All",
+      "allSubjects": "All subjects",
+      "nextExam": "Next exam",
+      "inDays": "in {count} days",
+      "tomorrow": "tomorrow",
+      "today": "today!",
+      "doneBadge": "done",
+      "emptyUpcoming": "No upcoming exams. Enjoy the break!",
+      "emptyPast": "No past exams yet.",
+      "emptyFilter": "No exams match this filter.",
+      "tapToOpen": "Tap an exam to see its topics",
+      "closeDetails": "Close",
       "title": "Exam Progress Dashboard",
       "subtitle": "Track your exam prep progress and review notes for every topic in scope.",
       "overall": "Overall exam prep progress",
@@ -408,12 +454,18 @@
       "notes": "Notes for Levi",
       "notesHint": "e.g. finds maths hard, prefers short sessions",
       "studyLoad": "Default tasks per day",
+      "oneSubject": "One subject per day",
+      "oneSubjectHint": "I plan your studying for one test subject a day, when there's room.",
       "studyLoadHint": "Each task is about 40 minutes (default: 3). Tell Levi your preference anytime.",
       "weekdaySlots": "School days",
       "weekendSlots": "Weekends",
       "vacationSlots": "Vacation",
       "memories": "What Levi remembers",
       "memoriesHint": "Preferences, easy/hard subjects, likes and commitments Levi saved from your chats.",
+      "rules": {
+        "title": "My study rules",
+        "confirm": "Stop using this: \"{rule}\"?"
+      },
       "memoriesEmpty": "Nothing saved yet — mention your preferences in chat and Levi will remember them.",
       "memoryRemoved": "Memory removed.",
       "memoryCat": {

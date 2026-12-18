@@ -3,7 +3,7 @@
  * Lives apart from usePlanner so useApi can call it on a 401 without a circular import.
  * Keep the key list in sync with the useState keys in usePlanner.ts.
  */
-const LOCAL_KEYS = ['val.checkinDismissedDate', 'val.madeProgressIds', 'val.lastCheckin']
+const LOCAL_KEYS = ['val.checkinDismissedDate', 'val.madeProgressIds', 'val.lastCheckin', 'val.chatSession']
 
 export function usePlannerReset() {
   const snapshot = useState<unknown>('planner.snapshot', () => null)
@@ -17,12 +17,15 @@ export function usePlannerReset() {
   const assistantOpen = useState<boolean>('planner.assistantOpen', () => false)
   const checkinDismissedDate = useState<string>('planner.checkinDismissed', () => '')
   const chatLog = useState<unknown[]>('planner.chatLog', () => [])
+  const chatSessionId = useState<string | null>('planner.chatSessionId', () => null)
   const checkinReply = useState<unknown>('planner.checkinReply', () => null)
   const checkinInFlight = useState<boolean>('planner.checkinInFlight', () => false)
   const chatEpoch = useState<number>('planner.chatEpoch', () => 0)
   const activeTaskId = useState<number | null>('planner.activeTaskId', () => null)
   const activeBookScope = useState<string>('planner.activeBookScope', () => 'subject')
   const madeProgressIds = useState<number[]>('planner.madeProgressIds', () => [])
+  const handCard = useState<unknown>('planner.handCard', () => null)
+  const handBusy = useState<boolean>('planner.handBusy', () => false)
 
   return function resetPlannerState() {
     // Bump first so in-flight chat / check-in replies from the old profile are dropped.
@@ -38,11 +41,14 @@ export function usePlannerReset() {
     assistantOpen.value = false
     checkinDismissedDate.value = ''
     chatLog.value = []
+    chatSessionId.value = null
     checkinReply.value = null
     checkinInFlight.value = false
     activeTaskId.value = null
     activeBookScope.value = 'subject'
     madeProgressIds.value = []
+    handCard.value = null
+    handBusy.value = false
     if (import.meta.client) {
       for (const k of LOCAL_KEYS) {
         try {

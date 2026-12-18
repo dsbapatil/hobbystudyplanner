@@ -1,6 +1,7 @@
 import type { Locale, ScheduleSnapshot, StudentProfile } from '../../shared/types/planner'
-import { validateChanges } from '../../shared/utils/changes'
+import { propose } from '../../shared/utils/engine'
 import { checkProposalRules, guessLanguage } from './evals/checks'
+import { claimsDone } from './claims'
 import { MAX_MESSAGE_CHARS } from './config'
 import type { AgentReply, Proposal } from './types'
 
@@ -83,8 +84,9 @@ export function validateProposalGuardrails(
     if (proposal.proposedChanges.length === 0) {
       violations.push('proposedChanges is empty')
     } else {
-      const res = validateChanges(proposal.proposedChanges, snapshot, { subjects: profile.subjects })
-      if (!res.ok) violations.push(`proposedChanges[${res.index}] invalid: ${res.error}`)
+      // Breaking a planning rule is allowed here: the engine shows it with a warning. Only what cannot be done at all is dropped.
+      const { assessment } = propose(proposal.proposedChanges, snapshot, proposal.proposeParams ?? {}, { subjects: profile.subjects, locale: profile.locale })
+      if (assessment.status === 'invalid') violations.push(`proposedChanges[${assessment.index}] invalid: ${assessment.error}`)
     }
   }
 
@@ -98,10 +100,6 @@ export function validateProposalGuardrails(
 // ---------- Output guardrails ----------
 
 const HTML_TAG_RE = /<\/?[a-z][^>]*>/gi
-
-/** Detects false claims that the agent already saved/modified data (EN + NL). */
-const FALSE_WRITE_CLAIM_EN = /\b(i('ve| have)?\s+(saved|added|moved|deleted|removed|updated|rescheduled|changed)|it('s| is| has been)\s+(saved|added|moved|deleted|updated)|already\s+saved|done!\s+i\s+(saved|added|moved))\b/i
-const FALSE_WRITE_CLAIM_NL = /\b(ik\s+heb\s+(het|de|je|dit|alles)?\s*[^.!?]{0,30}\b(opgeslagen|toegevoegd|verplaatst|verwijderd|aangepast|gewijzigd|ingepland)|het\s+is\s+(opgeslagen|toegevoegd|verplaatst|verwijderd|aangepast))\b/i
 
 const CONFIRM_REMINDER: Record<Locale, string> = {
   en: 'Nothing is saved yet—check the proposal and press Apply/Save to confirm.',
@@ -130,7 +128,7 @@ export function applyOutputGuardrails(
   }
 
   // 2. Guard against false write claims when proposing or chatting.
-  const falseWrite = ctx.locale === 'nl' ? FALSE_WRITE_CLAIM_NL.test(text) : FALSE_WRITE_CLAIM_EN.test(text)
+  const falseWrite = claimsDone(text)
   if (falseWrite) {
     warnings.push('guardrail: false_write_claim_detected')
     if (ctx.hasProposal) {

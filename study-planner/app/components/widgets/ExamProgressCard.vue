@@ -2,7 +2,6 @@
 import type { Exam, StudyItem } from '#shared/types/planner'
 import { addDays, daysBetween } from '#shared/utils/dates'
 import { notePreviewText } from '#shared/utils/notes'
-import { checkPlacement } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
 
 const props = defineProps<{
@@ -64,11 +63,6 @@ async function submitAdd() {
     addError.value = t('ui.add.fillAll')
     return
   }
-  const check = checkPlacement({ category: 'exam_prep', examId: props.exam.id }, addForm.date, snapshot.value)
-  if (!check.ok) {
-    addError.value = tt(check.message)
-    return
-  }
   addBusy.value = true
   const ok = await addItem({
     scheduledDate: addForm.date,
@@ -125,13 +119,6 @@ async function saveEdit(item: StudyItem) {
   if (!topicChanged && !dateChanged && !examChanged) {
     cancelEdit()
     return
-  }
-  if (dateChanged || examChanged) {
-    const check = checkPlacement({ category: examChanged ? 'exam_prep' : item.category, examId: examChanged ? editForm.examId : item.examId, itemId: item.id }, editForm.date, snapshot.value)
-    if (!check.ok) {
-      editError.value = tt(check.message)
-      return
-    }
   }
   editBusy.value = true
   const ok = await updateItem(item, {

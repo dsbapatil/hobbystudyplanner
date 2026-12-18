@@ -4,7 +4,7 @@ import type { ToolContext, ToolOutcome } from '../types'
 
 export interface AgentTool<S extends z.ZodType = z.ZodType> {
   name: string
-  kind: 'read' | 'propose' | 'ui'
+  kind: 'read' | 'propose'
   description: string
   schema: S
   run: (args: z.infer<S>, ctx: ToolContext) => ToolOutcome

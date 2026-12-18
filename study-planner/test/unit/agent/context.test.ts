@@ -30,7 +30,7 @@ describe('schedule summary', () => {
     expect(text).toContain('- 2026-12-14 Mon school 0/120')
     expect(text).toContain('- 2026-12-15 Tue school 120/120 BUSY')
     expect(text).toContain('- 2026-12-16 Wed vacation 0/120')
-    expect(text).toContain('- 2026-12-19 Sat weekend 0/120')
+    expect(text).toContain('- 2026-12-19 Sat weekend 0/160')
   })
 
   it('lists upcoming exams with prep progress, skipping past exams', () => {
@@ -55,7 +55,7 @@ describe('schedule summary', () => {
     const t = scheduleSummaryText(over)
     expect(t).toContain('- 2026-12-15 Tue school 160/120 OVER')
     expect(t).toContain('tomorrow is OVER its budget')
-    expect(t).toContain('- 2026-12-16 Wed school 0/0 REST')
+    expect(t).toContain('- 2026-12-16 Wed school 0/0 NO-STUDY')
     const rev = snap({ exams: [exam({ id: 1 })], items: [item({ scheduledDate: '2026-12-17', category: 'exam_prep', examId: 1, topicOrSection: 'Revise all topics', estMinutes: 120 })] })
     expect(scheduleSummaryText(rev)).toContain('REVISION-DAY')
   })
@@ -83,7 +83,7 @@ describe('context and prompt', () => {
     const p = buildSystemPrompt()
     expect(p).toContain(`${DAILY_SLOT_CAP * 40} min`)
     expect(p).toContain('NO hard limit of tasks per day')
-    expect(p).toContain('A revision day is for that one subject')
+    expect(p).toContain('is for that one subject')
     expect(p).toContain('NEVER moved')
     expect(p).toContain('strictly BEFORE the exam date')
     expect(p).toContain('Reply directly in plain text')
@@ -92,7 +92,7 @@ describe('context and prompt', () => {
 
   it('covers the required policy sections', () => {
     const p = buildSystemPrompt()
-    for (const needle of ['Look things up before proposing', 'NEVER say or imply a schedule change is saved', 'save_memory', 'show_widget', 'active recall', 'Politely decline', 'No medical', 'propose_lighten_day']) {
+    for (const needle of ['Look things up before proposing', 'NEVER say or imply a schedule change is saved', 'save_memory', 'active recall', 'Politely decline', 'No medical', 'mode "lighten"']) {
       expect(p).toContain(needle)
     }
   })
@@ -106,7 +106,7 @@ describe('context and prompt', () => {
         { id: 2, category: 'difficulty', content: 'Finds Maths algebra hard' }
       ]
     })
-    expect(t).toContain('Preferred default daily slots: school=2, weekend=4')
+    expect(t).toContain('Engine settings for this student: sessions per day school=2, weekend=4')
     expect(t).toContain('## What Levi remembers about this student')
     expect(t).toContain('[#1] (preference) 1.5h on weekdays, 3h on weekends')
     expect(t).toContain('[#2] (difficulty) Finds Maths algebra hard')

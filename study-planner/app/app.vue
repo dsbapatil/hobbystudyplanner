@@ -117,6 +117,7 @@ const isPin = computed(() => route.path === '/pin')
 
     <CornerAssistant v-if="!isPin" />
     <LazyTaskBookModal v-if="activeTaskId !== null" />
+    <HandChangeSheet v-if="!isPin" />
 
     <Transition name="toast">
       <div

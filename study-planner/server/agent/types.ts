@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import type {
   AgentUiAction,
-  DefaultSlots,
   ItemCategory,
   MemoryCategory,
   ProposedChange,
@@ -12,6 +11,20 @@ import type {
   SurfaceMode,
   SurfacePayload
 } from '../../shared/types/planner'
+import type { ProposeParams } from '../../shared/utils/engine'
+
+export type { ProposeParams }
+
+/** The options card currently on the student's screen, as the client describes it in the copilot request. */
+export interface OpenProposal {
+  options: Array<{ id: 'a' | 'b' | 'c'; recommended: boolean; lines: string[]; warnings: string[]; needsOverride: boolean }>
+}
+
+/** The student said yes to an option on the open card. The client performs POST /api/agenda/schedule. */
+export interface ApplyOption {
+  id: 'a' | 'b' | 'c'
+  override: boolean
+}
 
 // ---------- Final reply contract ----------
 
@@ -21,7 +34,7 @@ export type AgentIntent = (typeof INTENTS)[number]
 /** Modes the agent may request (mirrors AGENT_MODES in shared/utils/surface.ts). */
 export const AGENT_SURFACE_MODES = ['normal_day', 'behind_schedule', 'exam_planning'] as const satisfies readonly SurfaceMode[]
 
-/** A single new item proposed by propose_item. */
+/** A single new item proposed by propose_changes (a lone add_item op). */
 export interface ProposedItem {
   date: IsoDate
   subject: string
@@ -42,12 +55,8 @@ const payloadSchema = z
 
 const uiActionSchema = z
   .object({
-    view: z.enum(['calendar', 'exams', 'notes']).optional(),
-    focusDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    subject: z.string().min(1).max(60).optional(),
-    examId: z.number().int().optional(),
-    openTaskId: z.number().int().optional(),
-    openExamWizard: z.boolean().optional()
+    view: z.literal('calendar'),
+    focusDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
   })
   .strict()
 
@@ -71,7 +80,7 @@ export interface AgentReply {
 // ---------- Long-term memory operations ----------
 
 export type MemoryOp =
-  | { kind: 'save'; category: MemoryCategory; content: string; replacesId?: number; defaultSlots?: DefaultSlots }
+  | { kind: 'save'; category: MemoryCategory; content: string; replacesId?: number }
   | { kind: 'forget'; id: number }
 
 export interface ReportedIssue {
@@ -89,6 +98,8 @@ export interface Proposal {
   proposedItem?: ProposedItem
   proposedSubjects?: string[]
   proposedChanges?: ProposedChange[]
+  /** Limits for this request only, sent with proposedChanges to POST /api/agenda/propose. */
+  proposeParams?: ProposeParams
 }
 
 // ---------- Tools ----------
@@ -96,20 +107,24 @@ export interface Proposal {
 export interface ToolContext {
   snapshot: ScheduleSnapshot
   profile: StudentProfile
+  /** The student's message plus the last lines of the chat. Absent outside a real turn. */
+  studentSaid?: string
+  /** The options card on screen, if any. */
+  openProposal?: OpenProposal
+  /** A new proposal was already made this turn, so the card on screen is about to be replaced. */
+  newProposal?: boolean
 }
 
 export interface ToolOutcome {
   /** Compact JSON sent back to the model. */
   result: Record<string, unknown>
   proposal?: Proposal
-  /** Set by show_widget. */
-  widgetMode?: SurfaceMode
-  /** Set by show_widget for view navigation, focusing a date, scoping a subject/exam, or opening a notebook. */
-  uiAction?: AgentUiAction
   /** Set by save_memory / forget_memory. */
   memoryOp?: MemoryOp
   /** Set by report_issue (telemetry only, never a planner write). */
   issue?: ReportedIssue
+  /** Set by schedule: the client applies this option. */
+  applyOption?: ApplyOption
 }
 
 export type ReshuffleOptionForTools = ReshuffleOption
@@ -128,6 +143,8 @@ export interface AgentRunInput {
   snapshot: ScheduleSnapshot
   profile: StudentProfile
   client?: import('./client').AgentModelClient
+  /** The options card on the student's screen, if any. */
+  openProposal?: OpenProposal
   /** Optional progress callback (SSE). Errors thrown by it are swallowed. */
   onProgress?: (e: AgentProgress) => void
 }
@@ -146,6 +163,10 @@ export interface AgentResult {
   proposedSubjects?: string[]
   /** Present when intent is edit_plan. */
   proposedChanges?: ProposedChange[]
+  /** Present with proposedChanges when the student gave limits for this request only. */
+  proposeParams?: ProposeParams
+  /** Present when the student said yes to an option on the open card. */
+  applyOption?: ApplyOption
   /** Long-term memory updates emitted during this turn (persisted by the HTTP route). */
   memoryOps?: MemoryOp[]
   /** First report_issue of the turn (later ones are ignored). */
@@ -158,4 +179,6 @@ export interface AgentResult {
   toolCalls: ToolCallLog[]
   warnings: string[]
   promptVersion: string
+  /** finishReason of the final model turn (diagnostics only). */
+  finishReason?: string
 }

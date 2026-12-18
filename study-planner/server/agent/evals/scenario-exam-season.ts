@@ -5,7 +5,7 @@
  *
  * A scripted student talks to runAgent turn by turn. Proposals that come back (syllabus drafts, proposed changes) are
  * "applied" to an in-memory snapshot with the same shared code the API uses (sanitizeDraft as in exams/confirm,
- * planChanges as in changes/apply), then the final snapshot is checked against the doc.
+ * propose + planSchedule as in the agenda routes), then the final snapshot is checked against the doc.
  *
  * Live mode needs GEMINI_API_KEY and is paced for the free tier (>= 5 s between model calls, 60 s backoff on 429/503).
  * --mock uses a scripted fake model so the harness itself can be tested offline.
@@ -18,7 +18,7 @@ import type { CalendarDayOverride, Exam, IsoDate, ScheduleSnapshot, StudentProfi
 import { addDays, dateRange, weekday } from '../../../shared/utils/dates'
 import { dayInfo, isRestDay } from '../../../shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes } from '../../../shared/utils/workload'
-import { planChanges } from '../../../shared/utils/changes'
+import { planSchedule, propose } from '../../../shared/utils/engine'
 import { sanitizeDraft } from '../../../shared/utils/surface'
 import { colorForSubject } from '../../../shared/utils/palette'
 
@@ -228,9 +228,12 @@ export function applyResult(snapshot: ScheduleSnapshot, profile: StudentProfile,
     }
   }
   if (result.proposedChanges?.length) {
-    const plan = planChanges(result.proposedChanges, snapshot, { subjects: profile.subjects })
-    if (!plan.ok) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED change #${plan.index + 1}: ${plan.error}` } }
-    return { snapshot: plan.snapshot, outcome: { kind: 'changes', detail: `${result.proposedChanges.length} changes applied` } }
+    const { assessment, options } = propose(result.proposedChanges, snapshot, result.proposeParams ?? {}, { subjects: profile.subjects, locale: profile.locale })
+    const option = options.find((o) => !o.needsOverride)
+    if (!option) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED: ${assessment.error ?? 'needs_override'}` } }
+    const res = planSchedule(option.changes, snapshot, { subjects: profile.subjects })
+    if (!res.ok) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED change #${res.index + 1}: ${res.error}` } }
+    return { snapshot: res.plan.snapshot, outcome: { kind: 'changes', detail: `${option.changes.length} changes applied` } }
   }
   return { snapshot }
 }

@@ -137,13 +137,13 @@ describe('validateChanges', () => {
     expect(errOf(validateChanges([{ op: 'delete_item', summary: S, itemId: 1 }, upd(1, { notes: 'x' })], s))).toBe('1:not_found')
   })
 
-  it('set_day vacation parks homework and prep, and affects later placement', () => {
-    const s = snap({ items: [item({ category: 'homework', scheduledDate: '2026-12-16' })] })
-    const r = planChanges([{ op: 'set_day', summary: S, startDate: '2026-12-16', endDate: '2026-12-17', dayType: 'vacation' }, add('2026-12-17')], s)
+  it('set_day vacation parks next-day prep (not homework), and affects later placement', () => {
+    const s = snap({ items: [item({ category: 'next_day_prep', scheduledDate: '2026-12-16' })] })
+    const r = planChanges([{ op: 'set_day', summary: S, startDate: '2026-12-16', endDate: '2026-12-17', dayType: 'vacation' }, { op: 'add_item', summary: S, item: { date: '2026-12-17', subject: 'Maths', category: 'next_day_prep', topicOrSection: 'x', examId: null } }], s)
     expect(r).toMatchObject({ ok: false, index: 1, error: 'category_not_allowed' })
     const ok = planChanges([{ op: 'set_day', summary: S, startDate: '2026-12-16', endDate: '2026-12-16', dayType: 'vacation' }], s)
     expect(ok.ok && ok.snapshot.items[0]!.status).toBe('spillover')
-    expect(ok.ok && ok.snapshot.overrides).toEqual([{ date: '2026-12-16', dayType: 'vacation', maxSlots: 3 }])
+    expect(ok.ok && ok.snapshot.overrides).toEqual([{ date: '2026-12-16', dayType: 'vacation', maxSlots: 4 }])
   })
 
   it('set_day keeps the existing day type when only max_slots is given', () => {
@@ -190,5 +190,29 @@ describe('schema and summaries', () => {
     const s = snap({ items: [item({ topicOrSection: 'Ex 4' })] })
     expect(summarizeChange({ op: 'delete_item', itemId: 1 }, s, 'en')).toBe('Remove "Ex 4"')
     expect(summarizeChange({ op: 'delete_item', itemId: 1 }, s, 'nl')).toBe('Verwijder "Ex 4"')
+  })
+})
+
+describe('homework cannot be moved through a list of changes', () => {
+  const s = snap({ items: [item({ id: 9, category: 'homework', examId: null, subject: 'Biology', topicOrSection: 'Ex 4', scheduledDate: '2026-12-16' })] })
+  const del: ProposedChange = { op: 'delete_item', summary: '', itemId: 9 }
+  const add = (date: string, subject = 'Biology', topicOrSection = 'Ex 4'): ProposedChange => ({ op: 'add_item', summary: '', item: { date, subject, category: 'homework', topicOrSection, examId: null } })
+
+  it.each([
+    ['delete, then re-add on another day', [del, add('2026-12-20')], 1],
+    ['add on another day, then delete', [add('2026-12-20'), del], 0],
+    ['re-add with reworded topic', [del, add('2026-12-20', 'biology', 'Exercise four')], 1],
+    ['change category, then move', [{ op: 'update_item', summary: '', itemId: 9, patch: { category: 'next_day_prep' } }, { op: 'update_item', summary: '', itemId: 9, patch: { scheduledDate: '2026-12-18' } }], 1]
+  ] as Array<[string, ProposedChange[], number]>)('refuses: %s', (_name, changes, index) => {
+    expect(planChanges(changes, s)).toEqual({ ok: false, index, error: 'homework_fixed' })
+  })
+
+  it.each([
+    ['delete only', [del]],
+    ['edit the text on the same day', [del, add('2026-12-16', 'Biology', 'Ex 5')]],
+    ['add more homework, keep the old one', [add('2026-12-20')]],
+    ['delete and add another subject', [del, add('2026-12-18', 'Maths')]]
+  ] as Array<[string, ProposedChange[]]>)('allows: %s', (_name, changes) => {
+    expect(planChanges(changes, s).ok).toBe(true)
   })
 })

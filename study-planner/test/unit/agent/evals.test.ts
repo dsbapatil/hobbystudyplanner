@@ -14,7 +14,7 @@ describe('eval cases', () => {
       expect(FIXTURE_NAMES).toContain(c.fixture)
       expect(PROFILE_NAMES).toContain(c.profile)
       expect(c.message.length).toBeGreaterThan(3)
-      expect(c.expect.intent ?? c.expect.moveOrAsk).toBeDefined()
+      expect(c.expect.intent ?? c.expect.moveOrAsk ?? c.expect.schedule).toBeDefined()
       if (c.expect.replyMustMatch) expect(() => new RegExp(c.expect.replyMustMatch!)).not.toThrow()
     }
     const locales = new Set(EVAL_CASES.map((c) => loadProfile(c.profile).locale))
@@ -37,25 +37,26 @@ describe('eval cases', () => {
     const argsFor: Record<string, unknown> = {
       get_schedule: { from: '2026-12-14', to: '2026-12-27' },
       get_exams: {},
-      get_overdue: {},
-      find_free_slots: { count: 5 },
       propose_exam_plan: { subject: 'Chemistry', title: 'Test', exam_date: '2026-12-23', topics: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] },
-      propose_reshuffle: {},
-      propose_item: { date: '2026-12-15', subject: 'Maths', category: 'homework', topic: 'x' },
-      propose_lighten_day: { date: '2026-12-14' },
-      show_widget: { mode: 'normal_day' }
+      find_options: {}
     }
+    // Every find_options mode and the single-add shape of propose_changes get the rule checks too.
+    const extra: Array<[string, unknown]> = [
+      ['find_options', { mode: 'catch_up' }],
+      ['find_options', { mode: 'lighten', date: '2026-12-14' }],
+      ['propose_changes', { changes: [{ op: 'add_item', date: '2026-12-15', subject: 'Maths', category: 'homework', topic: 'x' }] }]
+    ]
     for (const name of FIXTURE_NAMES) {
       const snapshot = loadFixture(name)
-      for (const t of TOOLS) {
-        const out = executeTool(t.name, argsFor[t.name], { snapshot, profile: loadProfile('sam_en') })
+      for (const [tool, args] of [...TOOLS.map((t): [string, unknown] => [t.name, argsFor[t.name]]), ...extra]) {
+        const out = executeTool(tool, args, { snapshot, profile: loadProfile('sam_en') })
         expect(out.result).toBeTypeOf('object')
         if (out.proposal) {
           const problems = checkProposalRules(snapshot, {
             reply: { replyText: 'x', intent: out.proposal.intent, payload: out.proposal.payload },
             proposedItem: out.proposal.proposedItem
           })
-          expect(problems, `${name}/${t.name}`).toEqual([])
+          expect(problems, `${name}/${tool}`).toEqual([])
         }
       }
     }
@@ -86,7 +87,7 @@ describe('eval checks', () => {
     const failures = evaluate(c, { ...base, reply: { replyText: "I've saved it. Het is goed, je kunt het wel met de planning.", intent: 'chat_only' } })
     const all = failures.join('|')
     expect(all).toMatch(/intent chat_only != lighten_today/)
-    expect(all).toMatch(/tool not called: propose_lighten_day/)
+    expect(all).toMatch(/tool not called: find_options/)
     expect(all).toMatch(/claims something was saved/)
     expect(all).toMatch(/language looks nl/)
   })

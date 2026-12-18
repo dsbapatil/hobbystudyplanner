@@ -3,13 +3,23 @@ import type { ProposedChange } from '../types/planner'
 import { isIsoDate } from './dates'
 import { MAX_CHANGES, MAX_SLOTS_LIMIT } from './changes'
 
-// Runtime validation of the ProposedChange wire format (POST /api/changes/apply).
+// Runtime validation of the ProposedChange wire format (POST /api/agenda/propose and /schedule).
 
 const date = z.string().refine(isIsoDate, { message: 'invalid_date' })
 const category = z.enum(['homework', 'next_day_prep', 'exam_prep'])
 const id = z.number().int().positive()
 const summary = z.string().max(300)
 const name = z.string().trim().min(1).max(64)
+
+const slots = z.number().int().min(0).max(MAX_SLOTS_LIMIT).optional()
+
+/** Per-student engine settings. Shared by the apply route and the profile route. */
+export const constraintsSchema = z.object({
+  school: slots, weekend: slots, vacation: slots,
+  mon: slots, tue: slots, wed: slots, thu: slots, fri: slots, sat: slots, sun: slots,
+  revisionMinutes: z.number().int().min(30).max(240).optional(),
+  oneSubjectPerDay: z.number().int().min(0).max(1).optional()
+})
 
 export const proposedChangeSchema = z.discriminatedUnion('op', [
   z.object({
@@ -64,7 +74,28 @@ export const proposedChangeSchema = z.discriminatedUnion('op', [
     dayType: z.enum(['school', 'weekend', 'vacation']).optional(),
     maxSlots: z.number().int().min(0).max(MAX_SLOTS_LIMIT).optional()
   }),
-  z.object({ op: z.literal('rename_subject'), summary, from: name, to: name })
+  z.object({ op: z.literal('rename_subject'), summary, from: name, to: name }),
+  z.object({
+    op: z.literal('add_commitment'),
+    summary,
+    commitment: z.object({
+      name,
+      minutes: z.number().int().min(15).max(720),
+      weekday: z.number().int().min(0).max(6).nullable(),
+      date: date.nullable()
+    })
+  }),
+  z.object({ op: z.literal('delete_commitment'), summary, commitmentId: id }),
+  z.object({ op: z.literal('set_constraints'), summary, constraints: constraintsSchema }),
+  z.object({
+    op: z.literal('set_rule'),
+    summary,
+    action: z.enum(['never', 'avoid', 'prefer']),
+    // The expression itself is checked in planChange (invalid_rule).
+    condition: z.string().trim().min(1).max(500),
+    remark: z.string().trim().min(1).max(240)
+  }),
+  z.object({ op: z.literal('remove_rule'), summary, ruleId: id })
 ]) satisfies z.ZodType<ProposedChange>
 
 export const changesBodySchema = z.object({

@@ -20,5 +20,5 @@ export default defineApiHandler(async (event) => {
 
   const start = initialSurface(today)
   const surface = applySurfacePatch(start, resolveSurface({ source: 'app', type: 'app_opened' }, start, snapshot))
-  return ok({ snapshot, surface, streak: computeStreak(snapshot.items, today, snapshot.overrides), profile })
+  return ok({ snapshot, surface, streak: computeStreak(snapshot.items, today, snapshot.overrides, snapshot.defaultSlots), profile })
 })
