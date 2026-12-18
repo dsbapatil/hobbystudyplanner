@@ -17,6 +17,7 @@ const T = {
     delItem: (topic: string) => `Remove "${topic}"`,
     addExam: (title: string, subject: string, date: string, n: number) => `Add exam "${title}" (${subject}) on ${date} with ${n} study sessions`,
     editExam: (title: string, what: string) => `Change exam "${title}": ${what}`,
+    examScope: (title: string, n: number) => `Update topics for "${title}" (${n} to plan)`,
     examDate: (d: string) => `new date ${d}`,
     examTitle: (t: string) => `new title "${t}"`,
     color: 'new color',
@@ -63,6 +64,7 @@ const T = {
     delItem: (topic: string) => `Verwijder "${topic}"`,
     addExam: (title: string, subject: string, date: string, n: number) => `Voeg toets "${title}" (${subject}) toe op ${date} met ${n} leermomenten`,
     editExam: (title: string, what: string) => `Wijzig toets "${title}": ${what}`,
+    examScope: (title: string, n: number) => `Werk onderwerpen voor "${title}" bij (${n} te plannen)`,
     examDate: (d: string) => `nieuwe datum ${d}`,
     examTitle: (t: string) => `nieuwe titel "${t}"`,
     color: 'nieuwe kleur',
@@ -139,6 +141,8 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
       if (p.color) parts.push(t.color)
       return t.editExam(cur?.title ?? `#${change.examId}`, parts.join(', '))
     }
+    case 'set_exam_scope':
+      return t.examScope(snapshot.exams.find((e) => e.id === change.examId)?.title ?? `#${change.examId}`, change.topics.length)
     case 'delete_exam':
       return t.delExam(snapshot.exams.find((e) => e.id === change.examId)?.title ?? `#${change.examId}`)
     case 'set_day': {

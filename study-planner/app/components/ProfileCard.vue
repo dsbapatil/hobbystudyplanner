@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import type { Locale, StudentMemory, StudentSettings } from '#shared/types/planner'
+import type { Locale, StudentSettings } from '#shared/types/planner'
 import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { DEFAULT_STUDENT_SETTINGS } from '#shared/utils/workload'
 import { ApiError } from '~/composables/useApi'
 
 // Full ProfileCard component (04-components.md, 07-pages.md):
 // name, school year, subjects (add/rename/remove), vocabLanguages (ordered), session settings + oneSubjectPerDay,
-// notes for Levi, memories, student rules as plain sentences, and PIN change.
+// notes for Levi, student rules as plain sentences, and PIN change.
 const { t, locale } = useI18n()
 const api = useApi()
-const { profile, snapshot, reload, switchLocale, notify, saveProfile, renameSubject, removeMemory, removeRule } = usePlanner()
+const { profile, snapshot, reload, switchLocale, notify, saveProfile, renameSubject, removeRule } = usePlanner()
 const { errorText } = useUiText()
 
 const rules = computed(() => snapshot.value?.rules?.filter((r) => r.remark.trim()) ?? [])
@@ -35,7 +35,6 @@ const form = reactive({
   maxSessionMinutes: DEFAULT_STUDENT_SETTINGS.maxSessionMinutes,
   oneSubjectPerDay: true
 })
-const memories = ref<StudentMemory[]>([])
 const newSubject = ref('')
 const newVocabLang = ref('')
 const loading = ref(true)
@@ -144,24 +143,14 @@ async function load() {
         maxSessionMinutes: p.settings?.maxSessionMinutes ?? DEFAULT_STUDENT_SETTINGS.maxSessionMinutes,
         oneSubjectPerDay: p.settings?.oneSubjectPerDay !== false
       })
-      memories.value = p.memories ? [...p.memories] : []
     } else {
       form.subjects = [...DEFAULT_SUBJECTS]
       form.vocabLanguages = []
-      memories.value = []
     }
   } catch (e) {
     loadFailed.value = errorText(e instanceof ApiError ? e.code : 'network')
   } finally {
     loading.value = false
-  }
-}
-
-async function deleteSavedMemory(id: number) {
-  const ok = await removeMemory(id)
-  if (ok) {
-    memories.value = memories.value.filter((m) => m.id !== id)
-    notify(t('ui.profile.memoryRemoved'))
   }
 }
 
@@ -318,24 +307,6 @@ onMounted(() => {
           {{ t('ui.profile.notes') }}
           <textarea v-model="form.notes" class="input mt-1 min-h-24" :placeholder="t('ui.profile.notesHint')" />
         </label>
-
-        <!-- Memories -->
-        <div v-if="!firstRun" class="space-y-2">
-          <span class="block text-sm font-semibold">{{ t('ui.profile.memories') }}</span>
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('ui.profile.memoriesHint') }}</p>
-          <p v-if="memories.length === 0" class="text-xs italic text-slate-400">{{ t('ui.profile.memoriesEmpty') }}</p>
-          <ul v-else class="space-y-1.5">
-            <li v-for="m in memories" :key="m.id" class="flex items-start justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/70">
-              <div class="space-y-0.5">
-                <span class="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-200">
-                  {{ t(`ui.profile.memoryCat.${m.category}`) }}
-                </span>
-                <p class="text-slate-700 dark:text-slate-200">{{ m.content }}</p>
-              </div>
-              <button type="button" class="shrink-0 rounded-full px-1.5 py-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700" :aria-label="t('ui.remove')" @click="deleteSavedMemory(m.id)">✕</button>
-            </li>
-          </ul>
-        </div>
 
         <button class="btn btn-primary w-full" type="submit" :disabled="saving || !form.name.trim()">{{ t('ui.save') }}</button>
       </form>

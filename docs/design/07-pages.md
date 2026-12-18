@@ -39,7 +39,7 @@ The month view had to share the home page with the checklist. A page of its own 
 `ExamManager` lists upcoming and past exams (the time filter stays) and adds or edits one. Selecting an exam shows its `ExamProgressCard`. Adding or changing an exam calls the engine and opens `AgendaOptions` in a `modal` with the plan options.
 
 ### Notes (`/notes`)
-`TaskBookCard` browses topics by subject with search and a "only with notes" filter and lets the student rename or delete a topic (deleting removes its tasks). Selecting one shows `RichNoteView` and edits the study note. The URL keeps `?subject=` so Levi and other pages can link into it.
+`TaskBookCard` browses topics by subject with search and a "only with notes" filter and lets the student rename or delete a topic (deleting removes its tasks). Selecting one shows `RichNoteView` and edits the study note with text, formula (`NoteFormulaBlock`) and diagram (`NoteDiagramBlock`) blocks (including plain-words AI generation via `/api/ai/note-helper`). The URL keeps `?subject=` so Levi and other pages can link into it.
 
 ### Profile (`/profile`)
 `ProfileCard` holds, in this order: name and school year, subjects (add, rename, remove), vocab languages and their order, study session settings and "one subject per day", notes for Levi, what Levi remembers, the student's rules as plain sentences, and the PIN change. First run shows only the welcome fields.

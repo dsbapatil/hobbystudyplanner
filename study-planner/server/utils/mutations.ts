@@ -47,6 +47,24 @@ export function updateExamQueries(
   ]
 }
 
+/** Replaces an exam's unfinished exam_prep tasks with the newly planned ordered topics (done items and revision stay). */
+export function setExamScopeQueries(
+  txn: Txn,
+  profileId: number,
+  examId: number,
+  subject: string,
+  items: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }>
+) {
+  const del = txn`DELETE FROM study_items WHERE exam_id = ${examId} AND profile_id = ${profileId} AND kind = 'exam_prep' AND status <> 'done'`
+  if (items.length === 0) return [del]
+  return [
+    del,
+    txn`INSERT INTO study_items (profile_id, scheduled_date, subject, kind, language, topic_or_section, status, exam_id, description, notes, est_minutes)
+        SELECT ${profileId}::int, t.d, ${subject}, t.kind, NULL, t.topic, 'pending', ${examId}, '', '', t.m
+        FROM unnest(${items.map((i) => i.date)}::date[], ${items.map((i) => i.kind)}::varchar[], ${items.map((i) => i.topicOrSection)}::text[], ${items.map((i) => i.estMinutes)}::int[]) AS t(d, kind, topic, m)`
+  ]
+}
+
 /** Unfinished items go with the exam; done items stay (history/streak) and are detached via ON DELETE SET NULL. */
 export function deleteExamQueries(txn: Txn, profileId: number, id: number) {
   return [
@@ -160,6 +178,8 @@ export function queriesForStep(txn: Txn, profileId: number, step: ChangeStep) {
         examDate: step.exam.examDate,
         color: step.exam.color
       })
+    case 'set_exam_scope':
+      return setExamScopeQueries(txn, profileId, step.examId, step.subject, step.items)
     case 'delete_exam':
       return deleteExamQueries(txn, profileId, step.id)
     case 'set_day':

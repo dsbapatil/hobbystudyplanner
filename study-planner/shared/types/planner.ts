@@ -162,8 +162,6 @@ export interface StudentProfile {
   notes: string
   /** Per-student study session and duration settings. */
   settings?: StudentSettings
-  /** Long-term memories captured for this student. */
-  memories?: StudentMemory[]
 }
 
 // ---------- Proposals (built by rules or the agent, applied only after the student approves) ----------
@@ -212,6 +210,7 @@ export type ProposedChange =
   | { op: 'delete_item'; summary: string; itemId: number }
   | { op: 'add_exam'; summary: string; exam: { subject: string; title: string; examDate: IsoDate; color?: string; topics: string[] } }
   | { op: 'update_exam'; summary: string; examId: number; patch: { title?: string; subject?: string; examDate?: IsoDate; color?: string } }
+  | { op: 'set_exam_scope'; summary: string; examId: number; topics: string[] }
   | { op: 'delete_exam'; summary: string; examId: number }
   | { op: 'set_day'; summary: string; startDate: IsoDate; endDate: IsoDate; dayType?: DayType; session?: StudySession; remark?: string }
   | { op: 'rename_subject'; summary: string; from: string; to: string }

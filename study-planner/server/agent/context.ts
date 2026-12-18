@@ -1,4 +1,4 @@
-import type { ScheduleSnapshot, StudentProfile } from '../../shared/types/planner'
+import type { ScheduleSnapshot, StudentMemory, StudentProfile } from '../../shared/types/planner'
 import { addDays, daysBetween, weekday } from '../../shared/utils/dates'
 import { dayInfo, isNoStudyDay, isOverdue, itemsOn, overdueItems } from '../../shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes, resolveSettings, revisionDates } from '../../shared/utils/workload'
@@ -10,7 +10,7 @@ import type { OpenProposal } from './types'
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const SUMMARY_DAYS = 14
 
-export function profileText(profile: StudentProfile): string {
+export function profileText(profile: StudentProfile, memories: StudentMemory[] = []): string {
   const lang = profile.locale === 'nl' ? 'Dutch (nl)' : 'English (en)'
   const s = resolveSettings(profile.settings)
   const lines = [
@@ -24,7 +24,6 @@ export function profileText(profile: StudentProfile): string {
     `Reply language: ${lang}. Write your reply in this language.`
   ]
 
-  const memories = profile.memories ?? []
   lines.push('', '## What Levi remembers about this student')
   if (memories.length === 0) {
     lines.push('- (none saved yet)')
@@ -144,8 +143,14 @@ export function openProposalText(open: OpenProposal | undefined): string {
 }
 
 /** Per-request context appended to the static system prompt. */
-export function buildContextText(snapshot: ScheduleSnapshot, profile: StudentProfile, message?: string, openProposal?: OpenProposal): string {
-  const parts = ['# Context for this request', profileText(profile), '', scheduleSummaryText(snapshot), '', rulesText(snapshot)]
+export function buildContextText(
+  snapshot: ScheduleSnapshot,
+  profile: StudentProfile,
+  message?: string,
+  openProposal?: OpenProposal,
+  memories: StudentMemory[] = []
+): string {
+  const parts = ['# Context for this request', profileText(profile, memories), '', scheduleSummaryText(snapshot), '', rulesText(snapshot)]
   const card = openProposalText(openProposal)
   if (card) parts.push('', card)
   if (message) {

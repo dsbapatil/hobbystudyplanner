@@ -1,6 +1,6 @@
 import type { Locale, StudentProfile, StudentSettings } from '#shared/types/planner'
 import { renameSubjectInList } from '#shared/utils/changes'
-import { deleteMemory, loadMemories, loadProfile, mapProfile, useDb } from '../utils/db'
+import { loadProfile, mapProfile, useDb } from '../utils/db'
 import { hashPin } from '../utils/pin'
 import { renameSubjectQueries, syncTopicQueries } from '../utils/mutations'
 
@@ -23,18 +23,15 @@ export async function updateStudent(
   }
 ): Promise<ServiceResult<StudentProfile>> {
   const settingsJson = JSON.stringify(input.settings ?? {})
-  const [rows, memories] = await Promise.all([
-    useDb()`
-      UPDATE student_profile
-      SET name = ${input.name}, school_year = ${input.schoolYear}, locale = ${input.locale},
-          subjects = ${input.subjects}::text[], vocab_languages = ${input.vocabLanguages}::text[],
-          notes = ${input.notes}, settings = ${settingsJson}::jsonb
-      WHERE id = ${profileId}
-      RETURNING name, school_year, locale, subjects, vocab_languages, notes, settings`,
-    loadMemories(profileId)
-  ])
+  const rows = await useDb()`
+    UPDATE student_profile
+    SET name = ${input.name}, school_year = ${input.schoolYear}, locale = ${input.locale},
+        subjects = ${input.subjects}::text[], vocab_languages = ${input.vocabLanguages}::text[],
+        notes = ${input.notes}, settings = ${settingsJson}::jsonb
+    WHERE id = ${profileId}
+    RETURNING name, school_year, locale, subjects, vocab_languages, notes, settings`
   if (rows.length === 0) return { ok: false, error: 'pin_required' }
-  return { ok: true, data: mapProfile(rows[0]!, memories) }
+  return { ok: true, data: mapProfile(rows[0]!) }
 }
 
 export async function renameStudentSubject(
@@ -51,11 +48,6 @@ export async function renameStudentSubject(
   const known = (profile?.subjects ?? []).some((s) => s.toLowerCase() === from.toLowerCase())
   if (!known && exams!.length === 0 && items!.length === 0) return { ok: false, error: 'subject_not_found' }
   return { ok: true, data: { subjects: subjects ?? [], examCount: exams!.length, itemCount: items!.length } }
-}
-
-export async function forgetStudentMemory(profileId: number, id: number): Promise<ServiceResult<{ deleted: true }>> {
-  const removed = await deleteMemory(profileId, id)
-  return removed ? { ok: true, data: { deleted: true } } : { ok: false, error: 'not_found' }
 }
 
 export interface ProfileRef {

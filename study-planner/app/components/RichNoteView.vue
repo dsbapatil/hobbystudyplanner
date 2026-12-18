@@ -2,6 +2,7 @@
 import 'katex/dist/katex.min.css'
 import katex from 'katex'
 import { Marked } from 'marked'
+import { parseNoteBlocks, sanitizeNoteHtml } from '#shared/utils/notes'
 
 const props = defineProps<{ topicId?: number; taskId?: number; content?: string }>()
 const { snapshot } = usePlanner()
@@ -46,7 +47,35 @@ function renderLatex(expr: string, displayMode: boolean): string {
 const marked = new Marked({ gfm: true, breaks: true })
 
 function buildHtml(source: string): { html: string; diagrams: string[] } {
-  if (!source.trim()) return { html: '', diagrams: [] }
+  const trimmed = source.trim()
+  if (!trimmed) return { html: '', diagrams: [] }
+
+  // Structured visual notebook blocks ({ v: 1, blocks: [...] }) from TaskBookCard.
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { v?: unknown; blocks?: unknown }
+      if (parsed.v === 1 && Array.isArray(parsed.blocks)) {
+        const diagrams: string[] = []
+        const parts: string[] = []
+        for (const b of parseNoteBlocks(trimmed)) {
+          if (b.type === 'text') {
+            const safe = sanitizeNoteHtml(b.html)
+            if (safe.trim()) parts.push(`<div class="my-2">${safe}</div>`)
+          } else if (b.type === 'formula' && b.latex.trim()) {
+            const heading = b.label?.trim() ? `<p class="mb-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">∑ ${escapeHtml(b.label.trim())}</p>` : ''
+            parts.push(`<div class="my-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3 text-center dark:border-indigo-800 dark:bg-indigo-950/30">${heading}<div class="overflow-x-auto">${renderLatex(b.latex, true)}</div></div>`)
+          } else if (b.type === 'diagram' && b.code.trim()) {
+            const idx = diagrams.push(b.code.trim()) - 1
+            const heading = b.label?.trim() ? `<p class="mb-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">◇ ${escapeHtml(b.label.trim())}</p>` : ''
+            parts.push(`<div class="my-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-800 dark:bg-emerald-950/25">${heading}<div class="mermaid-slot overflow-x-auto rounded-xl bg-white/80 p-2 dark:bg-slate-900/60" data-mermaid-idx="${idx}"></div></div>`)
+          }
+        }
+        return { html: parts.join(''), diagrams }
+      }
+    } catch {
+      // Not valid structured JSON; fall through to markdown.
+    }
+  }
 
   const diagrams: string[] = []
   const mathBlocks: string[] = []

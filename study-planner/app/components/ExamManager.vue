@@ -9,7 +9,7 @@ const props = defineProps<{ selectedId?: number | null }>()
 const emit = defineEmits<{ select: [examId: number | null] }>()
 
 const { t } = useI18n()
-const { snapshot, profile, today, addExam, updateExam, removeExam } = usePlanner()
+const { snapshot, profile, today, addExam, updateExam, setExamScope, removeExam } = usePlanner()
 const { formatDate } = useUiText()
 
 const allExams = computed(() => snapshot.value?.exams ?? [])
@@ -54,15 +54,14 @@ function badge(exam: { examDate: string }) {
   }
 }
 
-// --- Add new exam ---
+// --- Add new exam (simplified: subject, date, topics; title defaults to subject) ---
 const showAdd = ref(false)
 const addBusy = ref(false)
-const addForm = reactive({ subject: '', title: '', examDate: '', topicsText: '' })
+const addForm = reactive({ subject: '', examDate: '', topicsText: '' })
 const subjectSuggestions = computed(() => (profile.value?.subjects?.length ? profile.value.subjects : [...DEFAULT_SUBJECTS]))
 
 async function submitNewExam() {
   const subject = addForm.subject.trim()
-  const title = addForm.title.trim() || subject
   const topics = addForm.topicsText
     .split(/\r?\n/)
     .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
@@ -71,7 +70,7 @@ async function submitNewExam() {
   addBusy.value = true
   const ok = await addExam({
     subject,
-    title,
+    title: subject,
     examDate: addForm.examDate,
     color: colorForSubject(subject),
     topics
@@ -79,22 +78,75 @@ async function submitNewExam() {
   addBusy.value = false
   if (ok) {
     addForm.subject = ''
-    addForm.title = ''
     addForm.examDate = ''
     addForm.topicsText = ''
     showAdd.value = false
   }
 }
 
-// --- Inline edit / delete ---
+// --- Inline edit / scope / delete ---
 const editingId = ref<number | null>(null)
 const editForm = reactive({ title: '', subject: '', color: '#6366f1', examDate: '' })
+const scopeExamId = ref<number | null>(null)
+const scopeTopics = ref<string[]>([])
+const newScopeTopic = ref('')
 const busyId = ref<number | null>(null)
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 
 function startEdit(e: { id: number; title: string; subject: string; color: string; examDate: string }) {
+  scopeExamId.value = null
   editingId.value = e.id
   Object.assign(editForm, { title: e.title, subject: e.subject, color: e.color, examDate: e.examDate })
+}
+
+function doneTopicsFor(examId: number): string[] {
+  return (snapshot.value?.items ?? [])
+    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && i.status === 'done')
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id)
+    .map((i) => i.topicOrSection)
+}
+
+function startScopeEdit(examId: number) {
+  editingId.value = null
+  if (scopeExamId.value === examId) {
+    scopeExamId.value = null
+    return
+  }
+  scopeExamId.value = examId
+  newScopeTopic.value = ''
+  scopeTopics.value = (snapshot.value?.items ?? [])
+    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && i.status !== 'done')
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id)
+    .map((i) => i.topicOrSection)
+}
+
+function addScopeTopic() {
+  const val = newScopeTopic.value.trim()
+  if (!val) return
+  scopeTopics.value.push(val)
+  newScopeTopic.value = ''
+}
+
+function moveScopeTopic(idx: number, delta: -1 | 1) {
+  const target = idx + delta
+  if (target < 0 || target >= scopeTopics.value.length) return
+  const item = scopeTopics.value[idx]!
+  scopeTopics.value.splice(idx, 1)
+  scopeTopics.value.splice(target, 0, item)
+}
+
+function removeScopeTopic(idx: number) {
+  scopeTopics.value.splice(idx, 1)
+}
+
+async function saveScope(examId: number) {
+  if (busyId.value === examId) return
+  if (newScopeTopic.value.trim()) addScopeTopic()
+  const topics = scopeTopics.value.map((s) => s.trim()).filter(Boolean)
+  busyId.value = examId
+  const ok = await setExamScope(examId, topics)
+  busyId.value = null
+  if (ok) scopeExamId.value = null
 }
 
 async function saveEdit(id: number) {
@@ -148,10 +200,6 @@ const chipOff = 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark
           <input v-model="addForm.examDate" type="date" class="input mt-1" :min="today" required />
         </label>
       </div>
-      <label class="block text-xs font-semibold">
-        {{ t('ui.draft.examTitle') }}
-        <input v-model="addForm.title" class="input mt-1" :placeholder="addForm.subject || t('ui.draft.examTitle')" />
-      </label>
       <label class="block text-xs font-semibold">
         {{ t('ui.draft.topics') }}
         <textarea
@@ -233,9 +281,91 @@ const chipOff = 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark
             </div>
           </div>
 
-          <div class="flex items-center justify-end gap-1.5 pt-1">
-            <button class="btn btn-soft !min-h-9 !px-2.5 text-xs" type="button" @click="startEdit(exam)">✎</button>
-            <button class="btn btn-danger !min-h-9 !px-2.5 text-xs" type="button" :disabled="busyId === exam.id" @click="deleteExam(exam.id)">✕</button>
+          <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+            <button
+              v-if="!isPast(exam)"
+              class="btn btn-soft !min-h-9 !px-3 text-xs"
+              type="button"
+              @click="startScopeEdit(exam.id)"
+            >
+              {{ t('ui.exams.editTopics') }}
+            </button>
+            <button class="btn btn-soft !min-h-9 !px-2.5 text-xs" type="button" :aria-label="t('ui.exams.manage')" @click="startEdit(exam)">✎</button>
+            <button class="btn btn-danger !min-h-9 !px-2.5 text-xs" type="button" :disabled="busyId === exam.id" :aria-label="t('ui.remove')" @click="deleteExam(exam.id)">✕</button>
+          </div>
+
+          <!-- Inline scope editor (add / rename / reorder / remove unfinished topics -> propose -> schedule) -->
+          <div v-if="scopeExamId === exam.id" class="mt-2 space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/70">
+            <div v-if="doneTopicsFor(exam.id).length > 0" class="flex flex-wrap gap-1.5">
+              <span
+                v-for="dt in doneTopicsFor(exam.id)"
+                :key="dt"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+              >
+                ✓ {{ dt }}
+              </span>
+            </div>
+
+            <ul v-if="scopeTopics.length > 0" class="space-y-1.5">
+              <li v-for="(_, idx) in scopeTopics" :key="idx" class="flex items-center gap-1.5">
+                <input
+                  v-model="scopeTopics[idx]"
+                  class="input !min-h-9 min-w-0 flex-1 text-sm"
+                  :aria-label="t('ui.draft.topics')"
+                />
+                <button
+                  type="button"
+                  class="btn btn-soft !min-h-9 !px-2 text-xs"
+                  :disabled="idx === 0"
+                  :aria-label="t('ui.exams.moveUp')"
+                  @click="moveScopeTopic(idx, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-soft !min-h-9 !px-2 text-xs"
+                  :disabled="idx === scopeTopics.length - 1"
+                  :aria-label="t('ui.exams.moveDown')"
+                  @click="moveScopeTopic(idx, 1)"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger !min-h-9 !px-2 text-xs"
+                  :aria-label="t('ui.remove')"
+                  @click="removeScopeTopic(idx)"
+                >
+                  ✕
+                </button>
+              </li>
+            </ul>
+            <p v-else class="text-xs italic text-slate-400">{{ t('ui.exams.noTopicsLeft') }}</p>
+
+            <div class="flex gap-1.5">
+              <input
+                v-model="newScopeTopic"
+                class="input !min-h-9 min-w-0 flex-1 text-sm"
+                :placeholder="t('ui.exams.addTopicPlaceholder')"
+                @keydown.enter.prevent="addScopeTopic"
+              />
+              <button
+                type="button"
+                class="btn btn-soft !min-h-9 shrink-0 !px-3 text-xs"
+                :disabled="!newScopeTopic.trim()"
+                @click="addScopeTopic"
+              >
+                +
+              </button>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1">
+              <button class="btn btn-soft !min-h-9 text-xs" type="button" @click="scopeExamId = null">{{ t('ui.cancel') }}</button>
+              <button class="btn btn-primary !min-h-9 text-xs" type="button" :disabled="busyId === exam.id" @click="saveScope(exam.id)">
+                {{ t('ui.exams.replanTopics') }}
+              </button>
+            </div>
           </div>
         </template>
       </article>

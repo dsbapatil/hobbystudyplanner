@@ -12,7 +12,7 @@ import type {
 import { breaksNeverRule } from './agenda'
 import { validateCondition } from './agenda-rules'
 import { dateRange } from './dates'
-import { planWithRevision } from './exam-plan'
+import { distributeTopics, planWithRevision } from './exam-plan'
 import { colorForSubject } from './palette'
 import { clampItemMinutes, defaultMinutesForKind, isRevisionName } from './workload'
 import { checkPlacement, defaultDayType, examById, findOverride, isNoStudyDay, type PlacementError } from './rules'
@@ -189,6 +189,7 @@ export type ChangeStep =
   | { kind: 'delete_item'; id: number }
   | { kind: 'insert_exam'; exam: { subject: string; title: string; examDate: IsoDate; color: string }; items: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }> }
   | { kind: 'update_exam'; exam: Exam; subjectChanged: boolean }
+  | { kind: 'set_exam_scope'; examId: number; subject: string; items: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }> }
   | { kind: 'delete_exam'; id: number }
   | { kind: 'set_day'; dates: IsoDate[]; dayType?: DayType; session?: StudySession; remark?: string }
   | { kind: 'rename_subject'; from: string; to: string; subjects?: string[] }
@@ -332,6 +333,62 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
           items: subjectChanged ? snapshot.items.map((i) => (i.examId === exam.id ? { ...i, subject } : i)) : snapshot.items
         },
         step: { kind: 'update_exam', exam: next, subjectChanged }
+      }
+    }
+
+    case 'set_exam_scope': {
+      const exam = snapshot.exams.find((e) => e.id === change.examId)
+      if (!exam) return bad('not_found')
+      if (exam.examDate <= snapshot.today) return bad('exam_in_past')
+      const doneNames = new Set(
+        snapshot.items
+          .filter((i) => i.examId === exam.id && i.kind === 'exam_prep' && i.status === 'done')
+          .map((i) => lc(i.topicOrSection))
+      )
+      const seen = new Set<string>()
+      const topics: string[] = []
+      for (const raw of change.topics) {
+        const name = clean(raw)
+        if (!name) continue
+        const key = lc(name)
+        if (doneNames.has(key) || seen.has(key)) continue
+        seen.add(key)
+        topics.push(name)
+      }
+      const remainingItems = snapshot.items.filter(
+        (i) => !(i.examId === exam.id && i.kind === 'exam_prep' && i.status !== 'done')
+      )
+      const base: ScheduleSnapshot = { ...snapshot, items: remainingItems }
+      const rows: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }> = []
+      if (topics.length > 0) {
+        const draft = distributeTopics(topics, { subject: exam.subject, title: exam.title, examDate: exam.examDate }, base)
+        if (draft.items.some((i) => !i.scheduledDate || isNoStudyDay(i.scheduledDate, base))) return bad('exam_no_room')
+        for (const i of draft.items) {
+          rows.push({
+            date: i.scheduledDate!,
+            kind: 'exam_prep',
+            topicOrSection: i.topicOrSection,
+            estMinutes: clampItemMinutes(i.estMinutes ?? defaultMinutesForKind('exam_prep', snapshot.settings))
+          })
+        }
+      }
+      const firstItemId = Math.min(0, ...remainingItems.map((i) => i.id)) - 1
+      const created: StudyItem[] = rows.map((r, k) => ({
+        id: firstItemId - k,
+        scheduledDate: r.date,
+        subject: exam.subject,
+        kind: r.kind,
+        topicOrSection: r.topicOrSection,
+        status: 'pending',
+        examId: exam.id,
+        description: '',
+        notes: '',
+        estMinutes: r.estMinutes
+      }))
+      return {
+        ok: true,
+        snapshot: { ...snapshot, items: [...remainingItems, ...created] },
+        step: { kind: 'set_exam_scope', examId: exam.id, subject: exam.subject, items: rows }
       }
     }
 

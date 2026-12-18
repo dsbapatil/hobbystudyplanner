@@ -63,6 +63,7 @@ export function usePlanner() {
   const activeScreen = useState<Screen | null>('planner.screen', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<StudentProfile | null>('planner.profile', () => null)
+  const agentEnabled = useState<boolean>('planner.agentEnabled', () => Boolean(useRuntimeConfig().public.agentEnabled))
   const today = useState<string>('planner.today', () => '')
   const status = useState<LoadStatus>('planner.status', () => 'idle')
   const loadError = useState<string>('planner.error', () => '')
@@ -316,6 +317,7 @@ export function usePlanner() {
     snapshot.value = d.snapshot
     streak.value = d.streak
     profile.value = d.profile
+    if (typeof d.agentEnabled === 'boolean') agentEnabled.value = d.agentEnabled
     today.value = d.snapshot.today
     if (opened) home.value = resolveHome({ type: 'opened' }, initialHome(d.snapshot.today), d.snapshot)
   }
@@ -502,13 +504,11 @@ export function usePlanner() {
     return true
   }
 
-  /** Moves an item to a date (calendar drag, or rescheduling a parked item): direct granular edit, hard rules only (02-services.md). */
+  /** Moves an item to a date (calendar drag, or rescheduling a parked item): goes through propose -> schedule. */
   async function moveItem(item: StudyItem, date: IsoDate): Promise<boolean> {
     if (item.status === 'pending' && date === item.scheduledDate) return true
     const patch = { scheduledDate: date, ...(item.status !== 'pending' ? { status: 'pending' as const } : {}) }
-    const res = await run(() => api.patchItem(item.id, patch), date)
-    if (!res) return false
-    await reload()
+    if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], date))) return false
     dispatch({ type: 'task_changed' })
     return true
   }
@@ -540,7 +540,24 @@ export function usePlanner() {
   }
 
   async function addItem(b: NewItem): Promise<boolean> {
-    return (await addItemsBatch([b])) > 0
+    const res = await run(
+      () =>
+        api.createTask({
+          date: b.scheduledDate,
+          subject: b.subject,
+          kind: b.kind,
+          ...(b.language ? { language: b.language } : {}),
+          topicOrSection: b.topicOrSection,
+          examId: b.examId ?? null,
+          ...(b.description ? { description: b.description } : {}),
+          ...(b.notes ? { notes: b.notes } : {})
+        }),
+      b.scheduledDate
+    )
+    if (!res) return false
+    await reload()
+    dispatch({ type: 'task_changed' })
+    return true
   }
 
   async function updateItem(
@@ -555,16 +572,17 @@ export function usePlanner() {
       examId?: number | null
     }
   ): Promise<boolean> {
-    // Granular text/date edits go straight to AgendaService.updateTask (hard rules only).
-    if (patch.subject === undefined && patch.kind === undefined && patch.language === undefined && patch.examId === undefined) {
-      const res = await run(() => api.patchItem(item.id, patch), patch.scheduledDate ?? item.scheduledDate)
+    const dateChanged = patch.scheduledDate !== undefined && patch.scheduledDate !== item.scheduledDate
+    // Direct non-scheduling edits (text/description) go straight to PATCH /api/tasks/[id]; date or structural changes go through propose.
+    if (!dateChanged && patch.subject === undefined && patch.kind === undefined && patch.language === undefined && patch.examId === undefined) {
+      const { scheduledDate: _ignored, ...directPatch } = patch
+      const res = await run(() => api.patchItem(item.id, directPatch), item.scheduledDate)
       if (!res) return false
       await reload()
-      if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) dispatch({ type: 'task_changed' })
       return true
     }
     if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], patch.scheduledDate ?? item.scheduledDate))) return false
-    if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) dispatch({ type: 'task_changed' })
+    if (dateChanged) dispatch({ type: 'task_changed' })
     return true
   }
 
@@ -593,8 +611,10 @@ export function usePlanner() {
   }
 
   async function removeItem(item: StudyItem): Promise<boolean> {
-    if (!(await saveChanges([change({ op: 'delete_item', itemId: item.id })]))) return false
+    const res = await run(() => api.deleteTask(item.id))
+    if (!res) return false
     clearMadeProgress(item.id)
+    await reload()
     dispatch({ type: 'task_changed' })
     return true
   }
@@ -661,7 +681,16 @@ export function usePlanner() {
   async function updateExam(id: number, b: { title?: string; subject?: string; examDate?: IsoDate; color?: string }): Promise<boolean> {
     const patch = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))
     if (!Object.keys(patch).length) return true
-    if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })]))) return false
+    const exam = snapshot.value?.exams.find((e) => e.id === id)
+    if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })], b.examDate ?? exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
+    dispatch({ type: 'plan_saved', what: 'plan' })
+    return true
+  }
+
+  /** Replaces an exam's unfinished topics (add/rename/reorder/remove) and re-plans through propose -> schedule. */
+  async function setExamScope(examId: number, topics: string[]): Promise<boolean> {
+    const exam = snapshot.value?.exams.find((e) => e.id === examId)
+    if (!(await saveChanges([change({ op: 'set_exam_scope', examId, topics })], exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -749,19 +778,9 @@ export function usePlanner() {
   }
 
   async function removeExam(id: number): Promise<boolean> {
-    const res = await run(() => api.deleteExam(id))
-    if (!res) return false
-    await reload()
+    const exam = snapshot.value?.exams.find((e) => e.id === id)
+    if (!(await saveChanges([change({ op: 'delete_exam', examId: id })], exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
-    return true
-  }
-
-  async function removeMemory(id: number): Promise<boolean> {
-    const res = await run(() => api.deleteMemory(id))
-    if (!res) return false
-    if (profile.value?.memories) {
-      profile.value = { ...profile.value, memories: profile.value.memories.filter((m) => m.id !== id) }
-    }
     return true
   }
 
@@ -777,6 +796,7 @@ export function usePlanner() {
     closeModal,
     streak,
     profile,
+    agentEnabled,
     today,
     status,
     loadError,
@@ -806,7 +826,6 @@ export function usePlanner() {
     logout,
     reload,
     switchLocale,
-    removeMemory,
     toggleDone,
     parkItem,
     moveItem,
@@ -824,6 +843,7 @@ export function usePlanner() {
     setDayTypeRange,
     addExam,
     updateExam,
+    setExamScope,
     updateSubjects,
     saveProfile,
     renameSubject,

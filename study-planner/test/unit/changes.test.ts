@@ -218,3 +218,39 @@ describe('add_exam', () => {
     expect(proposedChangeSchema.safeParse(addExam({ examDate: 'soon' })).success).toBe(false)
   })
 })
+
+describe('set_exam_scope', () => {
+  it('replaces unfinished topics in order, preserves done items and revision, and re-plans dates', () => {
+    const base = snap({
+      exams: [exam({ id: 1, subject: 'History', title: 'Ch 3', examDate: '2026-12-22' })],
+      items: [
+        item({ id: 10, examId: 1, subject: 'History', kind: 'exam_prep', topicOrSection: '3.1 Done', status: 'done', scheduledDate: '2026-12-14' }),
+        item({ id: 11, examId: 1, subject: 'History', kind: 'exam_prep', topicOrSection: '3.2 Old', status: 'pending', scheduledDate: '2026-12-15' }),
+        item({ id: 12, examId: 1, subject: 'History', kind: 'revision', topicOrSection: 'Revise all topics', status: 'pending', scheduledDate: '2026-12-21' })
+      ]
+    })
+    const change: ProposedChange = { op: 'set_exam_scope', summary: 'Update topics', examId: 1, topics: ['3.3 New A', '3.1 Done', '3.4 New B'] }
+    expect(proposedChangeSchema.safeParse(change).success).toBe(true)
+    const r = planChange(change, base)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.step.kind).toBe('set_exam_scope')
+    if (r.step.kind !== 'set_exam_scope') return
+    // Done topic '3.1 Done' is skipped from new pending rows; old pending '3.2 Old' is removed.
+    expect(r.step.items.map((i) => i.topicOrSection)).toEqual(['3.3 New A', '3.4 New B'])
+    expect(r.snapshot.items.some((i) => i.id === 10 && i.status === 'done')).toBe(true)
+    expect(r.snapshot.items.some((i) => i.id === 12 && i.kind === 'revision')).toBe(true)
+    expect(r.snapshot.items.some((i) => i.id === 11)).toBe(false)
+  })
+
+  it('rejects missing exam, past exam, or no room', () => {
+    const past = snap({ exams: [exam({ id: 1, examDate: TODAY })] })
+    expect(planChange({ op: 'set_exam_scope', summary: '', examId: 99, topics: ['A'] }, past)).toEqual({ ok: false, error: 'not_found' })
+    expect(planChange({ op: 'set_exam_scope', summary: '', examId: 1, topics: ['A'] }, past)).toEqual({ ok: false, error: 'exam_in_past' })
+    const rest = snap({
+      exams: [exam({ id: 1, examDate: '2026-12-15' })],
+      overrides: [{ date: TODAY, dayType: 'rest', session: 'normal' }]
+    })
+    expect(planChange({ op: 'set_exam_scope', summary: '', examId: 1, topics: ['A'] }, rest)).toEqual({ ok: false, error: 'exam_no_room' })
+  })
+})

@@ -88,6 +88,12 @@ export const proposedChangeSchema = z.discriminatedUnion('op', [
       })
       .refine((p) => Object.values(p).some((v) => v !== undefined), { message: 'nothing_to_update' })
   }),
+  z.object({
+    op: z.literal('set_exam_scope'),
+    summary,
+    examId: id,
+    topics: z.array(z.string().trim().min(1).max(200)).max(30)
+  }),
   z.object({ op: z.literal('delete_exam'), summary, examId: id }),
   z.object({
     op: z.literal('set_day'),

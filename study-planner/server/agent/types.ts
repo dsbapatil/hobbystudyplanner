@@ -6,6 +6,7 @@ import type {
   ProposedChange,
   IsoDate,
   ScheduleSnapshot,
+  StudentMemory,
   StudentProfile
 } from '../../shared/types/planner'
 import type { ProposeParams } from '../../shared/utils/engine'
@@ -88,6 +89,8 @@ export interface Proposal {
 export interface ToolContext {
   snapshot: ScheduleSnapshot
   profile: StudentProfile
+  /** Long-term memories owned by the agent module. */
+  memories?: StudentMemory[]
   /** The student's message plus the last lines of the chat. Absent outside a real turn. */
   studentSaid?: string
   /** The options card on screen, if any. */
@@ -123,6 +126,8 @@ export interface AgentRunInput {
   history?: Array<{ role: 'user' | 'assistant'; text: string }>
   snapshot: ScheduleSnapshot
   profile: StudentProfile
+  /** Optional preloaded memories; when omitted and a session profileId is given, Levi loads them itself. */
+  memories?: StudentMemory[]
   client?: import('./client').AgentModelClient
   /** The options card on the student's screen, if any. */
   openProposal?: OpenProposal

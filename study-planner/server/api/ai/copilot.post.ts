@@ -5,6 +5,7 @@ import { createGeminiClient } from '../../agent/client'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
 import { resolveCopilotInput } from '../../agent/checkin'
 import { runLevi, type LeviResult } from '../../agent/levi'
+import { loadMemories, persistMemoryOps } from '../../agent/memory'
 import { neonStore } from '../../harness'
 import { progressPayload } from '../../agent/progress'
 import type { AgentProgress } from '../../agent/types'
@@ -70,7 +71,11 @@ async function runCopilot(
   b: CopilotBody,
   onProgress?: (e: AgentProgress) => void
 ): Promise<ApiResponse<Record<string, unknown>>> {
-  const [snapshot, profile] = await Promise.all([loadSnapshot(profileId, b.today), loadProfile(profileId)])
+  const [snapshot, profile, memories] = await Promise.all([
+    loadSnapshot(profileId, b.today),
+    loadProfile(profileId),
+    loadMemories(profileId)
+  ])
   const { geminiApiKey } = serverConfig()
 
   const input = resolveCopilotInput(b)
@@ -80,6 +85,7 @@ async function runCopilot(
     history: input.history,
     snapshot,
     profile: profile ?? FALLBACK_PROFILE,
+    memories,
     client: geminiApiKey ? createGeminiClient(geminiApiKey) : undefined,
     openProposal: isCheckin ? undefined : b.openProposal,
     onProgress

@@ -97,14 +97,16 @@ describe('context and prompt', () => {
   })
 
   it('includes saved memories and preferred default daily slots in context', () => {
-    const t = buildContextText(snap({ settings: { schoolSessionMinutes: 90 } }), {
-      ...profile,
-      settings: { schoolSessionMinutes: 90 },
-      memories: [
+    const t = buildContextText(
+      snap({ settings: { schoolSessionMinutes: 90 } }),
+      { ...profile, settings: { schoolSessionMinutes: 90 } },
+      undefined,
+      undefined,
+      [
         { id: 1, category: 'preference', content: '1.5h on weekdays, 3h on weekends' },
         { id: 2, category: 'difficulty', content: 'Finds Maths algebra hard' }
       ]
-    })
+    )
     expect(t).toContain('Engine settings: school normal 90m, weekend/vacation normal 170m')
     expect(t).toContain('## What Levi remembers about this student')
     expect(t).toContain('[#1] (preference) 1.5h on weekdays, 3h on weekends')

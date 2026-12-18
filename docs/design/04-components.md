@@ -26,8 +26,8 @@ interface ComponentSpec { name: ComponentName; props: <that component's props> }
 | `ExamProgressCard` | `examId` | Exam, Agenda | open plan, open notes |
 | `ExamManager` | none | Exam, Agenda | add, edit, delete an exam, edit its topics |
 | `AgendaOptions` | `proposalId` | the proposal (agent session or UI memory, not the DB) | choose an option, dismiss, give dates |
-| `TaskBookCard` | `topicId` or `taskId` | Topic, Agenda | open a note, edit the study note |
-| `RichNoteView` | `topicId` or `taskId` | Topic | none. Renders a topic's notes (markdown, diagrams, formulas). |
+| `TaskBookCard` | `topicId` or `taskId` | Topic, Agenda | open a note, edit the study note (text, formula blocks via `NoteFormulaBlock`, diagram blocks via `NoteDiagramBlock`, and AI note helper) |
+| `RichNoteView` | `topicId` or `taskId` | Topic | none. Renders a topic's notes (structured text/formula/diagram blocks or markdown). |
 | `SpecialDayCard` | `date?` (default: next special day) | Calendar (days, commitments) | set a day's type or remark, add or remove a commitment |
 | `ProfileCard` | none | Student, Calendar (rules) | edit name, subjects, vocab languages and their order, session settings, rules, memories |
 

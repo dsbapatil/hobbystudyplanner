@@ -5,6 +5,7 @@ import type {
   IsoDate,
   ProposedChange,
   ScheduleSnapshot,
+  StudentMemory,
   StudentProfile,
   StudyItem,
   TaskKind,
@@ -35,6 +36,7 @@ export interface InitData {
   snapshot: ScheduleSnapshot
   streak: number
   profile: StudentProfile | null
+  agentEnabled?: boolean
 }
 
 export interface ProposedItem {
@@ -207,16 +209,28 @@ export function useApi() {
     login: (profileId: number, pin: string) => call<ProfileSummary>('POST', '/api/auth/pin', { profileId, pin }),
     logout: () => call<unknown>('POST', '/api/auth/logout', {}),
     me: () => call<ProfileSummary>('GET', '/api/auth/me'),
-    changePin: (currentPin: string, newPin: string) => call<unknown>('POST', '/api/profile/pin', { currentPin, newPin }),
-    getProfile: () => call<{ profile: StudentProfile | null }>('GET', '/api/profile'),
-    putProfile: (profile: StudentProfile) => call<{ profile: StudentProfile }>('PUT', '/api/profile', { ...profile }),
-    deleteMemory: (id: number) => call<{ deletedId: number }>('DELETE', `/api/memories/${id}`),
+    changePin: (currentPin: string, newPin: string) => call<unknown>('POST', '/api/student/pin', { currentPin, newPin }),
+    getProfile: () => call<{ profile: StudentProfile | null }>('GET', '/api/student'),
+    putProfile: (profile: StudentProfile) => mutate<{ profile: StudentProfile }>('PUT', '/api/student', { ...profile }),
+    listMemories: () => call<{ memories: StudentMemory[] }>('GET', '/api/ai/memories'),
+    deleteMemory: (id: number) => call<{ deletedId: number }>('DELETE', `/api/ai/memories/${id}`),
 
-    /** Granular task update (drag date, text edit, status, notes): checks hard rules only (02-services.md). */
+    /** Granular task ops (hard rules only, 02-services.md §3-4). */
+    createTask: (b: {
+      date: IsoDate
+      subject: string
+      kind: TaskKind
+      language?: string | null
+      topicOrSection: string
+      examId?: number | null
+      description?: string
+      notes?: string
+    }) => mutate<{ task: StudyItem }>('POST', '/api/tasks', b),
     patchItem: (
       id: number,
-      b: { scheduledDate?: IsoDate; topicOrSection?: string; description?: string; status?: ItemStatus; notes?: string }
-    ) => mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/items/${id}`, b),
+      b: { topicOrSection?: string; description?: string; status?: ItemStatus; notes?: string }
+    ) => mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/tasks/${id}`, b),
+    deleteTask: (id: number) => call<{ deletedId: number }>('DELETE', `/api/tasks/${id}`),
 
     patchTopic: (id: number, b: { name?: string; studyNote?: string }) =>
       call<{ topic: Topic }>('PATCH', `/api/topics/${id}`, b),
@@ -225,7 +239,7 @@ export function useApi() {
     deleteExam: (id: number) => call<{ deletedId: number; deletedItemCount: number }>('DELETE', `/api/exams/${id}`),
 
     renameSubject: (from: string, to: string) =>
-      call<{ subjects: string[]; examCount: number; itemCount: number }>('POST', '/api/subjects/rename', { from, to }),
+      call<{ subjects: string[]; examCount: number; itemCount: number }>('POST', '/api/student/subjects/rename', { from, to }),
 
     agendaPropose: (changes: ProposedChange[], params?: ProposeParams) =>
       mutate<ProposeResult & { fingerprint: string }>('POST', '/api/agenda/propose', { changes, ...(params ? { params } : {}) }),

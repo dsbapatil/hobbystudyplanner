@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { StudyItem, Topic } from '#shared/types/planner'
-import { notePreviewText } from '#shared/utils/notes'
+import { makeBlockId, notePreviewText, parseNoteBlocks, serializeNoteBlocks, stripHtml, type NoteBlock } from '#shared/utils/notes'
 import { colorForSubject } from '#shared/utils/palette'
+import { ApiError } from '~/composables/useApi'
 
 // Full TaskBookCard component (04-components.md, 07-pages.md):
-// - When given `taskId` or `topicId` (e.g. inside a modal), focuses on editing/reading that note.
+// - When given `taskId` or `topicId` (e.g. inside a modal), focuses on editing/reading that note
+//   with text, formula (NoteFormulaBlock) and diagram (NoteDiagramBlock) blocks + AI helper.
 // - When rendered on /notes without a locked id, browses subjects & topics with search, filter, rename, delete and edit.
 const props = defineProps<{
   taskId?: number
@@ -13,9 +15,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [target: { topicId?: number; taskId?: number }] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const api = useApi()
 const { snapshot, updateItemNotes, updateItem, removeItem, updateTopic, deleteTopic } = usePlanner()
-const { formatDate } = useUiText()
+const { formatDate, errorText } = useUiText()
 
 const isSingleTarget = computed(() => props.taskId != null || props.topicId != null)
 
@@ -35,26 +38,136 @@ const targetTopic = computed<Topic | null>(() => {
 })
 
 const noteDraft = ref('')
+const blocks = ref<NoteBlock[]>([])
 const editing = ref(false)
 const savingNote = ref(false)
+const helperMode = ref<'formula' | 'diagram' | null>(null)
+const helperPrompt = ref('')
+const helperBusy = ref(false)
+const helperError = ref('')
+
+const FORMULA_PRESETS = [
+  { label: 'Pythagoras', latex: 'a^2 + b^2 = c^2' },
+  { label: 'Quadratic', latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' },
+  { label: 'Speed', latex: 'v = \\frac{s}{t}' }
+]
+const DIAGRAM_PRESETS = [
+  { label: 'Steps', code: 'flowchart TD\n  A[Start] --> B[Step 1]\n  B --> C[Result]' },
+  { label: 'Cycle', code: 'flowchart LR\n  A[Stage 1] --> B[Stage 2]\n  B --> C[Stage 3]\n  C --> A' }
+]
+
+function htmlToPlain(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h2|h3)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .trimEnd()
+}
+
+function plainToHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r?\n/g, '<br>')
+}
+
+function loadEditorFromRaw(raw: string) {
+  noteDraft.value = raw
+  blocks.value = parseNoteBlocks(raw)
+  helperMode.value = null
+  helperPrompt.value = ''
+  helperError.value = ''
+}
 
 watch(
   [targetTopic, targetTask],
   ([tp, it]) => {
-    noteDraft.value = tp?.studyNote || it?.notes || ''
-    editing.value = !noteDraft.value.trim()
+    const raw = tp?.studyNote || it?.notes || ''
+    loadEditorFromRaw(raw)
+    editing.value = !raw.trim()
   },
   { immediate: true }
 )
 
+function updateTextBlock(id: string, value: string) {
+  const b = blocks.value.find((x) => x.id === id && x.type === 'text')
+  if (b && b.type === 'text') b.html = plainToHtml(value)
+}
+
+function updateFormulaBlock(id: string, latex: string) {
+  const b = blocks.value.find((x) => x.id === id && x.type === 'formula')
+  if (b && b.type === 'formula') b.latex = latex
+}
+
+function updateDiagramBlock(id: string, code: string) {
+  const b = blocks.value.find((x) => x.id === id && x.type === 'diagram')
+  if (b && b.type === 'diagram') b.code = code
+}
+
+function removeBlock(id: string) {
+  blocks.value = blocks.value.filter((b) => b.id !== id)
+  if (blocks.value.length === 0) blocks.value = [{ id: makeBlockId(), type: 'text', html: '' }]
+}
+
+function appendBlock(block: NoteBlock) {
+  // Drop a lone empty text placeholder before appending a visual block, then ensure a text block follows.
+  if (blocks.value.length === 1 && blocks.value[0]!.type === 'text' && !stripHtml(blocks.value[0]!.html)) {
+    blocks.value = [block, { id: makeBlockId(), type: 'text', html: '' }]
+  } else {
+    blocks.value.push(block)
+  }
+}
+
+function openHelper(mode: 'formula' | 'diagram') {
+  helperMode.value = helperMode.value === mode ? null : mode
+  helperPrompt.value = ''
+  helperError.value = ''
+}
+
+async function runHelper(mode: 'formula' | 'diagram' | 'summary') {
+  const subject = targetTopic.value?.subject ?? targetTask.value?.subject
+  const topic = targetTopic.value?.name ?? targetTask.value?.topicOrSection
+  const prompt = mode === 'summary' ? `Key study notes for ${topic ?? 'this topic'}` : helperPrompt.value.trim()
+  if (!prompt || helperBusy.value) return
+  helperBusy.value = true
+  helperError.value = ''
+  try {
+    const res = await api.noteHelper({ mode, prompt, subject, topic, locale: locale.value === 'nl' ? 'nl' : 'en' })
+    if (mode === 'formula' && res.latex) {
+      appendBlock({ id: makeBlockId(), type: 'formula', latex: res.latex, label: res.label })
+      helperMode.value = null
+      helperPrompt.value = ''
+    } else if (mode === 'diagram' && res.mermaid) {
+      appendBlock({ id: makeBlockId(), type: 'diagram', code: res.mermaid, label: res.label })
+      helperMode.value = null
+      helperPrompt.value = ''
+    } else if (mode === 'summary' && res.html) {
+      appendBlock({ id: makeBlockId(), type: 'text', html: res.html })
+    }
+  } catch (e) {
+    helperError.value = errorText(e instanceof ApiError ? e.code : 'network')
+  } finally {
+    helperBusy.value = false
+  }
+}
+
 async function saveNote() {
   if (savingNote.value) return
   savingNote.value = true
+  const serialized = serializeNoteBlocks(blocks.value)
   let ok = false
-  if (targetTopic.value) ok = await updateTopic(targetTopic.value.id, { studyNote: noteDraft.value })
-  else if (targetTask.value) ok = await updateItemNotes(targetTask.value, noteDraft.value)
+  if (targetTopic.value) ok = await updateTopic(targetTopic.value.id, { studyNote: serialized })
+  else if (targetTask.value) ok = await updateItemNotes(targetTask.value, serialized)
   savingNote.value = false
-  if (ok) editing.value = false
+  if (ok) {
+    noteDraft.value = serialized
+    editing.value = false
+  }
 }
 
 // --- Browser mode (/notes) ---
@@ -157,13 +270,115 @@ async function confirmRemove(item: StudyItem) {
     </div>
 
     <form v-if="editing" class="space-y-3" @submit.prevent="saveNote">
-      <textarea
-        v-model="noteDraft"
-        class="input min-h-48 font-mono text-sm"
-        :placeholder="t('ui.notes.placeholder')"
-      />
+      <!-- Kid-friendly toolbar: Formula, Diagram, AI Study Notes -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          class="btn !min-h-9 !px-3 text-xs"
+          :class="helperMode === 'formula' ? 'btn-primary' : 'btn-soft'"
+          type="button"
+          :disabled="helperBusy"
+          @click="openHelper('formula')"
+        >
+          ∑ {{ t('ui.book.addFormula') }}
+        </button>
+        <button
+          class="btn !min-h-9 !px-3 text-xs"
+          :class="helperMode === 'diagram' ? 'btn-primary' : 'btn-soft'"
+          type="button"
+          :disabled="helperBusy"
+          @click="openHelper('diagram')"
+        >
+          ◇ {{ t('ui.book.addDiagram') }}
+        </button>
+        <button
+          class="btn btn-soft !min-h-9 !px-3 text-xs"
+          type="button"
+          :disabled="helperBusy"
+          @click="runHelper('summary')"
+        >
+          ✨ {{ t('ui.book.aiSummary') }}
+        </button>
+      </div>
+
+      <!-- Formula / Diagram plain-words helper drawer -->
+      <div v-if="helperMode" class="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-800 dark:bg-indigo-950/25">
+        <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          {{ helperMode === 'formula' ? t('ui.book.formulaPromptLabel') : t('ui.book.diagramPromptLabel') }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <input
+            v-model="helperPrompt"
+            class="input min-w-0 flex-1 text-sm"
+            :placeholder="helperMode === 'formula' ? t('ui.book.formulaPlaceholder') : t('ui.book.diagramPlaceholder')"
+            @keydown.enter.prevent="runHelper(helperMode)"
+          />
+          <button
+            class="btn btn-primary !min-h-10 !px-3 text-xs"
+            type="button"
+            :disabled="helperBusy || !helperPrompt.trim()"
+            @click="runHelper(helperMode)"
+          >
+            {{ helperBusy ? '…' : helperMode === 'formula' ? t('ui.book.aiWrite') : t('ui.book.aiDraw') }}
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 dark:text-slate-400">{{ t('ui.book.quickPick') }}</span>
+          <template v-if="helperMode === 'formula'">
+            <button
+              v-for="p in FORMULA_PRESETS"
+              :key="p.label"
+              type="button"
+              class="rounded-full bg-white px-2.5 py-1 font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50 dark:bg-slate-800 dark:text-indigo-200 dark:ring-indigo-700"
+              @click="appendBlock({ id: makeBlockId(), type: 'formula', latex: p.latex, label: p.label }); helperMode = null"
+            >
+              ∑ {{ p.label }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              v-for="p in DIAGRAM_PRESETS"
+              :key="p.label"
+              type="button"
+              class="rounded-full bg-white px-2.5 py-1 font-medium text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50 dark:bg-slate-800 dark:text-emerald-200 dark:ring-emerald-700"
+              @click="appendBlock({ id: makeBlockId(), type: 'diagram', code: p.code, label: p.label }); helperMode = null"
+            >
+              ◇ {{ p.label }}
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <p v-if="helperError" class="text-xs font-medium text-rose-600 dark:text-rose-300" role="alert">{{ helperError }}</p>
+
+      <!-- Structured blocks: text, formula, diagram -->
+      <div class="space-y-2.5">
+        <template v-for="block in blocks" :key="block.id">
+          <textarea
+            v-if="block.type === 'text'"
+            :value="htmlToPlain(block.html)"
+            class="input min-h-32 text-sm"
+            :placeholder="t('ui.book.canvasPlaceholder')"
+            @input="updateTextBlock(block.id, ($event.target as HTMLTextAreaElement).value)"
+          />
+          <NoteFormulaBlock
+            v-else-if="block.type === 'formula'"
+            :latex="block.latex"
+            :label="block.label"
+            @update="updateFormulaBlock(block.id, $event)"
+            @remove="removeBlock(block.id)"
+          />
+          <NoteDiagramBlock
+            v-else
+            :code="block.code"
+            :label="block.label"
+            @update="updateDiagramBlock(block.id, $event)"
+            @remove="removeBlock(block.id)"
+          />
+        </template>
+      </div>
+
       <div class="flex justify-end gap-2">
-        <button class="btn btn-soft !min-h-10 text-xs" type="button" @click="editing = false">{{ t('ui.cancel') }}</button>
+        <button class="btn btn-soft !min-h-10 text-xs" type="button" @click="loadEditorFromRaw(noteDraft); editing = false">{{ t('ui.cancel') }}</button>
         <button class="btn btn-primary !min-h-10 text-xs" type="submit" :disabled="savingNote">{{ t('ui.save') }}</button>
       </div>
     </form>

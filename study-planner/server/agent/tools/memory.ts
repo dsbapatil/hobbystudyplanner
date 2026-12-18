@@ -16,11 +16,11 @@ export const saveMemory = defineTool({
     content: z.string().min(2).max(240).describe('Short, clear fact to remember, e.g. "Prefers 1.5h on weekdays and 3h on weekends" or "Finds Maths algebra difficult"'),
     replaces_id: z.number().int().optional().describe('Optional existing memory id (from context) to update instead of adding a duplicate')
   }),
-  run: ({ category, content, replaces_id }, { profile }) => {
+  run: ({ category, content, replaces_id }, { memories }) => {
     const text = clean(content)
     if (text.length < 2) return fail('invalid_content', 'Memory content must be a short meaningful fact.')
 
-    if (replaces_id != null && !(profile.memories ?? []).some((m) => m.id === replaces_id)) {
+    if (replaces_id != null && !(memories ?? []).some((m) => m.id === replaces_id)) {
       return fail('unknown_memory', `No saved memory with id #${replaces_id}.`)
     }
 
@@ -46,8 +46,8 @@ export const forgetMemory = defineTool({
   schema: z.object({
     id: z.number().int().describe('Id of the memory to remove')
   }),
-  run: ({ id }, { profile }) => {
-    const exists = (profile.memories ?? []).some((m) => m.id === id)
+  run: ({ id }, { memories }) => {
+    const exists = (memories ?? []).some((m) => m.id === id)
     if (!exists) return fail('unknown_memory', `No saved memory with id #${id}.`)
     return {
       ...ok({ forgotten_id: id }),

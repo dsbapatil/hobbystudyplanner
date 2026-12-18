@@ -308,14 +308,11 @@ describe('propose', () => {
 
 describe('memory and dynamic ui tools', () => {
   it('save_memory and forget_memory validate ids and emit memoryOp', () => {
-    const withMem: StudentProfile = {
-      ...profile,
-      memories: [{ id: 7, category: 'difficulty', content: 'Finds fractions hard' }]
-    }
+    const memories = [{ id: 7, category: 'difficulty' as const, content: 'Finds fractions hard' }]
     const saved = executeTool(
       'save_memory',
       { category: 'preference', content: 'Likes to start with the hardest subject' },
-      { snapshot: snap(), profile: withMem }
+      { snapshot: snap(), profile, memories }
     )
     expect(saved.ok).toBe(true)
     expect(saved.memoryOp).toEqual({
@@ -327,15 +324,24 @@ describe('memory and dynamic ui tools', () => {
     const badReplace = executeTool(
       'save_memory',
       { category: 'difficulty', content: 'Updated', replaces_id: 99 },
-      { snapshot: snap(), profile: withMem }
+      { snapshot: snap(), profile, memories }
     )
     expect(badReplace.ok).toBe(false)
     expect(badReplace.result).toMatchObject({ error: 'unknown_memory' })
 
-    const forgotten = executeTool('forget_memory', { id: 7 }, { snapshot: snap(), profile: withMem })
+    const forgotten = executeTool('forget_memory', { id: 7 }, { snapshot: snap(), profile, memories })
     expect(forgotten.ok).toBe(true)
     expect(forgotten.memoryOp).toEqual({ kind: 'forget', id: 7 })
-    expect(executeTool('forget_memory', { id: 99 }, { snapshot: snap(), profile: withMem }).ok).toBe(false)
+    expect(executeTool('forget_memory', { id: 99 }, { snapshot: snap(), profile, memories }).ok).toBe(false)
+  })
+
+  it('propose accepts set_exam_scope for an existing exam', () => {
+    const s = snap({ exams: [exam({ id: 1, subject: 'Maths', title: 'Ch 4', examDate: '2026-12-22' })] })
+    const r = run('propose', { changes: [{ op: 'set_exam_scope', exam_id: 1, topics: ['4.1 Linear', '4.2 Slope'] }] }, s)
+    expect(r.ok).toBe(true)
+    expect(r.proposal?.proposedChanges).toEqual([
+      { op: 'set_exam_scope', summary: 'Update topics for "Ch 4" (2 to plan)', examId: 1, topics: ['4.1 Linear', '4.2 Slope'] }
+    ])
   })
 
 })

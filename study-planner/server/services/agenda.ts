@@ -1,9 +1,87 @@
-import type { IsoDate, StudyItem } from '#shared/types/planner'
-import { resolveItemPatch, type ItemPatch } from '#shared/utils/changes'
-import { isDayComplete } from '#shared/utils/rules'
+import type { IsoDate, StudyItem, TaskKind } from '#shared/types/planner'
+import { planChange, resolveItemPatch, type ItemPatch } from '#shared/utils/changes'
+import { addDays, dateRange, daysBetween } from '#shared/utils/dates'
+import { dayInfo, isDayComplete, itemsOn } from '#shared/utils/rules'
+import { dayBudgetMinutes, dayLoadMinutes, revisionDates } from '#shared/utils/workload'
 import { loadSnapshot, mapItem, useDb } from '../utils/db'
-import { syncTopicQueries, updateItemQuery } from '../utils/mutations'
+import { deleteItemQuery, insertItemQuery, syncTopicQueries, updateItemQuery } from '../utils/mutations'
 import type { ServiceResult } from './student'
+
+const MAX_AGENDA_RANGE_DAYS = 62
+
+export interface NewTaskInput {
+  date: IsoDate
+  subject: string
+  kind: TaskKind
+  language?: string | null
+  topicOrSection: string
+  examId?: number | null
+  description?: string
+  notes?: string
+}
+
+/** Reads agenda days (type, session, capacity, load, tasks) and exams for [from..to] (02-services.md §4). */
+export async function getAgenda(
+  profileId: number,
+  today: IsoDate,
+  from?: IsoDate,
+  to?: IsoDate
+): Promise<ServiceResult<{ today: IsoDate; from: IsoDate; to: IsoDate; days: unknown[]; exams: unknown[] }>> {
+  const start = from ?? today
+  const end = to ?? addDays(start, 6)
+  if (end < start) return { ok: false, error: 'invalid_range' }
+  if (daysBetween(start, end) + 1 > MAX_AGENDA_RANGE_DAYS) return { ok: false, error: 'range_too_large' }
+  const snapshot = await loadSnapshot(profileId, today)
+  const revisions = revisionDates(snapshot)
+  const days = dateRange(start, end).map((date) => {
+    const info = dayInfo(date, snapshot)
+    return {
+      date,
+      dayType: info.dayType,
+      session: info.session,
+      remark: info.remark,
+      capacityMinutes: dayBudgetMinutes(date, snapshot),
+      loadMinutes: dayLoadMinutes(date, snapshot),
+      isRevisionDay: revisions.has(date),
+      tasks: itemsOn(date, snapshot.items)
+    }
+  })
+  return { ok: true, data: { today, from: start, to: end, days, exams: snapshot.exams } }
+}
+
+/** Granular task creation: checks hard rules only (02-services.md §3-4). */
+export async function addTask(
+  profileId: number,
+  today: IsoDate,
+  input: NewTaskInput
+): Promise<ServiceResult<{ task: StudyItem }>> {
+  const snapshot = await loadSnapshot(profileId, today)
+  const planned = planChange(
+    {
+      op: 'add_item',
+      summary: input.topicOrSection,
+      item: {
+        date: input.date,
+        subject: input.subject,
+        kind: input.kind,
+        ...(input.language ? { language: input.language } : {}),
+        topicOrSection: input.topicOrSection,
+        examId: input.examId ?? null,
+        ...(input.description ? { description: input.description } : {}),
+        ...(input.notes ? { notes: input.notes } : {})
+      }
+    },
+    snapshot,
+    { checkRules: false }
+  )
+  if (!planned.ok) return { ok: false, error: planned.error }
+  const step = planned.step
+  if (step.kind !== 'insert_item') return { ok: false, error: 'validation' }
+  const [rows] = await useDb().transaction((txn) => [insertItemQuery(txn, profileId, step.item), ...syncTopicQueries(txn, profileId)])
+  const row = rows?.[0]
+  if (!row) return { ok: false, error: 'server_error' }
+  return { ok: true, data: { task: mapItem(row) } }
+}
 
 /** Granular task update (drag date, text edit, status, notes): hard rules only. */
 export async function updateTask(
@@ -24,6 +102,13 @@ export async function updateTask(
   const items = snapshot.items.map((i) => (i.id === taskId ? updated : i))
   const dayCompleted = updated.status === 'done' && isDayComplete(updated.scheduledDate, items)
   return { ok: true, data: { item: updated, dayCompleted } }
+}
+
+/** Granular task deletion (02-services.md §4). */
+export async function removeTask(profileId: number, taskId: number): Promise<ServiceResult<{ deletedId: number }>> {
+  const [rows] = await useDb().transaction((txn) => [deleteItemQuery(txn, profileId, taskId)])
+  if (!rows?.length) return { ok: false, error: 'not_found' }
+  return { ok: true, data: { deletedId: taskId } }
 }
 
 /** Marks the given pending tasks as spillover (auto-park of overdue homework and vocab). */

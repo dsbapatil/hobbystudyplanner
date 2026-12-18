@@ -86,7 +86,7 @@ function proposeSubjectList({ add, remove, replace_all }: { add?: string[]; remo
 
 // ---------- propose: edit / delete / rename / reschedule / notes / day settings ----------
 
-const CHANGE_OPS = ['add_item', 'update_item', 'delete_item', 'add_exam', 'update_exam', 'delete_exam', 'set_day', 'rename_subject', 'add_exam_topics', 'add_commitment', 'delete_commitment', 'set_constraints', 'set_rule', 'remove_rule', 'update_subjects'] as const
+const CHANGE_OPS = ['add_item', 'update_item', 'delete_item', 'add_exam', 'update_exam', 'set_exam_scope', 'delete_exam', 'set_day', 'rename_subject', 'add_exam_topics', 'add_commitment', 'delete_commitment', 'set_constraints', 'set_rule', 'remove_rule', 'update_subjects'] as const
 
 // One flat object per op (instead of a discriminated union): simpler, more robust function declarations for Gemini.
 const opSchema = z.object({
@@ -274,6 +274,10 @@ function toChangeBody(o: Op, snapshot: ScheduleSnapshot): ChangeBody {
       if (o.exam_date !== undefined) patch.examDate = o.exam_date
       if (o.color !== undefined) patch.color = o.color
       return { op: 'update_exam', examId: need(o.exam_id, 'exam_id'), patch }
+    }
+    case 'set_exam_scope': {
+      const topics = need(o.topics, 'topics').map(text).filter(Boolean)
+      return { op: 'set_exam_scope', examId: need(o.exam_id, 'exam_id'), topics }
     }
     case 'delete_exam':
       return { op: 'delete_exam', examId: need(o.exam_id, 'exam_id') }

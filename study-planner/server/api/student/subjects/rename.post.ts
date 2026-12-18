@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { StudentService } from '../../services'
+import { StudentService } from '../../../services'
 
 const name = z.string().trim().min(1).max(64)
 const bodySchema = z.object({ from: name, to: name }).refine((b) => b.from !== b.to, { message: 'nothing_to_change' })

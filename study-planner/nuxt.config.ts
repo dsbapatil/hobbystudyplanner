@@ -33,6 +33,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     databaseUrl: '',
     geminiApiKey: '',
-    sessionSecret: ''
+    sessionSecret: '',
+    public: {
+      agentEnabled: true
+    }
   }
 })

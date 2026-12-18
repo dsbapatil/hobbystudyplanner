@@ -22,5 +22,6 @@ export default defineApiHandler(async (event) => {
     snapshot = { ...snapshot, items: snapshot.items.map((i) => (parked.has(i.id) ? { ...i, status: 'spillover' as const } : i)) }
   }
 
-  return ok({ snapshot, streak: computeStreak(snapshot.items, today, snapshot.overrides), profile })
+  const agentEnabled = Boolean(useRuntimeConfig().public.agentEnabled && serverConfig().geminiApiKey)
+  return ok({ snapshot, streak: computeStreak(snapshot.items, today, snapshot.overrides), profile, agentEnabled })
 })

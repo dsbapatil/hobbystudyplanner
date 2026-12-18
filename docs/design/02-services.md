@@ -104,20 +104,34 @@ Gemini can draft the topic list and a rough minute split for an exam. Code valid
 | `StudentService.login` / `logout` / `setPin` | PIN and session cookie. Never reachable from an agent tool. |
 | `StudentService.renameSubject` | updates topics, exams and tasks in one transaction |
 
-## 8. Calls that exist today and where they go
+## 8. REST API endpoints
 
-| Today | Becomes |
-|---|---|
-| `POST /api/agenda/propose` | `EngineService.propose` |
-| `POST /api/agenda/schedule` | `EngineService.schedule` |
-| `POST /api/exams/plan`, `/exams/confirm`, `/reshuffle/apply` | `ExamService.addExam` / `setScope` through the engine |
-| `PATCH /api/items/[id]` | `AgendaService.updateTask` |
-| `DELETE /api/exams/[id]` | `ExamService.deleteExam` |
-| `POST /api/subjects/rename` | `StudentService.renameSubject` |
-| `GET /api/surface/init`, `loadSnapshot` | `AgendaService.getAgenda` + the layout resolver (see 05) |
-| `/api/profile`, `/api/auth/*`, `/api/memories` | `StudentService` |
+Every route is a thin zod-validated wrapper over its service (`server/api/**` → `server/services/**`). Schedule-affecting writes go through **EngineService** (`propose` → `schedule`); granular single-row edits hit their resource directly.
 
-Not services: the AI routes (`/api/ai/*`) call the agent, which calls services through tools. Logging (`app_errors`, `agent_issues`) is infrastructure.
+| Service | Endpoint | Method | Notes |
+|---|---|---|---|
+| **Bootstrap** | `GET /api/init?today=` | `loadSnapshot` + `generateDefaults` + `parkTasks` + `StudentService.get` | Single SPA bootstrap call |
+| **EngineService** | `POST /api/agenda/propose` | `propose` | Writes nothing; returns up to 3 options + fingerprint |
+| **EngineService** | `POST /api/agenda/schedule` | `schedule` | Re-checks fingerprint & rules; applies in one transaction |
+| **AgendaService** | `GET /api/agenda?today=&from=&to=` | `getAgenda` | Days (type, session, capacity, load, tasks) + exams |
+| **AgendaService** | `POST /api/tasks` | `addTask` | Granular create (hard rules only) |
+| **AgendaService** | `PATCH /api/tasks/[id]` | `updateTask` | Granular drag, edit, mark done, park (hard rules only) |
+| **AgendaService** | `DELETE /api/tasks/[id]` | `removeTask` | Granular delete |
+| **TopicService** | `GET /api/topics?subject=` | `listTopics` | Topics and their lasting `study_note` |
+| **TopicService** | `PATCH /api/topics/[id]` | `updateTopic` | Rename topic or edit `study_note` |
+| **TopicService** | `DELETE /api/topics/[id]` | `deleteTopic` | Cascade-deletes linked tasks |
+| **ExamService** | `GET /api/exams?today=` | `listExams` | Exams with prep progress |
+| **ExamService** | `DELETE /api/exams/[id]` | `deleteExam` | Deletes unfinished tasks; keeps finished history |
+| **CalendarService** | `GET /api/calendar/setup?today=` | `getSetup` | Rules, commitments, next 60d overrides, languages, settings |
+| **StudentService** | `GET /api/student` | `getStudent` | Current student profile |
+| **StudentService** | `PUT /api/student` | `updateStudent` | Profile, subjects, vocab languages, settings (+ `generateDefaults`) |
+| **StudentService** | `POST /api/student/pin` | `setStudentPin` | Change PIN |
+| **StudentService** | `POST /api/student/subjects/rename` | `renameStudentSubject` | Renames across profile, topics, exams, tasks |
+| **StudentService** | `GET /api/student/memories` | `listStudentMemories` | Levi's saved memories |
+| **StudentService** | `DELETE /api/student/memories/[id]` | `forgetStudentMemory` | Remove one memory |
+| **StudentService (auth)** | `/api/auth/{profiles,pin,logout,me}` | auth helpers | PIN login & session cookie (never reachable from Levi) |
+
+Not domain services: `/api/ai/*` (agent chat, sessions, feedback, note-helper) and `POST /api/errors/client` (error logging).
 
 ## 9. Decided
 - Setting a day to `rest` (or any day, commitment or rule change that can move tasks) triggers the engine: it proposes, the student chooses, then `schedule` applies it.

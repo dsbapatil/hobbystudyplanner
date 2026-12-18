@@ -139,6 +139,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const ctx: ToolContext = {
     snapshot: input.snapshot,
     profile: input.profile,
+    memories: input.memories ?? [],
     openProposal: checkin ? undefined : input.openProposal,
     // What the student is responding to and saying now; some tools only act on an explicit request.
     studentSaid: [...(input.history ?? []).slice(-2).map((m) => m.text), message].join('\n')
@@ -319,7 +320,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       sessionId: session.id,
       debug: input.debug,
       // For a check-in this adds the check-in instructions to this turn only; they are not stored.
-      context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal),
+      context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories),
       ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
       finalize: (text) => {
         composed = compose(text)

@@ -2,11 +2,10 @@ import { z } from 'zod'
 import { errorStatus } from '#shared/utils/changes'
 import { AgendaService } from '../../services'
 
-// Granular task update (drag date, text edit, status, notes): checks hard rules only (02-services.md).
+// Direct task update (text, status, notes): date changes go through /api/agenda/propose -> /schedule.
 const bodySchema = z
   .object({
     today: isoDateSchema,
-    scheduledDate: isoDateSchema.optional(),
     topicOrSection: z.string().trim().min(1).max(200).optional(),
     description: z.string().max(500).optional(),
     status: z.enum(['pending', 'done', 'spillover']).optional(),

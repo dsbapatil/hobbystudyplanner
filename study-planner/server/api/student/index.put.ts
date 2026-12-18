@@ -3,7 +3,7 @@ import { constraintsSchema } from '#shared/utils/changes-schema'
 import { StudentService } from '../../services'
 import { ensureDefaultTasks } from '../../utils/db'
 
-const profileSchema = z.object({
+const studentSchema = z.object({
   name: z.string().trim().min(1).max(64),
   schoolYear: z.string().trim().max(32).default(''),
   locale: z.enum(['en', 'nl']),
@@ -16,10 +16,9 @@ const profileSchema = z.object({
 
 export default defineApiHandler(async (event) => {
   const profileId = requireProfileId(event)
-  const { today, ...p } = await parseBody(event, profileSchema)
+  const { today, ...p } = await parseBody(event, studentSchema)
   const res = await StudentService.updateStudent(profileId, p)
   if (!res.ok) return fail(event, res.error === 'pin_required' ? 401 : 400, res.error)
-  // Languages or settings may have changed: top up default homework and vocab now (02-services.md).
   if (today) await ensureDefaultTasks(profileId, await loadSnapshot(profileId, today))
   return ok({ profile: res.data })
 })

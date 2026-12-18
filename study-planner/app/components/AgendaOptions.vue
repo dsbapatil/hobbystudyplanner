@@ -83,7 +83,7 @@ function dismiss() {
       <p class="font-bold">{{ sortedOptions.length > 1 ? t('ui.assistant.plan.pick') : (effectiveTitle ?? t('ui.assistant.changesTitle')) }}</p>
       <component
         :is="sortedOptions.length > 1 ? 'label' : 'div'"
-        v-for="o in sortedOptions"
+        v-for="(o, idx) in sortedOptions"
         :key="o.id"
         class="block rounded-2xl border-2 bg-white p-3 dark:bg-slate-800"
         :class="[o.id === selectedId ? 'border-indigo-600 dark:border-indigo-400' : 'border-indigo-100 dark:border-slate-600', { 'cursor-pointer': sortedOptions.length > 1 }]"
@@ -91,7 +91,10 @@ function dismiss() {
         <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
           <span v-if="sortedOptions.length > 1" class="flex min-h-10 items-center gap-2 font-semibold">
             <input v-model="selectedId" type="radio" name="val-agenda-option" class="size-5 shrink-0" :value="o.id" :disabled="effectiveBusy" />
-            {{ t(o.recommended ? 'ui.assistant.plan.best' : 'ui.assistant.plan.other') }}
+            <span>{{ t('ui.assistant.plan.option', { n: idx + 1 }) }}</span>
+            <span v-if="o.recommended" class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-200">
+              {{ t('ui.assistant.plan.best') }}
+            </span>
           </span>
           <div v-if="o.impact?.usesExtended || o.impact?.usesMax" class="flex flex-wrap gap-1.5 text-xs font-bold">
             <span v-if="o.impact.usesExtended" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
