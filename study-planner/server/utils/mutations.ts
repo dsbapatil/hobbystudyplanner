@@ -1,6 +1,6 @@
 import type { DayType, IsoDate, StudyItem, StudySession, TaskKind } from '#shared/types/planner'
 import { defaultDayType } from '#shared/utils/rules'
-import { clampItemMinutes, DEFAULT_ITEM_MINUTES } from '#shared/utils/workload'
+import { clampItemMinutes, DEFAULT_ITEM_MINUTES, VOCAB_TITLES } from '#shared/utils/workload'
 import type { ChangeStep } from '#shared/utils/changes'
 import type { NeonQueryFunctionInTransaction } from '@neondatabase/serverless'
 
@@ -47,7 +47,7 @@ export function updateExamQueries(
   ]
 }
 
-/** Replaces an exam's unfinished exam_prep tasks with the newly planned ordered topics (done items and revision stay). */
+/** Replaces an exam's unfinished exam_prep tasks with the newly planned ordered topics (done items, revision and vocab practice stay). */
 export function setExamScopeQueries(
   txn: Txn,
   profileId: number,
@@ -55,7 +55,8 @@ export function setExamScopeQueries(
   subject: string,
   items: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }>
 ) {
-  const del = txn`DELETE FROM study_items WHERE exam_id = ${examId} AND profile_id = ${profileId} AND kind = 'exam_prep' AND status <> 'done'`
+  const del = txn`DELETE FROM study_items WHERE exam_id = ${examId} AND profile_id = ${profileId} AND kind = 'exam_prep' AND status <> 'done'
+    AND btrim(topic_or_section) <> ALL(${Object.values(VOCAB_TITLES)}::text[])`
   if (items.length === 0) return [del]
   return [
     del,

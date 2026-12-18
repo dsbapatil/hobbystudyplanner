@@ -3,6 +3,7 @@ import type { StudyItem } from '#shared/types/planner'
 import { addDays, daysBetween } from '#shared/utils/dates'
 import { notePreviewText } from '#shared/utils/notes'
 import { findFirstFreeDate } from '#shared/utils/slots'
+import { isStudyTopic } from '#shared/utils/workload'
 
 const props = defineProps<{
   examId: number
@@ -13,7 +14,7 @@ const { snapshot, today, toggleDone, addItem, updateItem, removeItem, openTaskBo
 const { formatDate } = useUiText()
 
 const exam = computed(() => snapshot.value?.exams.find((e) => e.id === props.examId) ?? null)
-const items = computed(() => (snapshot.value?.items ?? []).filter((i) => i.examId === props.examId))
+const items = computed(() => (snapshot.value?.items ?? []).filter((i) => i.examId === props.examId && isStudyTopic(i)))
 
 const expanded = ref(true)
 

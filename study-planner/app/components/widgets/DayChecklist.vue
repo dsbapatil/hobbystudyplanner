@@ -4,6 +4,7 @@ import { groupBySubject } from '#shared/utils/checklist'
 import { notePreviewText } from '#shared/utils/notes'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { effectiveDayType, visibleItemsOn } from '#shared/utils/rules'
+import { canMoveTo, moveWindow, nextStudyDay } from '#shared/utils/move-day'
 import { findFirstFreeDate } from '#shared/utils/slots'
 import { filterItemsByScope } from '#shared/utils/home'
 
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { snapshot, home, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish } = usePlanner()
+const { snapshot, home, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish, notify } = usePlanner()
 const { relativeDate, formatDate } = useUiText()
 
 const focusDate = computed(() => props.date ?? home.value?.focusDate ?? '')
@@ -71,34 +72,77 @@ function suggestion(item: StudyItem) {
   return findFirstFreeDate({ kind: item.kind, examId: item.examId, itemId: item.id, language: item.language, subject: item.subject }, snapshot.value)
 }
 
-// ----- Inline rename / delete -----
+// ----- Do later: next day, a picked day, or the Later list -----
+const laterId = ref<number | null>(null)
+const laterDate = ref('')
+const laterBusy = ref(false)
+
+function toggleLater(item: StudyItem) {
+  laterId.value = laterId.value === item.id ? null : item.id
+  laterDate.value = ''
+}
+
+function windowOf(item: StudyItem) {
+  return snapshot.value ? moveWindow(item, snapshot.value) : null
+}
+
+/** The next study day after the task's own day (or after today), when the task may go there. */
+function nextDayFor(item: StudyItem): IsoDate | null {
+  const s = snapshot.value
+  if (!s) return null
+  const date = nextStudyDay(item.scheduledDate > s.today ? item.scheduledDate : s.today, s)
+  return canMoveTo(item, date, s) ? date : null
+}
+
+async function doLater(item: StudyItem, date: IsoDate | null) {
+  if (laterBusy.value) return
+  laterBusy.value = true
+  const ok = date ? await moveItem(item, date) : await parkItem(item)
+  laterBusy.value = false
+  if (!ok) return
+  laterId.value = null
+  notify(date ? t('ui.checklist.movedTo', { date: formatDate(date) }) : t('ui.checklist.movedToLater'))
+}
+
+// ----- Inline edit / delete -----
 const editingItemId = ref<number | null>(null)
 const editTitle = ref('')
 const editBusy = ref(false)
-const editMetaId = ref<number | null>(null)
+const editSubject = ref('')
+const editDate = ref('')
 
 function startRename(item: StudyItem) {
   editingItemId.value = item.id
   editTitle.value = item.topicOrSection
+  editSubject.value = item.subject
+  editDate.value = item.scheduledDate
+  laterId.value = null
 }
 
 function cancelRename() {
-  editMetaId.value = null
   editingItemId.value = null
   editTitle.value = ''
 }
 
-async function saveRename(item: StudyItem) {
+async function saveEdit(item: StudyItem) {
   const title = editTitle.value.trim()
   if (!title || editBusy.value) return
-  if (title === item.topicOrSection) {
+  const subject = editSubject.value !== item.subject ? editSubject.value : undefined
+  const patch = {
+    ...(title !== item.topicOrSection ? { topicOrSection: title } : {}),
+    ...(subject ? { subject, ...(item.kind === 'vocab' ? { language: subject } : {}) } : {}),
+    ...(editDate.value && editDate.value !== item.scheduledDate ? { scheduledDate: editDate.value } : {})
+  }
+  if (!Object.keys(patch).length) {
     cancelRename()
     return
   }
   editBusy.value = true
-  const ok = await updateItem(item, { topicOrSection: title })
+  const ok = await updateItem(item, patch)
   editBusy.value = false
-  if (ok) cancelRename()
+  if (!ok) return
+  cancelRename()
+  if (patch.scheduledDate) notify(t('ui.checklist.movedTo', { date: formatDate(patch.scheduledDate) }))
 }
 
 async function confirmRemove(item: StudyItem) {
@@ -285,10 +329,24 @@ async function submitAdd() {
           <form
             v-if="editingItemId === item.id"
             class="flex flex-wrap items-center gap-2 p-1"
-            @submit.prevent="saveRename(item)"
+            @submit.prevent="saveEdit(item)"
             @keydown.esc="cancelRename"
           >
-            <input v-model="editTitle" class="input min-w-0 flex-1" :aria-label="t('ui.draft.topic')" />
+            <input v-model="editTitle" class="input w-full" maxlength="200" :aria-label="t('ui.add.topic')" />
+            <!-- Exam tasks keep the subject of their exam -->
+            <select v-if="item.examId == null" v-model="editSubject" class="input min-w-0 !w-auto flex-1" :aria-label="t('ui.add.subject')">
+              <option v-for="s in new Set([item.subject, ...subjectOptions])" :key="s" :value="s">{{ s }}</option>
+            </select>
+            <input
+              v-if="item.status === 'pending' && windowOf(item)"
+              v-model="editDate"
+              type="date"
+              class="input min-w-0 !w-auto flex-1"
+              required
+              :min="item.scheduledDate < windowOf(item)!.min ? item.scheduledDate : windowOf(item)!.min"
+              :max="windowOf(item)!.max ?? undefined"
+              :aria-label="t('ui.add.date')"
+            />
             <button class="btn btn-primary !min-h-10 !px-3 text-xs" type="submit" :disabled="editBusy || !editTitle.trim()">
               {{ t('ui.save') }}
             </button>
@@ -324,7 +382,7 @@ async function submitAdd() {
                 📝 {{ notePreviewText(item.notes) }}
               </p>
             </button>
-            <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-11 !px-3 text-xs" @click="parkItem(item)">{{ t('ui.checklist.park') }}</button>
+            <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" :aria-expanded="laterId === item.id" @click="toggleLater(item)">{{ t('ui.checklist.park') }}</button>
             <button
               class="btn btn-soft !min-h-11 !px-3 text-xs"
               type="button"
@@ -343,6 +401,23 @@ async function submitAdd() {
             >
               ✕
             </button>
+          </div>
+          <div v-if="laterId === item.id && editingItemId !== item.id" class="mt-2 space-y-2 rounded-2xl bg-indigo-50 p-3 dark:bg-indigo-950/40">
+            <p class="text-sm font-bold">{{ t('ui.checklist.laterWhen') }}</p>
+            <p v-if="!windowOf(item)" class="text-sm text-slate-600 dark:text-slate-300">{{ t(item.kind === 'homework' ? 'ui.checklist.homeworkStays' : 'ui.checklist.noOtherDay') }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button v-if="nextDayFor(item)" class="btn btn-primary !min-h-11 text-sm" type="button" :disabled="laterBusy" @click="doLater(item, nextDayFor(item))">
+                {{ relativeDate(nextDayFor(item)!) }}
+              </button>
+              <button class="btn btn-soft !min-h-11 text-sm" type="button" :disabled="laterBusy" @click="doLater(item, null)">{{ t('ui.reshuffle.parked') }}</button>
+            </div>
+            <form v-if="windowOf(item)" class="flex flex-wrap items-center gap-2" @submit.prevent="doLater(item, laterDate)">
+              <label class="flex flex-1 items-center gap-2 text-sm font-semibold">
+                <span class="shrink-0">{{ t('ui.checklist.pickDay') }}</span>
+                <input v-model="laterDate" type="date" class="input min-w-0" required :min="windowOf(item)!.min" :max="windowOf(item)!.max ?? undefined" />
+              </label>
+              <button class="btn btn-soft !min-h-11 text-sm" type="submit" :disabled="laterBusy || !laterDate">{{ t('ui.checklist.move') }}</button>
+            </form>
           </div>
         </li>
       </TransitionGroup>

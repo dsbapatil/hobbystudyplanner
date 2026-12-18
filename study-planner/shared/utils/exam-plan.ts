@@ -3,7 +3,7 @@ import { compareKeys, TOPICS_PER_SESSION } from './day-score'
 import { addDays } from './dates'
 import { checkPlacement, isNoStudyDay } from './rules'
 import { findFirstFreeDate, listPlacementDays } from './slots'
-import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionName, isVocabItem, isVocabName, oneSubjectPerDay, resolveSettings, taskType, VOCAB_MINUTES } from './workload'
+import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionName, isVocabItem, isVocabName, isVocabPracticeName, VOCAB_TITLES, oneSubjectPerDay, resolveSettings, taskType, VOCAB_MINUTES } from './workload'
 
 // Exam plan distribution (design-review C10): topics come from the student or the agent,
 // dates are always assigned here so they respect the cap, day types and the exam deadline.
@@ -291,7 +291,6 @@ export function displacedByRevision(date: IsoDate, exam: ExamLike, items: DraftS
   return out
 }
 
-const VOCAB_TITLES: Record<PlanLocale, string> = { en: 'Vocab practice', nl: 'Woordjes oefenen' }
 /** Days before the test that get vocab practice: about 3 a week at first, about 4 a week in the last 10 days. */
 const VOCAB_DAYS_BEFORE = [1, 2, 4, 6, 8, 9, 11, 13, 16, 18, 20]
 
@@ -361,8 +360,7 @@ export function planWithRevision(topics: TopicInput[], exam: ExamLike, snapshot:
   const reserveDate = findRevisionDay(exam, snapshot)
   // Re-planning an existing draft: the generated vocab sessions are added again, not treated as topics.
   if (isLanguageSubject(exam.subject)) {
-    const generated = new Set<string>(Object.values(VOCAB_TITLES))
-    topics = topics.filter((t) => !generated.has(typeof t === 'string' ? t : t.name))
+    topics = topics.filter((t) => !isVocabPracticeName(typeof t === 'string' ? t : t.name))
   }
   return addRevisionToDraft(distributeTopics(topics, exam, snapshot, { reserveDate }), snapshot, locale)
 }
@@ -379,4 +377,12 @@ export function sanitizeDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot):
     return ok ? item : { ...item, scheduledDate: null }
   })
   return { ...draft, items }
+}
+
+/** One topic per line. Bullets go; section numbers such as "3.1" stay, they are how students know a topic. */
+export function topicLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*[-*•–]+\s*/, '').trim())
+    .filter(Boolean)
 }

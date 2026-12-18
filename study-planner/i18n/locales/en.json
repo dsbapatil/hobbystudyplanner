@@ -6,7 +6,7 @@
     "behindExam": "A few topics ({count}) from earlier still need a new spot. Your next exam is {examSubject} on {examDate}.",
     "planUpdated": "Plan updated. You are back on track!",
     "examSaved": "Exam plan saved to your calendar.",
-    "nothingToMove": "Nothing to move today. Homework stays on its day and prep for tomorrow is optional.",
+    "nothingToMove": "Nothing to move. Vocab and review stay on their own day.",
     "madeProgress": "Nice start! Every bit of progress counts.",
     "restDay": "Rest day: take it easy. Your streak is safe.",
     "normalDay": "Back to your normal study session.",
@@ -153,7 +153,15 @@
       "tick": "Mark as done",
       "untick": "Mark as not done",
       "park": "Do later",
-      "didntFinish": "I didn't finish everything"
+      "didntFinish": "I didn't finish everything",
+      "laterWhen": "When do you want to do it?",
+      "pickDay": "Pick a day",
+      "move": "Move",
+      "noOtherDay": "This can't go to another day.",
+      "movedTo": "Moved to {date}.",
+      "movedToLater": "Moved to your Later list.",
+      "movedAll": "Moved {count} task(s) to {date}.",
+      "homeworkStays": "Homework can't move to another day. Mark it done or remove it."
     },
     "surface": {
       "catchUp": "Catch me up",
@@ -186,6 +194,7 @@
       "noSlot": "No free block before the exam"
     },
     "draft": {
+      "topics": "Topics (one per line)",
       "movesTo": "I'll move \"{topic}\" to {date} to make room.",
       "title": "New exam",
       "stepOf": "Step {step} of {total}",
@@ -320,6 +329,7 @@
       "saved": "Added {count} task(s) to today's plan!"
     },
     "notes": {
+      "writeHere": "Write your note here…",
       "nav": "Notes",
       "edit": "Add or edit notes",
       "placeholder": "Notes (formulas, page numbers, questions, key points...)",

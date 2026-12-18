@@ -11,12 +11,13 @@ import type {
   HomeState
 } from '#shared/types/planner'
 import { summarizeChange } from '#shared/utils/change-summary'
-import { addDays, dateRange } from '#shared/utils/dates'
+import { dateRange } from '#shared/utils/dates'
 import type { AgendaOption, ProposeResult } from '#shared/utils/engine'
 import type { ComponentSpec, Screen } from '#shared/ui/components'
 import { pickSilentOption } from '#shared/utils/hand-edit'
 import { defaultDayType } from '#shared/utils/rules'
 import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
+import { unfinishedToday } from '#shared/utils/move-day'
 import { clampItemMinutes } from '#shared/utils/workload'
 import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
 
@@ -57,7 +58,7 @@ export function usePlanner() {
   const resetAll = usePlannerReset()
   const router = useRouter()
   const { t, setLocale } = useI18n()
-  const { errorText } = useUiText()
+  const { errorText, formatDate } = useUiText()
 
   const snapshot = useState<ScheduleSnapshot | null>('planner.snapshot', () => null)
   const home = useState<HomeState | null>('planner.home', () => null)
@@ -684,18 +685,19 @@ export function usePlanner() {
     return moveOverdueTo(today.value)
   }
 
-  /** "I didn't finish": today's unfinished exam prep goes to tomorrow. Homework stays where it is. */
+  /** "I didn't finish": today's open homework and exam prep goes to the next study day where the rules allow it. */
   async function didntFinish(): Promise<boolean> {
     const s = snapshot.value
     if (!s) return false
-    const left = s.items.filter((i) => i.scheduledDate === s.today && i.status === 'pending' && i.kind === 'exam_prep')
-    if (!left.length) {
-      notify(t('banner.nothingToMove'))
+    const { date, move, homeworkStays } = unfinishedToday(s)
+    const homeworkTip = homeworkStays > 0 ? t('ui.checklist.homeworkStays') : ''
+    if (!move.length) {
+      notify(homeworkTip || t('banner.nothingToMove'))
       return false
     }
-    const tomorrow = addDays(s.today, 1)
-    if (!(await saveDirect(() => api.moveTasks(left.map((i) => i.id), tomorrow)))) return false
+    if (!(await saveDirect(() => api.moveTasks(move.map((i) => i.id), date)))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
+    notify(`${t('ui.checklist.movedAll', { count: move.length, date: formatDate(date) })} ${homeworkTip}`.trim())
     return true
   }
 

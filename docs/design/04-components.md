@@ -22,7 +22,7 @@ interface ComponentSpec { name: ComponentName; props: <that component's props> }
 | Component | Props | Reads | Actions |
 |---|---|---|---|
 | `Calendar` | `view` (`week` / `month`), `from?`, `subject?`, `examId?`, `highlightTaskIds?` | Agenda, Calendar (days) | select a day, drag a task to another day (`updateTask date`), open a task's notes |
-| `DayChecklist` | `date`, `subject?`, `examId?` | Agenda | mark done, park, open notes |
+| `DayChecklist` | `date`, `subject?`, `examId?` | Agenda | mark done, edit (name, subject, date), do later (next study day, a picked day, Later list), open notes |
 | `ExamProgressCard` | `examId` | Exam, Agenda | open plan, open notes |
 | `ExamManager` | none | Exam, Agenda | add, edit, delete an exam, edit its topics |
 | `AgendaOptions` | `proposalId` | the proposal (agent session or UI memory, not the DB) | choose an option, dismiss, give dates |

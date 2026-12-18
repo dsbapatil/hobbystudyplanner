@@ -14,7 +14,7 @@ import { validateCondition } from './agenda-rules'
 import { dateRange } from './dates'
 import { distributeTopics, planWithRevision } from './exam-plan'
 import { colorForSubject } from './palette'
-import { clampItemMinutes, defaultMinutesForKind, isRevisionName } from './workload'
+import { clampItemMinutes, defaultMinutesForKind, isRevisionName, isVocabPracticeName } from './workload'
 import { checkPlacement, defaultDayType, examById, findOverride, isNoStudyDay, type PlacementError } from './rules'
 
 // Pure validation + in-memory application of edits (tasks, exams, calendar days, subjects, rules).
@@ -352,12 +352,13 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
         const name = clean(raw)
         if (!name) continue
         const key = lc(name)
-        if (doneNames.has(key) || seen.has(key)) continue
+        if (doneNames.has(key) || seen.has(key) || isVocabPracticeName(name)) continue
         seen.add(key)
         topics.push(name)
       }
+      // Vocab practice is planned by the app and not in the topic list, so it stays.
       const remainingItems = snapshot.items.filter(
-        (i) => !(i.examId === exam.id && i.kind === 'exam_prep' && i.status !== 'done')
+        (i) => !(i.examId === exam.id && i.kind === 'exam_prep' && i.status !== 'done' && !isVocabPracticeName(i.topicOrSection))
       )
       const base: ScheduleSnapshot = { ...snapshot, items: remainingItems }
       const rows: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }> = []

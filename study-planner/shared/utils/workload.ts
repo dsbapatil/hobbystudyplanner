@@ -185,6 +185,19 @@ export function isVocabItem(i: Pick<StudyItem, 'kind'>): boolean {
   return i.kind === 'vocab'
 }
 
+/** Names of the short vocab sessions the planner adds for a language exam. They are saved as exam prep. */
+export const VOCAB_TITLES = { en: 'Vocab practice', nl: 'Woordjes oefenen' } as const
+
+/** A planned vocab session, not a topic that happens to be about vocabulary ("Unit 4 vocabulary"). */
+export function isVocabPracticeName(name: string): boolean {
+  return (Object.values(VOCAB_TITLES) as string[]).includes(name.trim())
+}
+
+/** Something to learn and keep notes on: not homework and not vocab practice. Used by the Notes and Exams pages. */
+export function isStudyTopic(i: Pick<StudyItem, 'kind' | 'topicOrSection'>): boolean {
+  return i.kind !== 'homework' && i.kind !== 'vocab' && !isVocabPracticeName(i.topicOrSection)
+}
+
 /** Dates that hold a pending revision task. A revision day belongs to that one subject. */
 export function revisionDates(snapshot: ScheduleSnapshot): Set<IsoDate> {
   return new Set(snapshot.items.filter(isRevisionItem).map((i) => i.scheduledDate))

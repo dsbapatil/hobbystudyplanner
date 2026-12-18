@@ -2,6 +2,7 @@
 import type { StudyItem, Topic } from '#shared/types/planner'
 import { makeBlockId, notePreviewText, parseNoteBlocks, serializeNoteBlocks, stripHtml, type NoteBlock } from '#shared/utils/notes'
 import { colorForSubject } from '#shared/utils/palette'
+import { isStudyTopic } from '#shared/utils/workload'
 import { ApiError } from '~/composables/useApi'
 
 // Full TaskBookCard component (04-components.md, 07-pages.md):
@@ -186,8 +187,10 @@ watch(
   }
 )
 
+const noteItems = computed(() => (snapshot.value?.items ?? []).filter(isStudyTopic))
+
 const subjects = computed(() => {
-  const names = new Set([...(snapshot.value?.items ?? []).map((i) => i.subject), ...looseTopics.value.map((tp) => tp.subject)])
+  const names = new Set([...noteItems.value.map((i) => i.subject), ...looseTopics.value.map((tp) => tp.subject)])
   return [...names].sort((a, b) => a.localeCompare(b))
 })
 
@@ -215,19 +218,24 @@ async function confirmRemoveTopic(topic: Topic) {
   await deleteTopic(topic.id)
 }
 
-// New note: pick a subject, name the topic, and the note opens to write in.
+// New note: subject, topic and text in one form with one Save.
 const adding = ref(false)
 const addBusy = ref(false)
-const newNote = reactive({ subject: '', name: '' })
+const newNote = reactive({ subject: '', name: '', text: '' })
 async function submitNewNote() {
   const subject = newNote.subject.trim()
   const name = newNote.name.trim()
   if (!subject || !name || addBusy.value) return
   addBusy.value = true
   const topic = await addTopic(subject, name)
+  const text = newNote.text.trim()
+  // The topic may exist already: its note is kept and the new text goes below it.
+  const note = topic && text ? serializeNoteBlocks([...parseNoteBlocks(topic.studyNote), { id: makeBlockId(), type: 'text', html: plainToHtml(text) }]) : ''
+  const ok = !!topic && (!note || (await updateTopic(topic.id, { studyNote: note })))
   addBusy.value = false
-  if (!topic) return
+  if (!topic || !ok) return
   newNote.name = ''
+  newNote.text = ''
   adding.value = false
   selectTopic(topic)
 }
@@ -245,7 +253,7 @@ function itemNote(item: StudyItem): string {
 
 const grouped = computed(() => {
   const q = search.value.trim().toLowerCase()
-  const items = (snapshot.value?.items ?? []).filter((i) => {
+  const items = noteItems.value.filter((i) => {
     if (selectedSubject.value !== '__all__' && i.subject.toLowerCase() !== selectedSubject.value.toLowerCase()) return false
     const preview = notePreviewText(itemNote(i))
     if (onlyWithNotes.value && !preview) return false
@@ -470,7 +478,8 @@ async function confirmRemove(item: StudyItem) {
         <input v-model="newNote.subject" class="input min-w-0 flex-1" list="note-subjects" maxlength="64" :placeholder="t('ui.add.subject')" :aria-label="t('ui.add.subject')" />
         <datalist id="note-subjects"><option v-for="s in subjects" :key="s" :value="s" /></datalist>
         <input v-model="newNote.name" class="input min-w-0 flex-1" maxlength="200" :placeholder="t('ui.draft.topic')" :aria-label="t('ui.draft.topic')" />
-        <button class="btn btn-primary !min-h-11" type="submit" :disabled="addBusy || !newNote.subject.trim() || !newNote.name.trim()">{{ t('ui.save') }}</button>
+        <textarea v-model="newNote.text" class="input min-h-32 w-full text-sm" :placeholder="t('ui.notes.writeHere')" :aria-label="t('ui.notes.writeHere')" />
+        <button class="btn btn-primary !min-h-11 w-full" type="submit" :disabled="addBusy || !newNote.subject.trim() || !newNote.name.trim()">{{ t('ui.save') }}</button>
       </form>
     </div>
 

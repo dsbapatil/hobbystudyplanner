@@ -243,6 +243,20 @@ describe('set_exam_scope', () => {
     expect(r.snapshot.items.some((i) => i.id === 11)).toBe(false)
   })
 
+  it('keeps the planned vocab practice, which the topic list does not show', () => {
+    const prep = (id: number, topicOrSection: string, scheduledDate: string) =>
+      item({ id, examId: 1, subject: 'French', kind: 'exam_prep', topicOrSection, status: 'pending', scheduledDate })
+    const base = snap({
+      exams: [exam({ id: 1, subject: 'French', title: 'Ch 3', examDate: '2026-12-22' })],
+      items: [prep(10, 'Unit 4 vocabulary', '2026-12-15'), prep(11, 'Vocab practice', '2026-12-16'), prep(12, 'Vocab practice', '2026-12-18')]
+    })
+    const r = planChange({ op: 'set_exam_scope', summary: '', examId: 1, topics: ['Verbs', 'Vocab practice'] }, base)
+    expect(r.ok).toBe(true)
+    if (!r.ok || r.step.kind !== 'set_exam_scope') return
+    expect(r.step.items.map((i) => i.topicOrSection)).toEqual(['Verbs'])
+    expect(r.snapshot.items.map((i) => i.id).filter((id) => id > 0)).toEqual([11, 12])
+  })
+
   it('rejects missing exam, past exam, or no room', () => {
     const past = snap({ exams: [exam({ id: 1, examDate: TODAY })] })
     expect(planChange({ op: 'set_exam_scope', summary: '', examId: 99, topics: ['A'] }, past)).toEqual({ ok: false, error: 'not_found' })

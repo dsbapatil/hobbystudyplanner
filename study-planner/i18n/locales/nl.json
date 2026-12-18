@@ -6,7 +6,7 @@
     "behindExam": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben. Je volgende toets is {examSubject} op {examDate}.",
     "planUpdated": "Planning aangepast. Je ligt weer op schema!",
     "examSaved": "Toetsplanning opgeslagen in je agenda.",
-    "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding voor morgen is optioneel.",
+    "nothingToMove": "Niets om te verplaatsen. Woordjes en herhaling blijven op hun eigen dag.",
     "madeProgress": "Goed begonnen! Elk stukje vooruitgang telt.",
     "restDay": "Rustdag: doe het rustig aan. Je streak blijft veilig.",
     "normalDay": "Terug naar je normale studiesessie.",
@@ -153,7 +153,15 @@
       "tick": "Markeer als klaar",
       "untick": "Markeer als niet klaar",
       "park": "Later doen",
-      "didntFinish": "Ik ben niet alles af gekomen"
+      "didntFinish": "Ik ben niet alles af gekomen",
+      "laterWhen": "Wanneer wil je het doen?",
+      "pickDay": "Kies een dag",
+      "move": "Verplaats",
+      "noOtherDay": "Dit kan niet naar een andere dag.",
+      "movedTo": "Verplaatst naar {date}.",
+      "movedToLater": "Verplaatst naar je Later-lijst.",
+      "movedAll": "{count} taak/taken verplaatst naar {date}.",
+      "homeworkStays": "Huiswerk kan niet naar een andere dag. Vink het af of verwijder het."
     },
     "surface": {
       "catchUp": "Haal me bij",
@@ -186,6 +194,7 @@
       "noSlot": "Geen vrij blok voor de toets"
     },
     "draft": {
+      "topics": "Onderwerpen (één per regel)",
       "movesTo": "Ik verplaats \"{topic}\" naar {date} om ruimte te maken.",
       "title": "Nieuwe toets",
       "stepOf": "Stap {step} van {total}",
@@ -320,6 +329,7 @@
       "saved": "{count} taak/taken toegevoegd aan vandaag!"
     },
     "notes": {
+      "writeHere": "Schrijf hier je notitie…",
       "nav": "Notities",
       "edit": "Notities bekijken of bewerken",
       "placeholder": "Notities (formules, bladzijden, vragen, samenvatting...)",

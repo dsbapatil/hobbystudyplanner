@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { daysBetween } from '#shared/utils/dates'
+import { topicLines } from '#shared/utils/exam-plan'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
+import { isStudyTopic } from '#shared/utils/workload'
 
 // Layout-agnostic ExamManager component (04-components.md, 07-pages.md):
 // lists exams with time/subject filters, adds new exams (through EngineService.propose -> AgendaOptions modal),
@@ -36,8 +38,15 @@ const exams = computed(() => {
   return [...list].sort((a, b) => (timeFilter.value === 'past' ? b.examDate.localeCompare(a.examDate) : a.examDate.localeCompare(b.examDate)))
 })
 
+// Keep the side-by-side ExamProgressCard in sync with the filters: when the selected exam is
+// filtered out (e.g. another subject pill is tapped), select the first visible exam instead.
+watch([subjectFilter, timeFilter], () => {
+  if (props.selectedId != null && exams.value.some((e) => e.id === props.selectedId)) return
+  emit('select', exams.value[0]?.id ?? null)
+})
+
 function stats(exam: { id: number; examDate: string }) {
-  const items = (snapshot.value?.items ?? []).filter((i) => i.examId === exam.id)
+  const items = (snapshot.value?.items ?? []).filter((i) => i.examId === exam.id && isStudyTopic(i))
   const done = items.filter((i) => i.status === 'done').length
   const overdue = items.filter((i) => i.status === 'pending' && (i.scheduledDate < today.value || i.scheduledDate >= exam.examDate)).length
   return { total: items.length, done, overdue, percent: items.length ? Math.round((done / items.length) * 100) : 0 }
@@ -62,10 +71,7 @@ const subjectSuggestions = computed(() => (profile.value?.subjects?.length ? pro
 
 async function submitNewExam() {
   const subject = addForm.subject.trim()
-  const topics = addForm.topicsText
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
-    .filter(Boolean)
+  const topics = topicLines(addForm.topicsText)
   if (!subject || !addForm.examDate || !topics.length || addBusy.value) return
   addBusy.value = true
   const ok = await addExam({
@@ -101,7 +107,7 @@ function startEdit(e: { id: number; title: string; subject: string; color: strin
 
 function doneTopicsFor(examId: number): string[] {
   return (snapshot.value?.items ?? [])
-    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && i.status === 'done')
+    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && isStudyTopic(i) && i.status === 'done')
     .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id)
     .map((i) => i.topicOrSection)
 }
@@ -115,7 +121,7 @@ function startScopeEdit(examId: number) {
   scopeExamId.value = examId
   newScopeTopic.value = ''
   scopeTopics.value = (snapshot.value?.items ?? [])
-    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && i.status !== 'done')
+    .filter((i) => i.examId === examId && i.kind === 'exam_prep' && isStudyTopic(i) && i.status !== 'done')
     .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id)
     .map((i) => i.topicOrSection)
 }
