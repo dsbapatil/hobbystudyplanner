@@ -364,7 +364,7 @@ async function submitAdd() {
             >
               <span v-if="item.status === 'done'">✓</span>
             </button>
-            <button class="min-w-0 flex-1 py-1 text-left" type="button" @click="openTaskBook(item.id)">
+            <button class="min-w-0 flex-1 py-1 text-left" type="button" @click="openTaskBook(item.id, 'day')">
               <p class="truncate font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
                 {{ item.topicOrSection }}
               </p>

@@ -175,7 +175,7 @@ const options = computed(() => ({
   eventClick: (info: { event: { startStr: string; extendedProps: Record<string, unknown> } }) => {
     if (picking.value) return pickDay(info.event.startStr.slice(0, 10))
     const itemId = info.event.extendedProps?.itemId
-    if (typeof itemId === 'number') openTaskBook(itemId)
+    if (typeof itemId === 'number') openTaskBook(itemId, 'day')
   },
   eventDrop: onDrop
 }))

@@ -35,6 +35,8 @@ const { streak, toast, profile, agentEnabled, activeScreen, closeModal, logout }
 const route = useRoute()
 
 const modalSpec = computed(() => (activeScreen.value?.layout === 'modal' ? activeScreen.value.components[0] ?? null : null))
+// A scoped book is two pages side by side and needs the room.
+const wideModal = computed(() => !!modalSpec.value && 'scope' in modalSpec.value.props && !!modalSpec.value.props.scope)
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && modalSpec.value) closeModal()
@@ -121,7 +123,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       @click.self="closeModal()"
     >
       <div
-        class="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-4 pt-12 shadow-2xl dark:bg-slate-900"
+        class="relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-4 pt-12 shadow-2xl dark:bg-slate-900"
+        :class="wideModal ? 'max-w-5xl' : 'max-w-2xl'"
         role="dialog"
         aria-modal="true"
       >
@@ -133,7 +136,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         >
           ✕
         </button>
-        <component :is="MODAL_COMPONENTS[modalSpec.name]" v-bind="modalSpec.props" />
+        <div class="modal-body">
+          <component :is="MODAL_COMPONENTS[modalSpec.name]" v-bind="modalSpec.props" />
+        </div>
       </div>
     </div>
 

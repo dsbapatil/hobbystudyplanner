@@ -266,7 +266,7 @@ async function deleteTopic(item: StudyItem) {
           >
             <span v-if="item.status === 'done'">✓</span>
           </button>
-          <button class="min-w-0 flex-1 text-left" type="button" @click="openTaskBook(item.id)">
+          <button class="min-w-0 flex-1 text-left" type="button" @click="openTaskBook(item.id, 'exam')">
             <p class="font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
               {{ item.topicOrSection }}
             </p>
@@ -275,7 +275,7 @@ async function deleteTopic(item: StudyItem) {
               <span v-if="item.status === 'spillover'"> · {{ t('ui.reshuffle.parked') }}</span>
             </p>
           </button>
-          <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="openTaskBook(item.id)">
+          <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="openTaskBook(item.id, 'exam')">
             📖 {{ t('ui.book.open') }}
           </button>
           <button
@@ -300,7 +300,7 @@ async function deleteTopic(item: StudyItem) {
         <button
           class="block w-full rounded-xl bg-white/80 px-3 py-2 text-left text-xs text-slate-600 hover:bg-white dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
           type="button"
-          @click="openTaskBook(item.id)"
+          @click="openTaskBook(item.id, 'exam')"
         >
           {{ notePreviewText(item.notes) || t('ui.book.clickToAddNotes') }}
         </button>

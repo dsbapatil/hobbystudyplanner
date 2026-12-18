@@ -4,6 +4,8 @@
 body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100; }
 
 .card { @apply rounded-3xl bg-white p-4 text-slate-900 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700; }
+/* The modal panel is already the frame: a lone card inside it drops its own frame (no box-in-a-box). */
+.modal-body > .card:only-child { @apply bg-transparent p-0 shadow-none ring-0 dark:bg-transparent; }
 .btn { @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-50; }
 .btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
 .btn-soft { @apply bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }

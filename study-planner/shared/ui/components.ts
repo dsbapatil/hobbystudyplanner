@@ -42,7 +42,9 @@ export const COMPONENT_SCHEMAS = {
     .object({
       topicId: posInt.optional(),
       taskId: posInt.optional(),
-      subject: label.optional()
+      subject: label.optional(),
+      /** With `taskId`: list the tasks of the same day / exam / subject beside the note. */
+      scope: z.enum(['day', 'exam', 'subject']).optional()
     })
     .strict(),
   RichNoteView: z

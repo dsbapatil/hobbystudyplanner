@@ -264,8 +264,8 @@ export function usePlanner() {
     activeScreen.value = { layout: 'modal', components: [spec], source: 'human' }
   }
 
-  function openTaskBook(id: number) {
-    openModal({ name: 'TaskBookCard', props: { taskId: id } })
+  function openTaskBook(id: number, scope?: 'day' | 'exam' | 'subject') {
+    openModal({ name: 'TaskBookCard', props: { taskId: id, ...(scope ? { scope } : {}) } })
   }
 
   function openTopicBook(topicId: number) {
