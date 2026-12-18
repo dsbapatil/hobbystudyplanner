@@ -35,8 +35,8 @@ const { streak, toast, profile, agentEnabled, activeScreen, closeModal, logout }
 const route = useRoute()
 
 const modalSpec = computed(() => (activeScreen.value?.layout === 'modal' ? activeScreen.value.components[0] ?? null : null))
-// A scoped book is two pages side by side and needs the room.
-const wideModal = computed(() => !!modalSpec.value && 'scope' in modalSpec.value.props && !!modalSpec.value.props.scope)
+// The notebook gets nearly the whole screen: big writing space for kids.
+const wideModal = computed(() => modalSpec.value?.name === 'TaskBookCard')
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && modalSpec.value) closeModal()
@@ -119,17 +119,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <!-- Unified modal layout (05-layouts.md, 07-pages.md): works over any page -->
     <div
       v-if="modalSpec"
-      class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-xs sm:items-center"
+      class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-2 backdrop-blur-xs sm:items-center sm:p-4"
       @click.self="closeModal()"
     >
       <div
-        class="relative max-h-[90vh] w-full overflow-y-auto rounded-3xl bg-white p-4 pt-12 shadow-2xl dark:bg-slate-900"
-        :class="wideModal ? 'max-w-5xl' : 'max-w-2xl'"
+        class="relative w-full overflow-y-auto rounded-3xl bg-white p-4 pt-14 shadow-2xl sm:p-6 sm:pt-14 dark:bg-slate-900"
+        :class="wideModal ? 'max-h-[96vh] min-h-[85vh] max-w-7xl' : 'max-h-[90vh] max-w-2xl'"
         role="dialog"
         aria-modal="true"
       >
         <button
-          class="btn btn-soft absolute top-3 right-3 !min-h-9 !px-3 text-xs"
+          class="btn btn-soft absolute top-3 right-3 !min-h-11 !px-4 text-base"
           type="button"
           :aria-label="t('ui.dismiss')"
           @click="closeModal()"

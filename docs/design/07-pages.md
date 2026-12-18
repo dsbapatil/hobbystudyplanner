@@ -20,10 +20,10 @@ Rules:
 
 | Path | Page | Screen | Components |
 |---|---|---|---|
-| `/` | Home | `default`, or whatever the resolver / Levi chose | app-defined: `DayChecklist`, `Calendar` (week), next step, streak, daily check-in |
+| `/` | Home | `default`, or whatever the resolver / Levi chose | app-defined: `DayChecklist`, "Coming up" (next 7 days as tiles + next exams), streak, daily check-in |
 | `/calendar` | Calendar | `side_by_side` | `Calendar` (month, wide) + `SpecialDayCard` |
-| `/exams` | Exams | `side_by_side` | `ExamManager` + `ExamProgressCard` (the selected exam) |
-| `/notes` | Notes | `side_by_side` | `TaskBookCard` (subjects, topics, search) + `RichNoteView` (the selected note) |
+| `/exams` | Exams | `single` | `ExamManager`: one pill per exam, the picked exam's `ExamProgressCard` + exam book under it |
+| `/notes` | Notes | `single` | subject pills + `TaskBookCard` (subject book: topics left, note right) |
 | `/profile` | Profile | `single` | `ProfileCard` |
 | `/pin` | Sign in | none | PIN pad and profile list (page chrome, not a component) |
 
@@ -33,13 +33,13 @@ On a narrow screen `side_by_side` stacks: the list first, then the detail. The d
 The only page with the resolver. `default` is today's dashboard built in code: today's checklist, the week calendar, and the next-step, streak and check-in parts. The resolver and Levi can replace it with any `Screen`, and there is always a "usual view" button to return.
 
 ### Calendar (`/calendar`) NEW
-The month view had to share the home page with the checklist. A page of its own gives `Calendar` room and lets `SpecialDayCard` sit beside it for rest days, holidays and commitments. Dragging a task to another day is a granular edit (`updateTask date`) with the hard rules only.
+The month view had to share the home page with the checklist. A page of its own gives `Calendar` room and lets `SpecialDayCard` sit beside it: the picked day's tasks, and one tap to make it a vacation day, a day without studying, or normal again. Dragging a task to another day is a granular edit (`updateTask date`) with the hard rules only.
 
 ### Exams (`/exams`)
-`ExamManager` lists upcoming and past exams (the time filter stays) and adds or edits one. Selecting an exam shows its `ExamProgressCard`. Adding or changing an exam calls the engine and opens `AgendaOptions` in a `modal` with the plan options.
+`ExamManager` shows one pill per upcoming exam (past exams behind a small toggle) and adds one. The picked exam's `ExamProgressCard` sits right under the pills: days left, progress, add a topic, change or delete the exam, and the exam book (`TaskBookCard`: topics to tick on the left, the note on the right). Adding or changing an exam calls the engine and opens `AgendaOptions` in a `modal` with the plan options.
 
 ### Notes (`/notes`)
-`TaskBookCard` browses topics by subject with search and a "only with notes" filter and lets the student rename or delete a topic (deleting removes its tasks). Selecting one shows `RichNoteView` and edits the study note with text, formula (`NoteFormulaBlock`) and diagram (`NoteDiagramBlock`) blocks (including plain-words AI generation via `/api/ai/note-helper`). The URL keeps `?subject=` so Levi and other pages can link into it.
+Subject pills pick a subject; `TaskBookCard` shows that subject as a book: one entry per topic on the left (one topic, one note), the note on the right as a big lined page. It edits the study note with text, formula (`NoteFormulaBlock`) and diagram (`NoteDiagramBlock`) blocks (including plain-words AI generation via `/api/ai/note-helper`). The URL keeps `?subject=` so Levi and other pages can link into it.
 
 ### Profile (`/profile`)
 `ProfileCard` holds, in this order: name and school year, subjects (add, rename, remove), vocab languages and their order, study session settings and "one subject per day", notes for Levi, what Levi remembers, the student's rules as plain sentences, and the PIN change. First run shows only the welcome fields.

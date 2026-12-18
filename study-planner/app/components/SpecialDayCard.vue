@@ -1,152 +1,117 @@
 <script setup lang="ts">
-import type { DayType, IsoDate, StudySession } from '#shared/types/planner'
-import { effectiveDayType, effectiveSession, findOverride } from '#shared/utils/rules'
+import type { DayType, IsoDate } from '#shared/types/planner'
+import { effectiveDayType, visibleItemsOn } from '#shared/utils/rules'
 
+// SpecialDayCard (04-components.md): one day, kept simple — what is planned that day,
+// and whether it is a vacation day or a day without studying.
 const props = defineProps<{
   date?: IsoDate
 }>()
 
-const { t, locale } = useI18n()
-const { snapshot, home, today, setDay, addCommitment, deleteCommitment } = usePlanner()
+const { t } = useI18n()
+const { snapshot, home, today, toggleDone, openTaskBook, setDayTypeRange } = usePlanner()
 const { formatDate } = useUiText()
 
 const activeDate = computed<IsoDate>(() => props.date ?? home.value?.focusDate ?? today.value ?? '')
+const dayType = computed<DayType>(() => (snapshot.value && activeDate.value ? effectiveDayType(activeDate.value, snapshot.value.overrides) : 'school'))
+const isOff = computed(() => dayType.value === 'vacation' || dayType.value === 'rest')
+const isPast = computed(() => !!today.value && activeDate.value < today.value)
 
-const currentDayType = computed<DayType>(() => (snapshot.value && activeDate.value ? effectiveDayType(activeDate.value, snapshot.value.overrides) : 'school'))
-const currentSession = computed<StudySession>(() => (snapshot.value && activeDate.value ? effectiveSession(activeDate.value, snapshot.value.overrides) : 'normal'))
-const currentRemark = computed(() => (snapshot.value && activeDate.value ? findOverride(activeDate.value, snapshot.value.overrides)?.remark ?? '' : ''))
+const tasks = computed(() =>
+  snapshot.value && activeDate.value
+    ? visibleItemsOn(activeDate.value, snapshot.value)
+        .filter((i) => i.status !== 'spillover')
+        .sort((a, b) => a.subject.localeCompare(b.subject) || a.id - b.id)
+    : []
+)
 
-const remarkInput = ref('')
-const savingDay = ref(false)
-watch(currentRemark, (v) => { remarkInput.value = v }, { immediate: true })
+const subjectColor = (subject: string) => snapshot.value?.exams.find((e) => e.subject === subject)?.color
 
-const DAY_TYPES: DayType[] = ['school', 'weekend', 'vacation', 'rest']
-const SESSIONS: StudySession[] = ['normal', 'extended', 'max']
-
-async function applyDay(patch: { dayType?: DayType; session?: StudySession; remark?: string }) {
-  if (!activeDate.value || savingDay.value) return
-  savingDay.value = true
-  await setDay(activeDate.value, activeDate.value, patch)
-  savingDay.value = false
-}
-
-// Commitments
-const commitments = computed(() => snapshot.value?.commitments ?? [])
-const newName = ref('')
-const newMinutes = ref(60)
-const newMode = ref<'date' | 'weekly'>('weekly')
-const newWeekday = ref(3)
-const savingCommitment = ref(false)
-
-const weekdayNames = computed(() => {
-  const f = new Intl.DateTimeFormat(locale.value, { weekday: 'short', timeZone: 'UTC' })
-  // 2024-01-07 is a Sunday
-  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2024, 0, 7 + i))))
-})
-
-async function createCommitment() {
-  if (!newName.value.trim() || savingCommitment.value) return
-  savingCommitment.value = true
-  const ok = await addCommitment({
-    name: newName.value.trim(),
-    minutes: Math.min(720, Math.max(15, Number(newMinutes.value) || 60)),
-    weekday: newMode.value === 'weekly' ? newWeekday.value : null,
-    date: newMode.value === 'date' ? activeDate.value : null
-  })
-  savingCommitment.value = false
-  if (ok) newName.value = ''
-}
-
-async function removeCommitment(id: number) {
-  await deleteCommitment(id)
+const saving = ref(false)
+async function setDay(type: 'vacation' | 'rest' | 'normal') {
+  if (!activeDate.value || saving.value) return
+  saving.value = true
+  await setDayTypeRange(activeDate.value, activeDate.value, type)
+  saving.value = false
 }
 </script>
 
 <template>
   <section class="card space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-lg font-extrabold text-slate-900 dark:text-slate-100">
+      <h2 class="text-xl font-extrabold text-slate-900 dark:text-slate-100">
         {{ activeDate ? formatDate(activeDate) : t('ui.nav.calendar') }}
       </h2>
       <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">
-        {{ t(`ui.dayType.${currentDayType}`) }} · {{ t(`ui.session.${currentSession}`) }}
+        {{ t(`ui.dayType.${dayType}`) }}
       </span>
     </div>
 
-    <!-- Day type -->
-    <div class="space-y-2">
-      <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('ui.vacation.dayType') }}</p>
-      <div class="flex flex-wrap gap-2">
+    <!-- What is planned this day -->
+    <ul v-if="tasks.length" class="space-y-3">
+      <li v-for="item in tasks" :key="item.id" class="flex items-center gap-3">
         <button
-          v-for="dt in DAY_TYPES"
-          :key="dt"
           type="button"
-          class="min-h-10 rounded-full border px-3.5 text-sm font-semibold transition"
-          :class="currentDayType === dt ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'"
-          :disabled="savingDay"
-          @click="applyDay({ dayType: dt })"
+          class="flex size-10 shrink-0 items-center justify-center rounded-full border-2 text-base transition"
+          :class="item.status === 'done' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 dark:border-slate-500'"
+          :aria-label="item.status === 'done' ? t('ui.checklist.untick') : t('ui.checklist.tick')"
+          @click="toggleDone(item)"
         >
-          {{ t(`ui.dayType.${dt}`) }}
+          <span v-if="item.status === 'done'">✓</span>
         </button>
-      </div>
-    </div>
-
-    <!-- Commitments -->
-    <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
-      <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ t('ui.specialDay.commitments') }}</h3>
-      <ul v-if="commitments.length" class="space-y-1.5">
-        <li v-for="c in commitments" :key="c.id" class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-900/50">
-          <span class="min-w-0 truncate">
-            <strong>{{ c.name }}</strong> · {{ c.minutes }}m
-            <span class="text-xs text-slate-500">({{ c.weekday != null ? t('ui.specialDay.every', { day: weekdayNames[c.weekday] }) : c.date }})</span>
+        <button
+          type="button"
+          class="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl border-l-8 bg-slate-50 px-4 py-3 text-left hover:bg-slate-100 dark:bg-slate-900/50 dark:hover:bg-slate-700/60"
+          :style="{ borderLeftColor: subjectColor(item.subject) ?? '#cbd5e1' }"
+          @click="openTaskBook(item.id, 'day')"
+        >
+          <span class="min-w-0 flex-1">
+            <span class="block font-semibold leading-snug break-words" :class="{ 'line-through opacity-60': item.status === 'done' }">{{ item.topicOrSection }}</span>
+            <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
           </span>
-          <button class="btn btn-danger !min-h-8 !px-2.5 text-xs" type="button" @click="removeCommitment(c.id)">{{ t('ui.remove') }}</button>
-        </li>
-      </ul>
-      <form class="grid grid-cols-1 gap-2 sm:grid-cols-2" @submit.prevent="createCommitment">
-        <input v-model="newName" class="input text-sm" maxlength="64" :placeholder="t('ui.specialDay.activityPlaceholder')" />
-        <input v-model.number="newMinutes" class="input text-sm" type="number" min="15" max="720" step="15" :placeholder="t('ui.specialDay.minutes')" />
-        <select v-model="newMode" class="input text-sm">
-          <option value="weekly">{{ t('ui.specialDay.weekly') }}</option>
-          <option value="date">{{ t('ui.specialDay.onDate', { date: activeDate || '' }) }}</option>
-        </select>
-        <select v-if="newMode === 'weekly'" v-model.number="newWeekday" class="input text-sm">
-          <option v-for="(label, idx) in weekdayNames" :key="label" :value="idx">{{ t('ui.specialDay.every', { day: label }) }}</option>
-        </select>
-        <button class="btn btn-primary !min-h-10 text-xs sm:col-span-2" type="submit" :disabled="savingCommitment || !newName.trim()">
-          {{ t('ui.specialDay.addActivity') }}
+          <span aria-hidden="true">📖</span>
         </button>
-      </form>
-    </div>
+      </li>
+    </ul>
+    <p v-else class="rounded-2xl bg-slate-50 py-6 text-center text-sm text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
+      {{ t('ui.specialDay.nothingPlanned') }}
+    </p>
 
-    <!-- Rarely needed: longer study session, remark -->
-    <details class="border-t border-slate-200 pt-4 dark:border-slate-700">
-      <summary class="cursor-pointer text-sm font-semibold text-slate-600 dark:text-slate-300">{{ t('ui.specialDay.more') }}</summary>
-      <div class="mt-3 space-y-4">
-        <!-- Study session -->
-        <div v-if="currentDayType !== 'rest'" class="space-y-2">
-          <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t('ui.specialDay.session') }}</p>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="s in SESSIONS"
-              :key="s"
-              type="button"
-              class="min-h-10 rounded-full border px-3.5 text-sm font-semibold transition"
-              :class="currentSession === s ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'"
-              :disabled="savingDay"
-              @click="applyDay({ session: s })"
-            >
-              {{ t(`ui.session.${s}`) }}
-            </button>
-          </div>
-        </div>
-
-        <!-- Remark -->
-        <form class="flex gap-2" @submit.prevent="applyDay({ remark: remarkInput.trim() })">
-          <input v-model="remarkInput" class="input min-w-0 flex-1 text-sm" maxlength="120" :placeholder="t('ui.specialDay.remarkPlaceholder')" />
-          <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="submit" :disabled="savingDay">{{ t('ui.save') }}</button>
-        </form>
+    <!-- Make this day a day off, or back to normal -->
+    <div v-if="!isPast" class="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <p class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ t('ui.specialDay.thisDay') }}</p>
+      <div class="grid gap-3" :class="isOff ? 'grid-cols-1' : 'grid-cols-2'">
+        <template v-if="!isOff">
+          <button
+            type="button"
+            class="min-h-16 rounded-2xl border-2 border-amber-200 bg-amber-50 px-3 py-2 text-center transition hover:border-amber-400 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/30"
+            :disabled="saving"
+            @click="setDay('vacation')"
+          >
+            <span class="block font-bold">{{ t('ui.vacation.vacation') }}</span>
+            <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t('ui.vacation.vacationHint') }}</span>
+          </button>
+          <button
+            type="button"
+            class="min-h-16 rounded-2xl border-2 border-rose-200 bg-rose-50 px-3 py-2 text-center transition hover:border-rose-400 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/30"
+            :disabled="saving"
+            @click="setDay('rest')"
+          >
+            <span class="block font-bold">{{ t('ui.vacation.rest') }}</span>
+            <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t('ui.vacation.restHint') }}</span>
+          </button>
+        </template>
+        <button
+          v-else
+          type="button"
+          class="min-h-16 rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-3 py-2 text-center transition hover:border-indigo-400 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/30"
+          :disabled="saving"
+          @click="setDay('normal')"
+        >
+          <span class="block font-bold">{{ t('ui.vacation.normal') }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t('ui.vacation.normalHint') }}</span>
+        </button>
       </div>
-    </details>
+    </div>
   </section>
 </template>

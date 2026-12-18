@@ -101,16 +101,8 @@
       "max": "Max (4u)"
     },
     "specialDay": {
-      "more": "Meer opties",
-      "session": "Studiesessie",
-      "remarkPlaceholder": "Opmerking (bijv. Kerstvakantie, verjaardag)",
-      "commitments": "Activiteiten & afspraken",
-      "activityPlaceholder": "Activiteit (bijv. Voetbal)",
-      "minutes": "Minuten",
-      "weekly": "Wekelijks",
-      "onDate": "Op {date}",
-      "every": "Elke {day}",
-      "addActivity": "+ Activiteit toevoegen"
+      "nothingPlanned": "Niets gepland 🎉",
+      "thisDay": "Deze dag is…"
     },
     "dayBusy": "Die dag wordt druk. Vraag Levi als je het wilt verdelen.",
     "vacation": {
@@ -329,19 +321,13 @@
       "saved": "{count} taak/taken toegevoegd aan vandaag!"
     },
     "notes": {
-      "writeHere": "Schrijf hier je notitie…",
       "nav": "Notities",
       "edit": "Notities bekijken of bewerken",
       "placeholder": "Notities (formules, bladzijden, vragen, samenvatting...)",
       "saved": "Notities opgeslagen.",
-      "pageTitle": "Notities per vak & onderdeel",
-      "add": "Nieuwe notitie",
-      "pageSubtitle": "Bekijk en bewerk je notities per vak en onderwerp.",
+      "pageTitle": "Mijn aantekeningen",
       "back": "Terug naar agenda",
-      "allSubjects": "Alle vakken",
-      "search": "Zoek op vak, onderwerp of notitie...",
-      "onlyWithNotes": "Alleen taken met notities",
-      "empty": "Nog geen taken of notities gevonden."
+      "empty": "Nog geen onderwerpen. Voeg een toets of taak toe, dan verschijnen de aantekeningen hier."
     },
     "examDashboard": {
       "filterLabel": "Toetsen filteren",
@@ -359,7 +345,7 @@
       "emptyFilter": "Geen toetsen gevonden met dit filter.",
       "tapToOpen": "Tik op een toets om de onderwerpen te zien",
       "closeDetails": "Sluiten",
-      "title": "Toetsvoortgang Dashboard",
+      "title": "Mijn toetsen",
       "subtitle": "Volg je voortgang per toets en bekijk notities van alle onderwerpen.",
       "overall": "Totale toetsvoorbereiding",
       "daysLeft": "Nog {count} dag(en)",
@@ -382,7 +368,7 @@
       "done": "Afgerond",
       "dayTasks": "Taken op {date} ({count})",
       "examTasks": "{exam} onderwerpen ({count})",
-      "subjectTasks": "{subject} taken ({count})",
+      "subjectTasks": "{subject} onderwerpen ({count})",
       "addFormula": "Formule",
       "addDiagram": "Diagram",
       "aiSummary": "AI Studienotities",
@@ -394,26 +380,24 @@
       "aiDraw": "Teken met AI",
       "quickPick": "Of kies snel:",
       "canvasPlaceholder": "Typ hier je studienotities... Selecteer tekst voor vet, cursief of markeren, of klik hierboven op Formule / Diagram!",
-      "clickToAddNotes": "Nog geen notities — klik om je schrift te openen voor notities, formules of diagrammen."
+      "clickToAddNotes": "Nog geen notities — klik om je schrift te openen voor notities, formules of diagrammen.",
+      "noTopics": "Nog geen onderwerpen.",
+      "changeTopic": "Onderwerp of dag wijzigen"
     },
     "exams": {
       "open": "Toetsen",
       "manage": "Toetsen bewerken",
-      "title": "Je toetsen",
+      "title": "Mijn toetsen",
       "empty": "Nog geen toetsen.",
       "confirmDelete": "Deze toets en de onafgeronde studieonderdelen verwijderen?",
       "topicsPlaceholder": "Eén onderwerp per regel, bijv.\n1.1 Lineaire verbanden\n1.2 Formules van lijnen",
       "planButton": "Toets inplannen",
-      "editTopics": "Onderwerpen",
-      "addTopicPlaceholder": "Onderwerp toevoegen…",
-      "replanTopics": "Opslaan & herplannen",
-      "noTopicsLeft": "Geen open onderwerpen meer.",
-      "moveUp": "Omhoog",
-      "moveDown": "Omlaag",
       "overdue": "{count} studieonderdelen vallen nu op of na de toets. Check je planning.",
       "color": "Kleur",
       "colorAuto": "Automatisch",
-      "reshuffleNow": "Help me bijwerken"
+      "reshuffleNow": "Help me bijwerken",
+      "showPast": "Oude toetsen ({count})",
+      "hidePast": "Oude toetsen verbergen"
     },
     "loadError": {
       "title": "Kon je planner niet laden",
@@ -500,6 +484,13 @@
     "nextStep": {
       "inProgress": "Begonnen"
     },
-    "loading": "Laden…"
+    "loading": "Laden…",
+    "upcoming": {
+      "title": "Binnenkort",
+      "tasks": "{count} te doen",
+      "allDone": "Alles af",
+      "free": "Vrij 🎉",
+      "exams": "Volgende toetsen"
+    }
   }
 }

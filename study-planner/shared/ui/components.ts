@@ -43,7 +43,8 @@ export const COMPONENT_SCHEMAS = {
       topicId: posInt.optional(),
       taskId: posInt.optional(),
       subject: label.optional(),
-      /** With `taskId`: list the tasks of the same day / exam / subject beside the note. */
+      examId: posInt.optional(),
+      /** The book's left page: the tasks of the same day / exam / subject beside the note. */
       scope: z.enum(['day', 'exam', 'subject']).optional()
     })
     .strict(),

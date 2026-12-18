@@ -108,10 +108,10 @@ async function runCatchUp() {
       </div>
     </template>
 
-    <!-- Default layout: today's checklist beside the week calendar -->
+    <!-- Default layout: today's checklist beside what's coming up -->
     <div v-else class="grid gap-4 lg:grid-cols-2 lg:items-start">
       <DayChecklist :date="home.focusDate" />
-      <Calendar view="week" />
+      <UpcomingCard />
     </div>
   </div>
 </template>

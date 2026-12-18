@@ -1,8 +1,6 @@
 <script setup lang="ts">
-// 07-pages.md: Exams page = side_by_side composition of ExamManager + ExamProgressCard.
-const { t } = useI18n()
+// 07-pages.md: Exams page = ExamManager (exam pills) with the picked exam's ExamProgressCard + exam book under it.
 const { snapshot, status, init } = usePlanner()
-const selectedId = ref<number | null>(null)
 
 onMounted(async () => {
   if (!snapshot.value && status.value === 'idle') await init()
@@ -10,18 +8,5 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div>
-      <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{{ t('ui.examDashboard.title') }}</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-400">{{ t('ui.examDashboard.subtitle') }}</p>
-    </div>
-
-    <div class="grid gap-4 lg:grid-cols-2 lg:items-start">
-      <ExamManager :selected-id="selectedId" @select="selectedId = $event" />
-      <ExamProgressCard v-if="selectedId != null" :key="selectedId" :exam-id="selectedId" />
-      <p v-else class="card py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        {{ t('ui.examDashboard.tapToOpen') }}
-      </p>
-    </div>
-  </div>
+  <ExamManager />
 </template>

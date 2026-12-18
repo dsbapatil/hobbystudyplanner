@@ -101,16 +101,8 @@
       "max": "Max (4h)"
     },
     "specialDay": {
-      "more": "More options",
-      "session": "Study session",
-      "remarkPlaceholder": "Remark (e.g. Christmas break, birthday)",
-      "commitments": "Activities & commitments",
-      "activityPlaceholder": "Activity (e.g. Football)",
-      "minutes": "Minutes",
-      "weekly": "Weekly",
-      "onDate": "On {date}",
-      "every": "Every {day}",
-      "addActivity": "+ Add activity"
+      "nothingPlanned": "Nothing planned 🎉",
+      "thisDay": "This day is…"
     },
     "dayBusy": "That day is getting busy. Ask Levi if you want to spread things out.",
     "vacation": {
@@ -329,19 +321,13 @@
       "saved": "Added {count} task(s) to today's plan!"
     },
     "notes": {
-      "writeHere": "Write your note here…",
       "nav": "Notes",
       "edit": "Add or edit notes",
       "placeholder": "Notes (formulas, page numbers, questions, key points...)",
       "saved": "Notes saved.",
-      "pageTitle": "Subject & Section Notes",
-      "add": "New note",
-      "pageSubtitle": "Review and edit your notes grouped by subject and topic.",
+      "pageTitle": "My notes",
       "back": "Back to Calendar",
-      "allSubjects": "All subjects",
-      "search": "Search subjects, topics or notes...",
-      "onlyWithNotes": "Only items with notes",
-      "empty": "No matching tasks or notes yet."
+      "empty": "No topics yet. Add an exam or a task and its notes show up here."
     },
     "examDashboard": {
       "filterLabel": "Filter exams",
@@ -359,7 +345,7 @@
       "emptyFilter": "No exams match this filter.",
       "tapToOpen": "Tap an exam to see its topics",
       "closeDetails": "Close",
-      "title": "Exam Progress Dashboard",
+      "title": "My exams",
       "subtitle": "Track your exam prep progress and review notes for every topic in scope.",
       "overall": "Overall exam prep progress",
       "daysLeft": "{count} day(s) left",
@@ -382,7 +368,7 @@
       "done": "Completed",
       "dayTasks": "Tasks on {date} ({count})",
       "examTasks": "{exam} topics ({count})",
-      "subjectTasks": "{subject} tasks ({count})",
+      "subjectTasks": "{subject} topics ({count})",
       "addFormula": "Formula",
       "addDiagram": "Diagram",
       "aiSummary": "AI Study Notes",
@@ -394,26 +380,24 @@
       "aiDraw": "Draw with AI",
       "quickPick": "Or quick pick:",
       "canvasPlaceholder": "Start typing your study notes here... Highlight text to make it bold, italic, or highlighted, or click Formula / Diagram above!",
-      "clickToAddNotes": "No notes yet — click to open notebook & add notes, formulas, or diagrams."
+      "clickToAddNotes": "No notes yet — click to open notebook & add notes, formulas, or diagrams.",
+      "noTopics": "No topics here yet.",
+      "changeTopic": "Change topic or day"
     },
     "exams": {
       "open": "Exams",
       "manage": "Edit exams",
-      "title": "Your exams",
+      "title": "My exams",
       "empty": "No exams yet.",
       "confirmDelete": "Delete this exam and its unfinished study items?",
       "topicsPlaceholder": "One topic per line, e.g.\n1.1 Linear relations\n1.2 Formulas of lines",
       "planButton": "Plan exam",
-      "editTopics": "Topics",
-      "addTopicPlaceholder": "Add a topic…",
-      "replanTopics": "Update & re-plan",
-      "noTopicsLeft": "No unfinished topics left.",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
       "overdue": "{count} study items now fall on or after the exam. Check your plan.",
       "color": "Colour",
       "colorAuto": "Automatic",
-      "reshuffleNow": "Help me catch up"
+      "reshuffleNow": "Help me catch up",
+      "showPast": "Past exams ({count})",
+      "hidePast": "Hide past exams"
     },
     "loadError": {
       "title": "Could not load your planner",
@@ -500,6 +484,13 @@
     "nextStep": {
       "inProgress": "Started"
     },
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "upcoming": {
+      "title": "Coming up",
+      "tasks": "{count} to do",
+      "allDone": "All done",
+      "free": "Free 🎉",
+      "exams": "Next exams"
+    }
   }
 }

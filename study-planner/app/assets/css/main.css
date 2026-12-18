@@ -3,9 +3,22 @@
 :root { color-scheme: light dark; }
 body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100; }
 
-.card { @apply rounded-3xl bg-white p-4 text-slate-900 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700; }
+.card { @apply rounded-3xl bg-white p-5 text-slate-900 shadow-sm ring-1 ring-slate-200 sm:p-6 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700; }
 /* The modal panel is already the frame: a lone card inside it drops its own frame (no box-in-a-box). */
 .modal-body > .card:only-child { @apply bg-transparent p-0 shadow-none ring-0 dark:bg-transparent; }
+/* A note looks like a lined notebook page: big, calm, at least ~15 lines. */
+.note-page {
+  @apply rounded-2xl border-2 border-slate-200 bg-white px-5 py-4 text-lg text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100;
+  line-height: 2.25rem;
+  min-height: calc(12 * 2.25rem + 2rem);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(2.25rem - 1px), rgb(226 232 240 / 0.9) calc(2.25rem - 1px), rgb(226 232 240 / 0.9) 2.25rem);
+  background-position: 0 1rem;
+  background-attachment: local;
+}
+.dark .note-page {
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(2.25rem - 1px), rgb(51 65 85 / 0.8) calc(2.25rem - 1px), rgb(51 65 85 / 0.8) 2.25rem);
+}
+.note-page:focus { @apply border-indigo-400 outline-none; }
 .btn { @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-50; }
 .btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
 .btn-soft { @apply bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }
