@@ -15,7 +15,7 @@ import type {
   Topic
 } from '#shared/types/planner'
 import { defaultTasks } from '#shared/utils/default-tasks'
-import { DEFAULT_ITEM_MINUTES } from '#shared/utils/workload'
+import { DEFAULT_ITEM_MINUTES, MAX_ITEM_MINUTES, MIN_ITEM_MINUTES } from '#shared/utils/workload'
 
 export type Sql = NeonQueryFunction<false, false>
 let cached: { url: string; sql: Sql } | null = null
@@ -85,7 +85,7 @@ export function parseSettings(raw: unknown): StudentSettings | undefined {
   const out: StudentSettings = {}
   for (const key of MINUTE_SETTING_KEYS) {
     const val = src[key]
-    if (typeof val === 'number' && Number.isInteger(val) && val >= 15 && val <= 240) {
+    if (typeof val === 'number' && Number.isInteger(val) && val >= MIN_ITEM_MINUTES && val <= MAX_ITEM_MINUTES) {
       out[key] = val
     }
   }

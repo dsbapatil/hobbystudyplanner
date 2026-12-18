@@ -275,7 +275,14 @@
         "asAsked": "Or exactly like you asked",
         "apply": "Yes, do this",
         "anyway": "Do it anyway",
-        "later": "Put \"{topic}\" on your Later list"
+        "later": "Put \"{topic}\" on your Later list",
+        "more": "+ {count} more",
+        "allOptions": "In every option:",
+        "details": "Show day by day",
+        "hideDetails": "Hide day by day",
+        "check": "Something to check",
+        "leviThinking": "Levi is looking at your choices…",
+        "explainAsk": "Can you explain these options to me in simple words, and tell me which one you would pick?"
       },
       "changesTitle": "Levi suggests these changes",
       "applyChanges": "Apply {count} change(s)",
@@ -329,6 +336,32 @@
       "back": "Back to Calendar",
       "empty": "No topics yet. Add an exam or a task and its notes show up here."
     },
+    "engineThinking": {
+      "title": "No worries! 😊",
+      "body": "Let me think what we can do…"
+    },
+    "preview": {
+      "label": "What changes in your calendar",
+      "legendNew": "New or moves here",
+      "legendAway": "Moves away",
+      "legendFull": "Too full",
+      "legendExam": "Test",
+      "changes": "changes",
+      "inDays": "in {count} days",
+      "new": "New",
+      "from": "From {date}",
+      "to": "Moves to {date}",
+      "later": "To Later list",
+      "removed": "Removed",
+      "examHere": "Test day",
+      "studyTime": "Study time",
+      "ofMinutes": "{load} of {budget} min",
+      "tooFull": "This day gets too full.",
+      "min": "min",
+      "empty": "Nothing planned.",
+      "longerSession": "Longer study time ({session})",
+      "pickDay": "Tap a day to see everything on it."
+    },
     "examDashboard": {
       "filterLabel": "Filter exams",
       "upcoming": "Upcoming",
@@ -359,6 +392,8 @@
       "addTopic": "+ Add topic",
       "topicPlaceholder": "Topic, paragraph, or chapter (e.g. Ch. 3 / §3.2)",
       "noFreeSlot": "No free spot before the exam — pick a date to fit it in.",
+      "dateOptional": "Date (optional)",
+      "dateOptionalHint": "No date? The planner picks the best day. You'll see if it fits or what has to change before anything is saved.",
       "editTopic": "Edit topic",
       "confirmRemoveTopic": "Remove \"{topic}\" from this exam?",
       "moveToExam": "Exam"

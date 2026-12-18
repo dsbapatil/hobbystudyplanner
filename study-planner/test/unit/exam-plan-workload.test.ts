@@ -15,7 +15,7 @@ describe('workload helpers', () => {
     expect(clampTopicMinutes(47)).toBe(45)
     expect(clampTopicMinutes(500)).toBe(120)
     expect(clampTopicMinutes(NaN)).toBe(40)
-    expect(clampItemMinutes(5)).toBe(15)
+    expect(clampItemMinutes(5)).toBe(10)
     expect(clampItemMinutes(999)).toBe(240)
     expect(clampItemMinutes(undefined)).toBe(40)
   })

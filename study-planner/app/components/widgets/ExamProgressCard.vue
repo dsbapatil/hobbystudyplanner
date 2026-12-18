@@ -10,7 +10,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { snapshot, today, addItem, updateExam, removeExam } = usePlanner()
+const { snapshot, today, addExamTopic, updateExam, removeExam } = usePlanner()
 const { formatDate } = useUiText()
 
 const exam = computed(() => snapshot.value?.exams.find((e) => e.id === props.examId) ?? null)
@@ -22,28 +22,22 @@ const percent = computed(() => (total.value === 0 ? 0 : Math.round((doneCount.va
 const daysLeft = computed(() => (today.value && exam.value ? daysBetween(today.value, exam.value.examDate) : 0))
 const maxStudyDate = computed(() => (exam.value ? addDays(exam.value.examDate, -1) : today.value))
 
-// ----- Add a topic -----
+// ----- Add a topic: the date is optional (empty = the engine picks the day), the engine always shows its verdict -----
 const showAdd = ref(false)
 const addForm = reactive({ topic: '', date: '' })
 const addError = ref('')
 const addBusy = ref(false)
 
-const suggestedFreeDate = computed(() =>
-  snapshot.value && exam.value ? findFirstFreeDate({ kind: 'exam_prep', examId: exam.value.id }, snapshot.value) : null
+const hasFreeDate = computed(() =>
+  snapshot.value && exam.value ? findFirstFreeDate({ kind: 'exam_prep', examId: exam.value.id }, snapshot.value) !== null : false
 )
-
-function defaultAddDate() {
-  if (suggestedFreeDate.value) return suggestedFreeDate.value
-  if (today.value && exam.value && today.value < exam.value.examDate) return today.value
-  return maxStudyDate.value
-}
 
 function toggleAdd() {
   showAdd.value = !showAdd.value
   editing.value = false
   if (showAdd.value) {
     addForm.topic = ''
-    addForm.date = defaultAddDate()
+    addForm.date = ''
     addError.value = ''
   }
 }
@@ -52,16 +46,16 @@ async function submitAdd() {
   if (!exam.value || addBusy.value) return
   addError.value = ''
   const topic = addForm.topic.trim()
-  if (!topic || !addForm.date) {
+  if (!topic) {
     addError.value = t('ui.add.fillAll')
     return
   }
   addBusy.value = true
-  const ok = await addItem({ scheduledDate: addForm.date, subject: exam.value.subject, kind: 'exam_prep', topicOrSection: topic, examId: exam.value.id })
+  const ok = await addExamTopic(exam.value.id, topic, addForm.date || null)
   addBusy.value = false
   if (ok) {
     addForm.topic = ''
-    addForm.date = defaultAddDate()
+    addForm.date = ''
   }
 }
 
@@ -145,10 +139,11 @@ async function deleteExam() {
       >
         <div class="flex flex-wrap gap-2">
           <input v-model="addForm.topic" class="input min-w-0 flex-1" :placeholder="t('ui.examDashboard.topicPlaceholder')" :aria-label="t('ui.draft.topic')" />
-          <input v-model="addForm.date" type="date" class="input !w-auto" :min="today" :max="maxStudyDate" :aria-label="t('ui.draft.date')" />
+          <input v-model="addForm.date" type="date" class="input !w-auto" :min="today" :max="maxStudyDate" :aria-label="t('ui.examDashboard.dateOptional')" :title="t('ui.examDashboard.dateOptional')" />
           <button class="btn btn-primary !min-h-11 !px-4 text-sm" type="submit" :disabled="addBusy">{{ t('ui.add.submit') }}</button>
         </div>
-        <p v-if="!suggestedFreeDate && !addError" class="text-xs text-amber-700 dark:text-amber-300">{{ t('ui.examDashboard.noFreeSlot') }}</p>
+        <p v-if="!addError && !addForm.date" class="text-xs text-slate-600 dark:text-slate-300">{{ t('ui.examDashboard.dateOptionalHint') }}</p>
+        <p v-if="!hasFreeDate && !addError" class="text-xs text-amber-700 dark:text-amber-300">{{ t('ui.examDashboard.noFreeSlot') }}</p>
         <p v-if="addError" class="text-xs font-medium text-rose-600 dark:text-rose-300" role="alert">{{ addError }}</p>
       </form>
     </section>

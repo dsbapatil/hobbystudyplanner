@@ -32,7 +32,7 @@ export function defaultHorizon(snapshot: ScheduleSnapshot, horizon?: IsoDate): I
  * Pure and idempotent: never writes into the past, skips dates that already have a vocab task.
  * Homework is never generated: only the student knows what it is (DailyCheckinCard reminds them to add it).
  *
- * - Vocab: one per non-rest day (default 15 min), rotating through `snapshot.vocabLanguages` in order.
+ * - Vocab: one per non-rest day (default 10 min), rotating through `snapshot.vocabLanguages` in order.
  *   A language stops after its exam date; a language without an exam continues to the horizon.
  */
 export function defaultTasks(snapshot: ScheduleSnapshot, horizon?: IsoDate): DefaultTaskDraft[] {

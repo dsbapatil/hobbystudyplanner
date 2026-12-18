@@ -23,7 +23,7 @@
 
 ### Language vocabulary
 
--   Each vocabulary task takes **15 minutes**.
+-   Each vocabulary task takes **10 minutes**.
 -   Schedule a maximum of one vocabulary task per day.
 -   Rotate through the configured languages in order.
 -   A language's vocabulary tasks can be scheduled only up to and
@@ -88,7 +88,7 @@ unnecessary subject switching within a study session.
   Task or session                            Default duration
   ---------------------------------------- ------------------
   Homework                                         80 minutes
-  Language vocabulary                              15 minutes
+  Language vocabulary                              10 minutes
   Exam preparation --- one topic                   40 minutes
   Revision of topics                               80 minutes
   School-day study session                        130 minutes

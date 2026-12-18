@@ -5,7 +5,7 @@ import { planChanges, type ChangeError, type PlanChangesResult } from './changes
 import { effectiveDayType, effectiveSession } from './rules'
 import { findOptions } from './replan'
 import { findFirstFreeDate } from './slots'
-import { dayBudgetMinutes, dayLoadMinutes, isVocabItem, isRevisionItem } from './workload'
+import { dayBudgetMinutes, dayLoadMinutes, isVocabSession, isRevisionItem } from './workload'
 
 /**
  * Scheduling engine (03-scheduling-engine.md): `propose` turns requested changes into up to 3 complete options
@@ -88,7 +88,8 @@ interface Move {
 
 function moveChanges(moves: Move[], snapshot: ScheduleSnapshot, locale: Locale): ProposedChange[] {
   return moves.map((m) => {
-    if (!m.to && isVocab(m.itemId, snapshot)) {
+    // A displaced vocab session is a few minutes inside a study session: it is cancelled, never moved.
+    if (isVocab(m.itemId, snapshot)) {
       const body = { op: 'delete_item' as const, itemId: m.itemId }
       return { ...body, summary: summarizeChange(body, snapshot, locale) }
     }
@@ -99,7 +100,7 @@ function moveChanges(moves: Move[], snapshot: ScheduleSnapshot, locale: Locale):
 
 function isVocab(itemId: number, snapshot: ScheduleSnapshot): boolean {
   const item = snapshot.items.find((i) => i.id === itemId)
-  return !!item && isVocabItem(item)
+  return !!item && isVocabSession(item)
 }
 
 function formatDay(date: IsoDate, locale: Locale): string {
@@ -248,7 +249,7 @@ function build(requested: ProposedChange[], snapshot: ScheduleSnapshot, params: 
   for (const date of remainingFull) {
     done.option.warnings.push({ code: 'day_too_full', text: { key: 'agenda.warning.day_too_full', params: { date: formatDay(date, ctx.locale) } } })
   }
-  const status: AgendaStatus = impacted.some((m) => !m.to) ? 'doesnt_fit' : remainingFull.length ? 'tight' : (impacted.length || escalations.length) ? 'fixed' : 'clean'
+  const status: AgendaStatus = impacted.some((m) => !m.to && !isVocab(m.itemId, after)) ? 'doesnt_fit' : remainingFull.length ? 'tight' : (impacted.length || escalations.length) ? 'fixed' : 'clean'
   return { ok: true, status, requestedAfter: after, asked, impacted, blockedByWindow, option: done.option }
 }
 
@@ -330,10 +331,12 @@ export function propose(changes: ProposedChange[], snapshot: ScheduleSnapshot, p
     const order = ['least_change', 'balanced', 'light_days']
     for (const alt of [...replan.options].sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style))) {
       // The solver leaves revision alone; a revision that has to follow a moved test comes from the repairs.
+      // Vocab sessions are never moved: only the ones the change displaces are cancelled.
       const revisionIds = new Set(first.requestedAfter.items.filter(isRevisionItem).map((i) => i.id))
+      const fromRepairs = (id: number) => revisionIds.has(id) || isVocab(id, first.requestedAfter)
       const moves: Move[] = [
-        ...first.impacted.filter((m) => revisionIds.has(m.itemId)),
-        ...alt.cascade.filter((m) => !revisionIds.has(m.itemId)).map((m) => ({ itemId: m.itemId, to: m.to }))
+        ...first.impacted.filter((m) => fromRepairs(m.itemId)),
+        ...alt.cascade.filter((m) => !fromRepairs(m.itemId)).map((m) => ({ itemId: m.itemId, to: m.to }))
       ]
       const done = finalize(changes, moves, [], first.requestedAfter, snapshot, ctx, true)
       if (done.ok) found.push({ option: done.option, status: alt.unplacedItemIds.length ? 'doesnt_fit' : 'fixed' })

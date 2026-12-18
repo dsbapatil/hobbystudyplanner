@@ -15,7 +15,7 @@ export type TaskKind = 'homework' | 'vocab' | 'exam_prep' | 'revision'
  *
  * Kind rules (01-data-model.md / 03-scheduling-engine.md):
  * homework  = added by the student (80 min), never generated; movable from its school day up to the day before the next school day
- * vocab     = one default per generated day (15 min), language rotated; movable up to and including that language's exam date
+ * vocab     = one default per generated day (10 min), language rotated; movable up to and including that language's exam date
  * exam_prep = one per exam topic (40 min); strictly before its exam; freely reshuffled by the engine
  * revision  = whole-subject revision (80 min); fixed to the day before its exam
  */
@@ -58,7 +58,7 @@ export interface StudyItem {
   /** Short task instructions, e.g. "Exercise 4, p.32". */
   description?: string
   notes: string
-  /** Estimated study time in minutes (15..240). Set by the engine, never typed by the student. */
+  /** Estimated study time in minutes (10..240). Set by the engine, never typed by the student. */
   estMinutes: number
 }
 
@@ -70,7 +70,7 @@ export type WeekdayKey = (typeof WEEKDAY_KEYS)[number]
 
 /**
  * Per-student duration and session settings. Defaults come from adaptive-study-scheduling-rules.md section 3:
- * homework 80, vocab 15, topic 40, revision 80;
+ * homework 80, vocab 10, topic 40, revision 80;
  * school normal 130, weekend/vacation normal 170, extended 170, day before exam 170, max 240;
  * oneSubjectPerDay true.
  */

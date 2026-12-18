@@ -3,7 +3,7 @@ import { compareKeys, TOPICS_PER_SESSION } from './day-score'
 import { addDays } from './dates'
 import { checkPlacement, isNoStudyDay } from './rules'
 import { findFirstFreeDate, listPlacementDays } from './slots'
-import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionName, isVocabItem, isVocabName, isVocabPracticeName, VOCAB_TITLES, oneSubjectPerDay, resolveSettings, taskType, VOCAB_MINUTES } from './workload'
+import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionName, isVocabPracticeName, oneSubjectPerDay, resolveSettings, taskType } from './workload'
 
 // Exam plan distribution (design-review C10): topics come from the student or the agent,
 // dates are always assigned here so they respect the cap, day types and the exam deadline.
@@ -234,7 +234,7 @@ export function defaultNewItemMinutes(topic: string, date: IsoDate, snapshot: Sc
 type ExamLike = { subject: string; title: string; examDate: IsoDate }
 
 function draftItem(id: number, exam: ExamLike, topic: string, date: IsoDate, estMinutes: number): StudyItem {
-  const kind = isRevisionName(topic) ? 'revision' : isVocabName(topic) ? 'vocab' : 'exam_prep'
+  const kind = isRevisionName(topic) ? 'revision' : isVocabPracticeName(topic) ? 'vocab' : 'exam_prep'
   return { id, scheduledDate: date, subject: exam.subject, kind, topicOrSection: topic, status: 'pending', examId: DRAFT_EXAM_ID, notes: '', estMinutes }
 }
 
@@ -291,44 +291,9 @@ export function displacedByRevision(date: IsoDate, exam: ExamLike, items: DraftS
   return out
 }
 
-/** Days before the test that get vocab practice: about 3 a week at first, about 4 a week in the last 10 days. */
-const VOCAB_DAYS_BEFORE = [1, 2, 4, 6, 8, 9, 11, 13, 16, 18, 20]
-
-/**
- * Languages get short vocab sessions 3-4 times a week in the three weeks before the test, up to the test itself.
- * Each session goes on its day or a neighbouring one, preferably without another language's practice. Never twice a
- * day for one language: a session without a day is left out.
- */
-export function addVocabPractice(draft: SyllabusDraft, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
-  if (!isLanguageSubject(draft.subject) || draft.items.some((i) => isVocabName(i.topicOrSection))) return draft
-  const snap = withMoves(planSnapshot(draft, snapshot, draft.items), draft.displaced ?? [])
-  const title = VOCAB_TITLES[locale === 'nl' ? 'nl' : 'en']
-  const items = [...draft.items]
-  const dayLoads = { ...(draft.dayLoads ?? {}) }
-  const days = new Map(
-    listPlacementDays({ ...DRAFT_INPUT, subject: draft.subject, topic: title, minutes: VOCAB_MINUTES }, snap)
-      .filter((d) => !d.rest && !d.vocabClash && !d.over)
-      .map((d) => [d.date, d])
-  )
-  const otherVocab = (date: IsoDate) => snap.items.filter((i) => i.scheduledDate === date && i.status === 'pending' && isVocabItem(i)).length
-  for (const before of VOCAB_DAYS_BEFORE) {
-    const options = [0, -1, 1]
-      .map((shift, order) => ({ date: addDays(draft.examDate, shift - before), order }))
-      .filter((o) => days.has(o.date))
-      .sort((a, b) => otherVocab(a.date) - otherVocab(b.date) || a.order - b.order)
-    const date = options[0]?.date
-    if (!date) continue
-    days.delete(date)
-    items.push({ topicOrSection: title, scheduledDate: date, estMinutes: VOCAB_MINUTES })
-    dayLoads[date] = (dayLoads[date] ?? dayLoadMinutes(date, snapshot)) + VOCAB_MINUTES
-  }
-  items.sort((a, b) => (a.scheduledDate ?? '9999').localeCompare(b.scheduledDate ?? '9999'))
-  return { ...draft, items, dayLoads }
-}
-
 /** addRevisionTask for a whole draft, keeping dayLoads in step and listing the prep it pushes off the revision day. */
 export function addRevisionToDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
-  return addVocabPractice(withRevision(draft, snapshot, locale), snapshot, locale)
+  return withRevision(draft, snapshot, locale)
 }
 
 function withRevision(draft: SyllabusDraft, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
@@ -358,7 +323,7 @@ function withRevision(draft: SyllabusDraft, snapshot: ScheduleSnapshot, locale: 
 /** Full exam plan without the AI: topics (revision day reserved) plus the revision task. */
 export function planWithRevision(topics: TopicInput[], exam: ExamLike, snapshot: ScheduleSnapshot, locale: string): SyllabusDraft {
   const reserveDate = findRevisionDay(exam, snapshot)
-  // Re-planning an existing draft: the generated vocab sessions are added again, not treated as topics.
+  // Re-planning an exam that still has old "Vocab practice" sessions: they are not topics, so they are left out.
   if (isLanguageSubject(exam.subject)) {
     topics = topics.filter((t) => !isVocabPracticeName(typeof t === 'string' ? t : t.name))
   }

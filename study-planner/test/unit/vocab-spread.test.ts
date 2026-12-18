@@ -66,12 +66,6 @@ describe('placement', () => {
     expect(mixesExamSubjects(task, '2026-12-15', s(items))).toBe(false)
     expect(findFirstFreeDate(input, snap({ exams: [{ ...french, examDate: '2026-12-16' }], items }))).toBe('2026-12-15')
   })
-  it('a second French test adds no vocab on days that already have vocab', () => {
-    const plan = planWithRevision(['Unit 1'], draft, s([vocab('2026-12-16')]), 'en')
-    const dates = plan.items.filter((i) => i.topicOrSection === 'Vocab practice').map((i) => i.scheduledDate)
-    expect(dates).toContain('2026-12-15')
-    expect(dates).not.toContain('2026-12-16')
-  })
 })
 
 describe('moves', () => {

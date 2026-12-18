@@ -105,6 +105,19 @@ describe('hard rules vs soft rules (no override, no pinning)', () => {
 })
 
 describe('propose', () => {
+  it('vocab practice on a day that becomes a rest day is cancelled in every option, never moved', () => {
+    const vocab = (date: string) => prep(date, { topicOrSection: 'Vocab practice', estMinutes: 15 })
+    const s = snap({ exams: [ex], items: [prep('2026-12-15', { topicOrSection: 'Ch 1' }), vocab('2026-12-15'), vocab('2026-12-16'), prep('2026-12-17')] })
+    const res = run([{ op: 'set_day', summary: S, startDate: '2026-12-15', endDate: '2026-12-16', dayType: 'rest' }], s)
+    expect(res.options.length).toBeGreaterThan(0)
+    for (const o of res.options) {
+      const vocabIds = [2, 3]
+      expect(o.changes.filter((c) => c.op === 'update_item' && vocabIds.includes(c.itemId))).toEqual([])
+      expect(o.changes.filter((c) => c.op === 'delete_item').map((c) => (c as { itemId: number }).itemId).sort()).toEqual(vocabIds)
+      expect(o.changes).toContainEqual(expect.objectContaining({ op: 'update_item', itemId: 1 }))
+    }
+  })
+
   it('a harmless request: one clean recommended option with CONFIRM status', () => {
     const res = run([add('2026-12-15')], snap({ exams: [ex] }))
     expect(res.status).toBe('CONFIRM')

@@ -225,19 +225,10 @@ describe('constraints from the student', () => {
 })
 
 describe('vocab practice', () => {
-  it('is added a few times a week for a language exam, short, up to the test', () => {
-    const draft = planWithRevision(['Unit 1', 'Unit 2'], { subject: 'French', title: 'Test', examDate: '2026-12-21' }, snap(), 'en')
-    const vocab = draft.items.filter((i) => i.topicOrSection === 'Vocab practice')
-    expect(vocab.map((i) => i.scheduledDate)).toEqual(['2026-12-14', '2026-12-15', '2026-12-17', '2026-12-19', '2026-12-20'])
-    expect(vocab.every((i) => i.estMinutes === 15)).toBe(true)
-  })
-
-  it('skips no-study days and is not added for other subjects', () => {
-    const rest = snap({ overrides: [{ date: '2026-12-16', dayType: 'rest', session: 'normal' }] })
-    const draft = planWithRevision(['Unit 1'], { subject: 'Frans', title: 'Toets', examDate: '2026-12-21' }, rest, 'nl')
-    expect(draft.items.filter((i) => i.topicOrSection === 'Woordjes oefenen').map((i) => i.scheduledDate)).not.toContain('2026-12-16')
-    const maths = planWithRevision(['Ch 1'], { subject: 'Maths', title: 'Test', examDate: '2026-12-21' }, snap(), 'en')
-    expect(maths.items.some((i) => /vocab/i.test(i.topicOrSection))).toBe(false)
+  it('is not added to a language exam: the plan has only the topics and the revision', () => {
+    const draft = planWithRevision(['Unit 1', 'Vocabulary'], { subject: 'French', title: 'Test', examDate: '2026-12-21' }, snap(), 'en')
+    expect(draft.items.map((i) => i.topicOrSection).sort()).toEqual(['Revise all topics', 'Unit 1', 'Vocabulary'].sort())
+    expect(draft.items.find((i) => i.topicOrSection === 'Vocabulary')?.estMinutes).toBeGreaterThan(10)
   })
 
   it('stays one per day when the week is replanned and does not count as switching subjects', () => {

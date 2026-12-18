@@ -26,8 +26,8 @@ The ratings are a judgement from the screens and code, not a test with kids.
 | Put a task off | **Do later** → **Tomorrow**, **Pick a day** or **Later list** | ✅ |
 | Deal with homework I can't finish | Mark it done or remove it. Homework mostly moves only from Friday into the weekend | ✅ the app says so |
 | Bring it back | Later list → **Move to (date)** | ⚠️ only one date offered |
-| Say I didn't finish | **I didn't finish everything** → what can move goes to the next study day. For homework that can't, it says to mark it done or remove it | ✅ |
-| Catch up on old exam topics | **Catch me up** in the top banner → all move to today | ⚠️ can overfill today |
+| Say I didn't finish | **I didn't finish everything** → check the plan (calendar shows where tasks go) → **Yes, do this**. For homework that can't move, it says to mark it done or remove it | ✅ |
+| Catch up on old exam topics | **Catch me up** in the top banner → check the plan → **Yes, do this** | ✅ the plan shows if today gets too full |
 | Delete a task | **✕** → OK | ✅ |
 | See another day | Click that day's tile in **Coming up** | ✅ |
 
@@ -35,7 +35,7 @@ The ratings are a judgement from the screens and code, not a test with kids.
 
 | I want to… | Do this | Kid check |
 |---|---|---|
-| Mark a vacation | **🏖 Vacation days** → first day → last day → **🏖 Vacation** | ✅ |
+| Mark a vacation | **🏖 Vacation days** → first day → last day → **🏖 Vacation** → check the plan → **Yes, do this** | ✅ |
 | Take days off studying | Same, then **😴 No studying** | ✅ |
 | Undo that | Same, then **🏫 Back to normal** | ✅ |
 | Change one day | Click the day → **🏖 Vacation** or **😴 No studying** on the right (or **🏫 Back to normal**) | ✅ |
@@ -48,10 +48,10 @@ The ratings are a judgement from the screens and code, not a test with kids.
 | Add an exam | **+ Add exam** → subject, date, one topic per line → **Plan exam** → check the plan → **Yes, do this** | ✅ |
 | See my progress | Click the exam's pill | ✅ |
 | Tick off a topic | Click the exam's pill → click the circle next to the topic | ✅ |
-| Add one topic | Click the exam's pill → **+ Add topic** → **Add to plan** | ✅ |
+| Add one topic | Click the exam's pill → **+ Add topic** → type it (date optional: empty = the planner picks the day) → **Add to plan** → check the plan → **Yes, do this** | ✅ |
 | Write notes for a topic | Click the exam's pill → click the topic → write on the page → **💾 Save** | ✅ |
 | Move a topic to another day | Click the topic → **✎** → date → **Save** | ✅ |
-| Change the exam date | Click the exam's pill → **✎** → date → **Save** → approve the new plan if asked | ✅ |
+| Change the exam date | Click the exam's pill → **✎** → date → **Save** → check the plan → **Yes, do this** | ✅ |
 | Delete an exam | **🗑** → OK | ✅ |
 | See old exams | **Past exams** under the pills | ✅ |
 

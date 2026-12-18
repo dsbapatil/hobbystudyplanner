@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ProposedChange } from '../types/planner'
 import { isIsoDate } from './dates'
 import { MAX_CHANGES } from './changes'
+import { MAX_ITEM_MINUTES, MIN_ITEM_MINUTES } from './workload'
 
 // Runtime validation of the ProposedChange wire format (POST /api/agenda/propose and /schedule).
 
@@ -13,7 +14,7 @@ const id = z.number().int().positive()
 const summary = z.string().max(300)
 const name = z.string().trim().min(1).max(64)
 
-const minutes = z.number().int().min(15).max(240).optional()
+const minutes = z.number().int().min(MIN_ITEM_MINUTES).max(MAX_ITEM_MINUTES).optional()
 
 /** Per-student engine settings. Shared by the apply route and the profile route. */
 export const constraintsSchema = z.object({
@@ -42,7 +43,7 @@ export const proposedChangeSchema = z.discriminatedUnion('op', [
       language: name.nullable().optional(),
       description: z.string().max(500).optional(),
       notes: z.string().max(4000).optional(),
-      estMinutes: z.number().int().min(15).max(240).optional()
+      estMinutes: z.number().int().min(MIN_ITEM_MINUTES).max(MAX_ITEM_MINUTES).optional()
     })
   }),
   z.object({

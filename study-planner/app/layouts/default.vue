@@ -31,12 +31,14 @@ const NAV_ITEMS = [
 ] as const
 
 const { t } = useI18n()
-const { streak, toast, profile, agentEnabled, activeScreen, closeModal, logout } = usePlanner()
+const { streak, toast, profile, agentEnabled, activeScreen, closeModal, logout, engineThinking } = usePlanner()
 const route = useRoute()
 
 const modalSpec = computed(() => (activeScreen.value?.layout === 'modal' ? activeScreen.value.components[0] ?? null : null))
 // The notebook gets nearly the whole screen: big writing space for kids.
 const wideModal = computed(() => modalSpec.value?.name === 'TaskBookCard')
+// A plan card shows its calendar next to the options.
+const planModal = computed(() => modalSpec.value?.name === 'AgendaOptions')
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && modalSpec.value) closeModal()
@@ -116,6 +118,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <CornerAssistant v-if="agentEnabled" />
 
+    <!-- The engine is checking a change the kid made: Levi says so, so a slow answer never looks like nothing happened. -->
+    <Transition name="levi-pop">
+      <div
+        v-if="engineThinking"
+        class="fixed bottom-24 right-3 z-40 flex max-w-[min(22rem,92vw)] items-end gap-2 sm:bottom-6 sm:right-6"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="size-12 shrink-0"><ValMascot mood="thinking" /></span>
+        <p class="flex flex-col gap-1 rounded-2xl rounded-bl-sm border border-indigo-100 bg-white px-4 py-3 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-800">
+          <span class="font-semibold">{{ t('ui.engineThinking.title') }}</span>
+          <span class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <span class="flex shrink-0 items-center gap-1" aria-hidden="true">
+              <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce" />
+              <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:150ms]" />
+              <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:300ms]" />
+            </span>
+            {{ t('ui.engineThinking.body') }}
+          </span>
+        </p>
+      </div>
+    </Transition>
+
     <!-- Unified modal layout (05-layouts.md, 07-pages.md): works over any page -->
     <div
       v-if="modalSpec"
@@ -124,7 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     >
       <div
         class="relative w-full overflow-y-auto rounded-3xl bg-white p-4 pt-14 shadow-2xl sm:p-6 sm:pt-14 dark:bg-slate-900"
-        :class="wideModal ? 'max-h-[96vh] min-h-[85vh] max-w-7xl' : 'max-h-[90vh] max-w-2xl'"
+        :class="wideModal ? 'max-h-[96vh] min-h-[85vh] max-w-7xl' : planModal ? 'max-h-[92vh] max-w-5xl' : 'max-h-[90vh] max-w-2xl'"
         role="dialog"
         aria-modal="true"
       >

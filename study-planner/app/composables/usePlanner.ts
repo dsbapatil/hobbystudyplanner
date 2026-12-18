@@ -16,8 +16,10 @@ import type { AgendaOption, ProposeResult } from '#shared/utils/engine'
 import type { ComponentSpec, Screen } from '#shared/ui/components'
 import { pickSilentOption } from '#shared/utils/hand-edit'
 import { defaultDayType } from '#shared/utils/rules'
+import { findFirstFreeDate } from '#shared/utils/slots'
 import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
 import { unfinishedToday } from '#shared/utils/move-day'
+import { MAX_CHANGES as MAX_REQUEST_CHANGES } from '#shared/utils/changes'
 import { clampItemMinutes } from '#shared/utils/workload'
 import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
 
@@ -86,6 +88,8 @@ export function usePlanner() {
   const chatProposal = useState<ChatProposalState | null>('planner.chatProposal', () => null)
   /** A hand-made change is being checked, decided on or saved. New ones are refused, so a double tap cannot add twice. */
   const handBusy = useState<boolean>('planner.handBusy', () => false)
+  /** The engine is working out a hand-made change: Levi shows a "let me think" bubble. */
+  const engineThinking = useState<boolean>('planner.engineThinking', () => false)
 
   function setChatProposal(
     state: ChatProposalState | null,
@@ -422,13 +426,16 @@ export function usePlanner() {
 
   /**
    * Saves changes through /api/agenda/propose -> /api/agenda/schedule. Saved straight away when there is nothing to
-   * decide; otherwise AgendaOptions opens in the modal layout. False = nothing was saved.
+   * decide (unless `confirm`); otherwise AgendaOptions opens in the modal layout. False = nothing was saved.
    */
-  function saveChanges(changes: ProposedChange[], date?: IsoDate, title?: string): Promise<boolean> {
+  function saveChanges(changes: ProposedChange[], date?: IsoDate, title?: string, confirm = false): Promise<boolean> {
     return exclusive(false, async () => {
       let error = ''
       for (;;) {
-        const res = await run(() => api.agendaPropose(changes), date)
+        engineThinking.value = true
+        const res = await run(() => api.agendaPropose(changes), date).finally(() => {
+          engineThinking.value = false
+        })
         if (!res) return false
         if (res.status === 'BLOCKED' || (res.status !== 'NEEDS_DATES' && !res.options.length)) {
           notify(errorText(res.assessment.error ?? 'generic', { subject: '' }))
@@ -454,7 +461,7 @@ export function usePlanner() {
           continue
         }
         // After `agenda_changed` the student always gets to look again.
-        const silent = error ? null : pickSilentOption(changes, res)
+        const silent = error || confirm ? null : pickSilentOption(changes, res)
         const choice: ProposalChoice = silent
           ? { option: silent }
           : await ask({ status: res.status, options: res.options, error, title })
@@ -579,6 +586,25 @@ export function usePlanner() {
     return true
   }
 
+  /**
+   * "+ Add topic" on an exam. No date = the engine's best day. The engine's verdict is always shown: it fits as asked,
+   * or what has to move / which day gets longer to make room.
+   */
+  async function addExamTopic(examId: number, topic: string, date?: IsoDate | null): Promise<boolean> {
+    const s = snapshot.value
+    const exam = s?.exams.find((e) => e.id === examId)
+    if (!s || !exam) return false
+    const day = date || findFirstFreeDate({ kind: 'exam_prep', examId, subject: exam.subject, topic }, s)
+    if (!day) {
+      notify(t('ui.examDashboard.noFreeSlot'))
+      return false
+    }
+    const item = { date: day, subject: exam.subject, kind: 'exam_prep' as const, topicOrSection: topic, examId }
+    if (!(await saveChanges([change({ op: 'add_item', item })], day, `${exam.subject} — ${exam.title}`, true))) return false
+    dispatch({ type: 'task_changed' })
+    return true
+  }
+
   async function updateItem(
     item: StudyItem,
     patch: {
@@ -665,17 +691,26 @@ export function usePlanner() {
       if (last?.type === type) last.to = date
       else runs.push({ from: date, to: date, type })
     }
-    if (!(await saveChanges(runs.map((r) => change({ op: 'set_day', startDate: r.from, endDate: r.to, dayType: r.type }))))) return false
+    if (!(await saveChanges(runs.map((r) => change({ op: 'set_day', startDate: r.from, endDate: r.to, dayType: r.type })), startDate, undefined, true))) return false
     dispatch({ type: 'day_type_changed', date: startDate })
     notify(t('ui.vacation.saved', { count: dateRange(startDate, endDate).length }))
     return true
+  }
+
+  /**
+   * Moves tasks to `date` through the engine: the card (with the calendar preview) shows where they land, what else
+   * has to move and which day gets longer. More tasks than one request can hold go straight to the day.
+   */
+  function moveThroughEngine(items: StudyItem[], date: IsoDate): Promise<boolean> {
+    if (items.length > MAX_REQUEST_CHANGES) return saveDirect(() => api.moveTasks(items.map((i) => i.id), date))
+    return saveChanges(items.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: date } })), date, undefined, true)
   }
 
   /** Moves exam prep that is overdue (or sits on its exam day) to `date`. */
   async function moveOverdueTo(date: IsoDate): Promise<boolean> {
     const targets = snapshot.value ? overdueExamPrep(snapshot.value) : []
     if (!targets.length) return true
-    if (!(await saveDirect(() => api.moveTasks(targets.map((i) => i.id), date)))) return false
+    if (!(await moveThroughEngine(targets, date))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -695,7 +730,7 @@ export function usePlanner() {
       notify(homeworkTip || t('banner.nothingToMove'))
       return false
     }
-    if (!(await saveDirect(() => api.moveTasks(move.map((i) => i.id), date)))) return false
+    if (!(await moveThroughEngine(move, date))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     notify(`${t('ui.checklist.movedAll', { count: move.length, date: formatDate(date) })} ${homeworkTip}`.trim())
     return true
@@ -703,7 +738,7 @@ export function usePlanner() {
 
   /** Creates a new exam and plans its topics through EngineService.propose -> AgendaOptions modal (02-services.md, 07-pages.md). */
   async function addExam(exam: { subject: string; title: string; examDate: IsoDate; color?: string; topics: string[] }): Promise<boolean> {
-    if (!(await saveChanges([change({ op: 'add_exam', exam })], exam.examDate, `${exam.subject} — ${exam.title}`))) return false
+    if (!(await saveChanges([change({ op: 'add_exam', exam })], exam.examDate, `${exam.subject} — ${exam.title}`, true))) return false
     dispatch({ type: 'plan_saved', what: 'exam' })
     return true
   }
@@ -713,7 +748,7 @@ export function usePlanner() {
     if (!Object.keys(patch).length) return true
     if (b.examDate === undefined) return saveDirect(() => api.patchExam(id, patch))
     const exam = snapshot.value?.exams.find((e) => e.id === id)
-    if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })], b.examDate ?? exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
+    if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })], b.examDate ?? exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined, true))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -721,7 +756,7 @@ export function usePlanner() {
   /** Replaces an exam's unfinished topics (add/rename/reorder/remove) and re-plans through propose -> schedule. */
   async function setExamScope(examId: number, topics: string[]): Promise<boolean> {
     const exam = snapshot.value?.exams.find((e) => e.id === examId)
-    if (!(await saveChanges([change({ op: 'set_exam_scope', examId, topics })], exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
+    if (!(await saveChanges([change({ op: 'set_exam_scope', examId, topics })], exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined, true))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -851,6 +886,7 @@ export function usePlanner() {
     updateItem,
     updateItemNotes,
     addTopic,
+    addExamTopic,
     updateTopic,
     deleteTopic,
     removeItem,
@@ -871,6 +907,7 @@ export function usePlanner() {
     dismissChatProposal,
     scheduleAgenda,
     activeProposal,
+    engineThinking,
     answerProposal,
     removeRule,
     removeExam

@@ -8,12 +8,12 @@ export const MIN_TOPIC_MINUTES = 30
 export const MAX_TOPIC_MINUTES = 120
 export const DEFAULT_ITEM_MINUTES = 40
 /** Stored range for any item's est_minutes (DB CHECK). */
-export const MIN_ITEM_MINUTES = 15
+export const MIN_ITEM_MINUTES = 10
 export const MAX_ITEM_MINUTES = 240
 
 export const DEFAULT_STUDENT_SETTINGS: Required<StudentSettings> = {
   homeworkMinutes: 80,
-  vocabMinutes: 15,
+  vocabMinutes: 10,
   topicMinutes: 40,
   revisionMinutes: 80,
   schoolSessionMinutes: 130,
@@ -61,7 +61,7 @@ export function clampTopicMinutes(n: number): number {
   return Math.min(MAX_TOPIC_MINUTES, Math.max(MIN_TOPIC_MINUTES, Math.round(n / 5) * 5))
 }
 
-/** Clamps any stored estimate to 15..240 (non-finite -> default 40). */
+/** Clamps any stored estimate to 10..240 (non-finite -> default 40). */
 export function clampItemMinutes(n: unknown): number {
   const v = typeof n === 'number' ? n : Number(n)
   if (!Number.isFinite(v)) return DEFAULT_ITEM_MINUTES
@@ -146,12 +146,7 @@ export function oneSubjectPerDay(snapshot: ScheduleSnapshot): boolean {
 // ---------- Task kind helpers ----------
 
 export const VOCAB_MINUTES = DEFAULT_STUDENT_SETTINGS.vocabMinutes
-const VOCAB_NAME = /vocab|woordjes/i
 const LANGUAGE_SUBJECT = /^(english|engels|dutch|nederlands|french|frans|fran[cç]ais|german|duits|deutsch|spanish|spaans|espa[nñ]ol|italian|italiaans|latin|latijn|greek|grieks)\b/i
-
-export function isVocabName(name: string): boolean {
-  return VOCAB_NAME.test(name)
-}
 
 export function isLanguageSubject(subject: string): boolean {
   return LANGUAGE_SUBJECT.test(subject.trim())
@@ -172,7 +167,8 @@ export function taskType(kindOrTopic: TaskKind | string): TaskType {
   if (kindOrTopic === 'vocab') return 'vocab'
   if (kindOrTopic === 'exam_prep' || kindOrTopic === 'homework') return 'topic'
   if (isRevisionName(kindOrTopic)) return 'revision'
-  return isVocabName(kindOrTopic) ? 'vocab' : 'topic'
+  // Only the planner's own vocab sessions: a topic about vocabulary ("Unit 4 vocabulary") is a normal topic.
+  return isVocabPracticeName(kindOrTopic) ? 'vocab' : 'topic'
 }
 
 /** A pending revision task (explicit `kind === 'revision'`). */
@@ -191,6 +187,11 @@ export const VOCAB_TITLES = { en: 'Vocab practice', nl: 'Woordjes oefenen' } as 
 /** A planned vocab session, not a topic that happens to be about vocabulary ("Unit 4 vocabulary"). */
 export function isVocabPracticeName(name: string): boolean {
   return (Object.values(VOCAB_TITLES) as string[]).includes(name.trim())
+}
+
+/** A short vocab session (kind `vocab`, or the planned "Vocab practice" saved as exam prep). It is cancelled, never moved. */
+export function isVocabSession(i: Pick<StudyItem, 'kind' | 'topicOrSection'>): boolean {
+  return i.kind === 'vocab' || (i.kind !== 'homework' && isVocabPracticeName(i.topicOrSection))
 }
 
 /** Something to learn and keep notes on: not homework and not vocab practice. Used by the Notes and Exams pages. */

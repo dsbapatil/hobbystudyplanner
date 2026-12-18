@@ -20,11 +20,11 @@ describe('defaultTasks (vocab generation)', () => {
     })
     const vocab = defaultTasks(s, '2026-12-18').filter((d) => d.kind === 'vocab')
     expect(vocab.map((v) => [v.date, v.language, v.estMinutes])).toEqual([
-      ['2026-12-14', 'English', 15],
-      ['2026-12-15', 'Dutch', 15],
+      ['2026-12-14', 'English', 10],
+      ['2026-12-15', 'Dutch', 10],
       // 16th is rest; after 15th English exam has passed so only Dutch continues
-      ['2026-12-17', 'Dutch', 15],
-      ['2026-12-18', 'Dutch', 15]
+      ['2026-12-17', 'Dutch', 10],
+      ['2026-12-18', 'Dutch', 10]
     ])
   })
 })

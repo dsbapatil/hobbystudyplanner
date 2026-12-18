@@ -114,4 +114,15 @@ describe('context and prompt', () => {
     expect(t).toContain('- 2026-12-14 Mon school (normal) 0/90')
     expect(t).toContain('- 2026-12-19 Sat weekend (normal) 0/170')
   })
+
+  it('tells Levi how the student sees each option on the card', () => {
+    const t = buildContextText(snap(), profile, undefined, {
+      options: [
+        { id: 'a', recommended: true, lines: ['Move Fractions to Monday'], warnings: [] },
+        { id: 'b', recommended: false, lines: ['Move Fractions to Tuesday'], warnings: [] }
+      ]
+    })
+    expect(t).toContain('- option a (recommended), shown to the student as "Option 1"')
+    expect(t).toContain('- option b, shown to the student as "Option 2"')
+  })
 })

@@ -6,7 +6,7 @@ import { ApiError, type ChatSummary, type CopilotReply, type OpenProposal, type 
 const { t } = useI18n()
 const { chatSessionId, setChatSession, restoreChat, openChat, home, assistantOpen, openModal, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, setChatProposal, notify } = usePlanner()
 const { tt, formatDate, errorText } = useUiText()
-const { lineText, warningTexts } = useAgendaText()
+const { describeOptions } = useAgendaText()
 const api = useApi()
 
 const open = assistantOpen
@@ -385,9 +385,7 @@ async function confirmProposedItem() {
 let proposeSeq = 0
 
 function describeCard(card: AgendaCard): OpenProposal {
-  return {
-    options: card.options.map((o) => ({ id: o.id, recommended: o.recommended, lines: o.changes.map(lineText), warnings: warningTexts(o) }))
-  }
+  return describeOptions(card.options)
 }
 
 async function propose(request: AgendaCard['request']) {

@@ -275,7 +275,14 @@
         "asAsked": "Of precies zoals je vroeg",
         "apply": "Ja, doe dit",
         "anyway": "Toch doen",
-        "later": "Zet \"{topic}\" op je Later-lijst"
+        "later": "Zet \"{topic}\" op je Later-lijst",
+        "more": "+ nog {count}",
+        "allOptions": "In elke optie:",
+        "details": "Laat per dag zien",
+        "hideDetails": "Verberg per dag",
+        "check": "Even checken",
+        "leviThinking": "Levi kijkt naar je keuzes…",
+        "explainAsk": "Kun je deze opties simpel uitleggen en zeggen welke jij zou kiezen?"
       },
       "changesTitle": "Levi stelt deze wijzigingen voor",
       "applyChanges": "{count} wijziging(en) toepassen",
@@ -329,6 +336,32 @@
       "back": "Terug naar agenda",
       "empty": "Nog geen onderwerpen. Voeg een toets of taak toe, dan verschijnen de aantekeningen hier."
     },
+    "engineThinking": {
+      "title": "Geen zorgen! 😊",
+      "body": "Even denken wat we kunnen doen…"
+    },
+    "preview": {
+      "label": "Wat er verandert in je kalender",
+      "legendNew": "Nieuw of komt hier",
+      "legendAway": "Gaat weg",
+      "legendFull": "Te vol",
+      "legendExam": "Toets",
+      "changes": "verandert",
+      "inDays": "over {count} dagen",
+      "new": "Nieuw",
+      "from": "Van {date}",
+      "to": "Gaat naar {date}",
+      "later": "Naar Later-lijst",
+      "removed": "Weg",
+      "examHere": "Toetsdag",
+      "studyTime": "Leertijd",
+      "ofMinutes": "{load} van {budget} min",
+      "tooFull": "Deze dag wordt te vol.",
+      "min": "min",
+      "empty": "Niets gepland.",
+      "longerSession": "Langer leren ({session})",
+      "pickDay": "Tik op een dag om alles te zien."
+    },
     "examDashboard": {
       "filterLabel": "Toetsen filteren",
       "upcoming": "Aankomend",
@@ -359,6 +392,8 @@
       "addTopic": "+ Onderwerp toevoegen",
       "topicPlaceholder": "Onderwerp, paragraaf of hoofdstuk (bijv. H3 / §3.2)",
       "noFreeSlot": "Geen vrije plek voor de toets — kies zelf een datum.",
+      "dateOptional": "Datum (mag leeg)",
+      "dateOptionalHint": "Geen datum? De planner kiest de beste dag. Je ziet eerst of het past of wat er moet veranderen, pas daarna wordt het opgeslagen.",
       "editTopic": "Onderwerp bewerken",
       "confirmRemoveTopic": "\"{topic}\" verwijderen uit deze toets?",
       "moveToExam": "Proefwerk"

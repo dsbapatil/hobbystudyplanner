@@ -3,7 +3,7 @@ import { buildContext, matchRules } from './agenda-rules'
 import { addDays, dateRange } from './dates'
 import { companyFor, dayPenalty, itemPenalty, occupant, type Occupant } from './day-score'
 import { checkPlacement, examById, isNoStudyDay, isReservedForOtherExam } from './rules'
-import { dayBudgetMinutes, isRevisionItem, isVocabItem, oneSubjectPerDay } from './workload'
+import { dayBudgetMinutes, isRevisionItem, isVocabItem, isVocabSession, oneSubjectPerDay } from './workload'
 
 /**
  * Replanning engine. Given what the student wants ("no maths today", "keep Saturday free"), it works out
@@ -117,7 +117,7 @@ interface Problem {
 function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[], holdIds: ReadonlySet<number>): Problem {
   const items = snapshot.items
     .filter((i) => {
-      if (i.kind !== 'exam_prep' || i.status !== 'pending' || i.id <= 0 || holdIds.has(i.id)) return false
+      if (i.kind !== 'exam_prep' || i.status !== 'pending' || i.id <= 0 || holdIds.has(i.id) || isVocabSession(i)) return false
       const exam = examById(i.examId, snapshot.exams)
       return !!exam && exam.examDate > snapshot.today
     })

@@ -19,7 +19,7 @@ Gemini never schedules. It can draft an exam's topic list; code decides every da
 | Thing | Minutes |
 |---|---|
 | Homework | 80 |
-| Vocab | 15 |
+| Vocab | 10 |
 | Exam prep, one topic | 40 |
 | Revision | 80 |
 | Normal session: school day / weekend, vacation, holiday | 130 / 170 |
@@ -121,7 +121,7 @@ interface Option {
 `defaultTasks` runs on login and after any change to days, exams, languages or settings. It only adds what is missing and never writes into the past.
 
 - **Homework:** never generated. Only the student adds it (80 minutes by default). Its window is that evening to the day before the next school day: Friday's homework can be done Friday, Saturday or Sunday and not on Monday. Overdue homework becomes `spillover`. The "Homework today?" card reminds the student on school days with no homework.
-- **Vocab:** one per generated day, 15 minutes. `language` is the next in the rotation of `student.vocab_languages` (EN; EN, NL; EN, NL, FR ...). A language stops after its exam date. A language without an exam continues to the horizon. Overdue vocab becomes `spillover`.
+- **Vocab:** one per generated day, 10 minutes. `language` is the next in the rotation of `student.vocab_languages` (EN; EN, NL; EN, NL, FR ...). A language stops after its exam date. A language without an exam continues to the horizon. Overdue vocab becomes `spillover`. This is the only vocab the app plans: an exam's plan holds only the topics the student listed (a topic about vocabulary is a normal topic) plus its revision.
 - **Horizon:** until the last exam date, at least 14 days ahead.
 
 If vocab or student-added homework no longer fits a day, the engine may move it inside its window like any other movable task.

@@ -118,7 +118,7 @@ const opSchema = z.object({
   add: z.array(z.string().min(1).max(60)).max(20).optional().describe('update_subjects: subjects to add to the current list'),
   remove: z.array(z.string().min(1).max(60)).max(20).optional().describe('update_subjects: subjects to remove from the current list'),
   replace_all: z.array(z.string().min(1).max(60)).min(1).max(30).optional().describe('update_subjects: replace the whole subject list with these subjects'),
-  constraints: constraintsSchema.optional().describe('set_constraints: only the student settings that change. Minute fields (15..240): schoolSessionMinutes, weekendSessionMinutes, extendedSessionMinutes, revisionDayMinutes, maxSessionMinutes, homeworkMinutes, vocabMinutes, topicMinutes, revisionMinutes. oneSubjectPerDay: boolean.'),
+  constraints: constraintsSchema.optional().describe('set_constraints: only the student settings that change. Minute fields (10..240): schoolSessionMinutes, weekendSessionMinutes, extendedSessionMinutes, revisionDayMinutes, maxSessionMinutes, homeworkMinutes, vocabMinutes, topicMinutes, revisionMinutes. oneSubjectPerDay: boolean.'),
   action: z.enum(['never', 'avoid', 'prefer']).optional().describe('set_rule: never = not on such a day, avoid = rather not, prefer = rather yes'),
   condition: z.string().max(500).optional().describe('set_rule: when the rule applies, in the rule expression language, e.g. task.subject == "Maths" and day.weekday == "fri"'),
   remark: z.string().max(240).optional().describe('set_rule: the rule in a few words for the student, in their language, e.g. "No Maths on Fridays"'),

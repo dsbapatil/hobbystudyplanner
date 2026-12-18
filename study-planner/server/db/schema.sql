@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS study_items (
   exam_id INT REFERENCES exams(id) ON DELETE SET NULL,
   description TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
-  est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 15 AND 240),
+  est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 10 AND 240),
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -84,9 +84,12 @@ ALTER TABLE study_items ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAU
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS language VARCHAR(64);
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_items ADD COLUMN IF NOT EXISTS est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 15 AND 240);
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 10 AND 240);
 ALTER TABLE study_items DROP CONSTRAINT IF EXISTS study_items_kind_check;
 ALTER TABLE study_items ADD CONSTRAINT study_items_kind_check CHECK (kind IN ('homework', 'vocab', 'exam_prep', 'revision'));
+-- Vocab takes 10 minutes, so an item may be as short as 10.
+ALTER TABLE study_items DROP CONSTRAINT IF EXISTS study_items_est_minutes_check;
+ALTER TABLE study_items ADD CONSTRAINT study_items_est_minutes_check CHECK (est_minutes BETWEEN 10 AND 240);
 ALTER TABLE study_items DROP COLUMN IF EXISTS pinned;
 ALTER TABLE study_items DROP COLUMN IF EXISTS category;
 ALTER TABLE student_profile DROP COLUMN IF EXISTS default_slots;

@@ -6,7 +6,7 @@ import { assignTopics, planWithRevision } from '../../shared/utils/exam-plan'
 import { validateAiPlan } from '../../shared/utils/exam-plan-ai'
 import { checkExamPlanRules } from '../../shared/utils/hand-edit'
 import { findFirstFreeDate } from '../../shared/utils/slots'
-import { DEFAULT_STUDENT_SETTINGS, dayBudgetMinutes, dayLoadMinutes, isRevisionName, isVocabName, taskType } from '../../shared/utils/workload'
+import { DEFAULT_STUDENT_SETTINGS, dayBudgetMinutes, dayLoadMinutes, isRevisionName, isVocabPracticeName, taskType } from '../../shared/utils/workload'
 import { exam, item, resetIds, snap } from './helpers'
 
 beforeEach(resetIds)
@@ -38,7 +38,7 @@ function season(order: Array<[string, IsoDate]>, mode: 'local' | 'fallback' | 'a
           ...k,
           id: id++,
           subject,
-          kind: isRevisionName(k.topicOrSection) ? 'revision' : isVocabName(k.topicOrSection) ? 'vocab' : 'exam_prep',
+          kind: isRevisionName(k.topicOrSection) ? 'revision' : isVocabPracticeName(k.topicOrSection) ? 'vocab' : 'exam_prep',
           examId
         }))
       ]
@@ -108,11 +108,8 @@ describe('one subject per day: a whole exam week', () => {
       const revision = s.items.find((i) => i.examId === e.id && isRevisionName(i.topicOrSection))!.scheduledDate
       expect([addDays(e.examDate, -1), addDays(e.examDate, -2)]).toContain(revision)
     }
-    const vocab = s.items.filter((i) => taskType(i.topicOrSection) === 'vocab')
-    expect(new Set(vocab.map((i) => `${i.subject} ${i.scheduledDate}`)).size).toBe(vocab.length)
-    for (const e of s.exams.filter((e) => ['English', 'Dutch', 'French'].includes(e.subject))) {
-      expect(vocab.some((i) => i.examId === e.id && i.scheduledDate >= addDays(e.examDate, -5)), e.subject).toBe(true)
-    }
+    // Exam prep is only the topics and the revision: vocab comes from the daily vocab slot, not from the exam.
+    expect(s.items.filter((i) => taskType(i.topicOrSection) === 'vocab')).toEqual([])
   })
   if (process.env.SHOW_SCHEDULE) {
     it('measures', () => {

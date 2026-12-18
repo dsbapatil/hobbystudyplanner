@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ScheduleSnapshot, StudyItem } from '../../shared/types/planner'
 import { planWithRevision } from '../../shared/utils/exam-plan'
 import { effectiveDayType } from '../../shared/utils/rules'
-import { dayBudgetMinutes, dayLoadMinutes, isRevisionName, isVocabName } from '../../shared/utils/workload'
+import { dayBudgetMinutes, dayLoadMinutes, isRevisionName, isVocabPracticeName } from '../../shared/utils/workload'
 
 // January 2027 exam season (9 exams, 6 dates, two pairs share a day), planned one exam after another from 2026-12-18
 // the way the exam screen does it. Pure engine run: nothing is stored.
@@ -31,7 +31,7 @@ function plan() {
     const items: StudyItem[] = snapshot.items.map((i) => (moved.has(i.id) ? { ...i, scheduledDate: moved.get(i.id)! } : i))
     for (const d of draft.items) {
       if (!d.scheduledDate) { undated.push(`${e.subject}: ${d.topicOrSection}`); continue }
-      const kind = isRevisionName(d.topicOrSection) ? 'revision' : isVocabName(d.topicOrSection) ? 'vocab' : 'exam_prep'
+      const kind = isRevisionName(d.topicOrSection) ? 'revision' : isVocabPracticeName(d.topicOrSection) ? 'vocab' : 'exam_prep'
       items.push({ id: nextItem++, scheduledDate: d.scheduledDate, subject: e.subject, kind, topicOrSection: d.topicOrSection, status: 'pending', examId, notes: '', estMinutes: d.estMinutes ?? 40, ...(kind === 'vocab' ? { language: e.subject } : {}) })
     }
     snapshot = { ...snapshot, exams: [...snapshot.exams, { id: examId, subject: e.subject, title: e.subject, examDate: e.date, color: '#fff' }], items }

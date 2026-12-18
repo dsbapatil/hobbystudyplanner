@@ -32,7 +32,7 @@ export const APP_ONTOLOGY = {
   },
   kinds: {
     homework: 'Added by the student (80 min), never created automatically. A day with unfinished homework cannot become a rest day. Movable from its school day up to the day before the next school day. Overdue homework auto-parks as spillover.',
-    vocab: 'One default per non-rest day (15 min), rotated across vocabLanguages. Movable up to and including that language\'s exam date. Overdue vocab auto-parks as spillover.',
+    vocab: 'One default per non-rest day (10 min), rotated across vocabLanguages. Movable up to and including that language\'s exam date. Overdue vocab auto-parks as spillover.',
     exam_prep: 'One per exam topic (40 min). Must be linked to an Exam and scheduled strictly BEFORE examDate. Freely reshuffled by the engine.',
     revision: 'Whole-subject revision (80 min). Fixed to the day before its exam, which is reserved for it (170 min session).'
   },
@@ -72,7 +72,7 @@ export function buildOntologyText(): string {
     `- Day sessions: school normal = ${DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes} min, weekend/vacation normal = ${DEFAULT_STUDENT_SETTINGS.weekendSessionMinutes} min, extended (school days near exams) = ${DEFAULT_STUDENT_SETTINGS.extendedSessionMinutes} min, day before exam = ${DEFAULT_STUDENT_SETTINGS.revisionDayMinutes} min, max (last resort) = ${DEFAULT_STUDENT_SETTINGS.maxSessionMinutes} min. Rest days have 0 capacity.`,
     '- Day types: school, weekend, vacation, rest. Public holidays (25 Dec, 26 Dec, 1 Jan) default to rest.',
     '- homework (80 min): added by the student, never created automatically; a day with unfinished homework cannot become a rest day; movable from its school day up to the day before the next school day. Overdue homework auto-parks.',
-    '- vocab (15 min): one per non-rest day, rotated through vocabLanguages; movable up to and including that language\'s exam date. Overdue vocab auto-parks.',
+    '- vocab (10 min): one per non-rest day, rotated through vocabLanguages; movable up to and including that language\'s exam date. Overdue vocab auto-parks.',
     '- exam_prep (40 min): linked to an exam, strictly BEFORE examDate; freely reshuffled by the engine.',
     '- revision (80 min): linked to an exam, fixed to the day before the exam; no other subject\'s exam prep goes on that day.',
     '- Status: pending (to do), done, spillover (parked on the catch-up list, uses no study time).',
