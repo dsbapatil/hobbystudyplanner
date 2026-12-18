@@ -1,14 +1,14 @@
 import type { IsoDate, ScheduleSnapshot, TaskKind } from '../types/planner'
 import { addDays } from './dates'
-import { effectiveDayType, homeworkWindow, vocabDeadline } from './rules'
+import { effectiveDayType, vocabDeadline } from './rules'
 import { resolveSettings } from './workload'
 
-/** Minimum days ahead for default homework and vocab task generation (01-data-model.md / 03-scheduling-engine.md). */
+/** Minimum days ahead for default vocab task generation (01-data-model.md / 03-scheduling-engine.md). */
 export const MIN_DEFAULT_HORIZON_DAYS = 14
 
 export interface DefaultTaskDraft {
   date: IsoDate
-  kind: Extract<TaskKind, 'homework' | 'vocab'>
+  kind: Extract<TaskKind, 'vocab'>
   subject: string
   topicOrSection: string
   language: string | null
@@ -28,10 +28,10 @@ export function defaultHorizon(snapshot: ScheduleSnapshot, horizon?: IsoDate): I
 }
 
 /**
- * Computes the missing default homework and vocab tasks from `snapshot.today` through `horizon` (inclusive).
- * Pure and idempotent: never writes into the past, skips dates that already have a homework/vocab task.
+ * Computes the missing default vocab tasks from `snapshot.today` through `horizon` (inclusive).
+ * Pure and idempotent: never writes into the past, skips dates that already have a vocab task.
+ * Homework is never generated: only the student knows what it is (DailyCheckinCard reminds them to add it).
  *
- * - Homework: one per school day (default 80 min). Skipped if a homework task already exists in that day's window.
  * - Vocab: one per non-rest day (default 15 min), rotating through `snapshot.vocabLanguages` in order.
  *   A language stops after its exam date; a language without an exam continues to the horizon.
  */
@@ -41,9 +41,6 @@ export function defaultTasks(snapshot: ScheduleSnapshot, horizon?: IsoDate): Def
   const languages = (snapshot.vocabLanguages ?? []).map((l) => l.trim()).filter(Boolean)
   const out: DefaultTaskDraft[] = []
 
-  const existingHomeworkDates = new Set(
-    snapshot.items.filter((i) => i.kind === 'homework').map((i) => i.scheduledDate)
-  )
   const existingVocabDates = new Set(
     snapshot.items.filter((i) => i.kind === 'vocab').map((i) => i.scheduledDate)
   )
@@ -64,31 +61,7 @@ export function defaultTasks(snapshot: ScheduleSnapshot, horizon?: IsoDate): Def
   for (let d = snapshot.today; d <= end; d = addDays(d, 1)) {
     const dayType = effectiveDayType(d, snapshot.overrides)
 
-    // 1. Homework: one per school day, unless already present in its window.
-    if (dayType === 'school') {
-      const win = homeworkWindow(d, snapshot.overrides)
-      let hasHomework = false
-      for (let wd = win.from; wd <= win.until; wd = addDays(wd, 1)) {
-        if (existingHomeworkDates.has(wd)) {
-          hasHomework = true
-          break
-        }
-      }
-      if (!hasHomework) {
-        out.push({
-          date: d,
-          kind: 'homework',
-          subject: 'Homework',
-          topicOrSection: 'Homework',
-          language: null,
-          estMinutes: settings.homeworkMinutes,
-          examId: null
-        })
-        existingHomeworkDates.add(d)
-      }
-    }
-
-    // 2. Vocab: one per non-rest day, rotating through configured languages that haven't passed their exam.
+    // Vocab: one per non-rest day, rotating through configured languages that haven't passed their exam.
     if (languages.length > 0 && dayType !== 'rest') {
       if (existingVocabDates.has(d)) {
         // Advance rotation past an existing vocab task on this day if its language is in the list.

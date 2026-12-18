@@ -2,7 +2,7 @@ import { isNoStudyDay } from './rules'
 import { z } from 'zod'
 import type { IsoDate, ScheduleSnapshot, SyllabusDraft } from '../types/planner'
 import { dateRange, weekday } from './dates'
-import { addRevisionToDraft, assignTopics, findRevisionDay } from './exam-plan'
+import { DRAFT_EXAM_ID, addRevisionToDraft, assignTopics, findRevisionDay } from './exam-plan'
 import { effectiveDayType } from './rules'
 import { listPlacementDays } from './slots'
 import { clampTopicMinutes, dayBudgetMinutes, DEFAULT_ITEM_MINUTES } from './workload'
@@ -11,7 +11,6 @@ import { clampTopicMinutes, dayBudgetMinutes, DEFAULT_ITEM_MINUTES } from './wor
 // context and VALIDATES the answer. Anything missing or invalid is repaired by the deterministic
 // workload-aware algorithm (assignTopics). Pure: the model is injected.
 
-const DRAFT_EXAM_ID = -1
 const MAX_CONTEXT_DAYS = 60
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 

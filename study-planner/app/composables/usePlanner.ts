@@ -372,7 +372,7 @@ export function usePlanner() {
     }
   }
 
-  // ----- Changes made by hand: same engine and same card as Levi's proposals -----
+  // ----- Engine changes (exams, day types, new commitments): same card as Levi's proposals -----
 
   function change(body: ChangeBody): ProposedChange {
     const summary = snapshot.value ? summarizeChange(body, snapshot.value, profile.value?.locale ?? 'en').slice(0, 300) : ''
@@ -481,6 +481,14 @@ export function usePlanner() {
   }
 
   // ----- Mutations -----
+  // Plain edits are saved directly. Only exams (new, new date, topics), day types and new commitments use saveChanges.
+
+  /** Saves a plain edit and reloads. False = nothing was saved (the student saw why). */
+  async function saveDirect(fn: () => Promise<unknown>): Promise<boolean> {
+    if (!(await run(fn))) return false
+    await reload()
+    return true
+  }
 
   /** Tick / untick. Returns what happened so the widget can celebrate. */
   async function toggleDone(item: StudyItem): Promise<'done' | 'undone' | 'day_completed' | null> {
@@ -504,11 +512,11 @@ export function usePlanner() {
     return true
   }
 
-  /** Moves an item to a date (calendar drag, or rescheduling a parked item): goes through propose -> schedule. */
+  /** Moves an item to a date (calendar drag, or rescheduling a parked item): saved directly. */
   async function moveItem(item: StudyItem, date: IsoDate): Promise<boolean> {
     if (item.status === 'pending' && date === item.scheduledDate) return true
     const patch = { scheduledDate: date, ...(item.status !== 'pending' ? { status: 'pending' as const } : {}) }
-    if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], date))) return false
+    if (!(await saveDirect(() => api.patchItem(item.id, patch)))) return false
     dispatch({ type: 'task_changed' })
     return true
   }
@@ -518,28 +526,37 @@ export function usePlanner() {
   /** All new items are one request: they are saved together or not at all. */
   async function addItemsBatch(entries: NewItem[]): Promise<number> {
     if (!entries.length) return 0
-    const changes = entries.map((b) =>
-      change({
-        op: 'add_item',
-        item: {
-          date: b.scheduledDate,
-          subject: b.subject,
-          kind: b.kind,
-          ...(b.language ? { language: b.language } : {}),
-          topicOrSection: b.topicOrSection,
-          examId: b.examId ?? null,
-          ...(b.description ? { description: b.description } : {}),
-          ...(b.notes ? { notes: b.notes } : {}),
-          ...(b.estMinutes != null ? { estMinutes: clampItemMinutes(b.estMinutes) } : {})
-        }
-      })
-    )
-    if (!(await saveChanges(changes, entries[0]!.scheduledDate))) return 0
+    const tasks = entries.map((b) => ({
+      date: b.scheduledDate,
+      subject: b.subject,
+      kind: b.kind,
+      ...(b.language ? { language: b.language } : {}),
+      topicOrSection: b.topicOrSection,
+      examId: b.examId ?? null,
+      ...(b.description ? { description: b.description } : {}),
+      ...(b.notes ? { notes: b.notes } : {})
+    }))
+    if (!(await saveDirect(() => api.createTasks(tasks)))) return 0
     dispatch({ type: 'task_changed' })
     return entries.length
   }
 
   async function addItem(b: NewItem): Promise<boolean> {
+    // A new topic for an exam is a change to that exam's plan, so the engine looks at it.
+    if (b.kind === 'exam_prep' && b.examId != null) {
+      const item = {
+        date: b.scheduledDate,
+        subject: b.subject,
+        kind: b.kind,
+        topicOrSection: b.topicOrSection,
+        examId: b.examId,
+        ...(b.description ? { description: b.description } : {}),
+        ...(b.notes ? { notes: b.notes } : {})
+      }
+      if (!(await saveChanges([change({ op: 'add_item', item })], b.scheduledDate))) return false
+      dispatch({ type: 'task_changed' })
+      return true
+    }
     const res = await run(
       () =>
         api.createTask({
@@ -573,15 +590,7 @@ export function usePlanner() {
     }
   ): Promise<boolean> {
     const dateChanged = patch.scheduledDate !== undefined && patch.scheduledDate !== item.scheduledDate
-    // Direct non-scheduling edits (text/description) go straight to PATCH /api/tasks/[id]; date or structural changes go through propose.
-    if (!dateChanged && patch.subject === undefined && patch.kind === undefined && patch.language === undefined && patch.examId === undefined) {
-      const { scheduledDate: _ignored, ...directPatch } = patch
-      const res = await run(() => api.patchItem(item.id, directPatch), item.scheduledDate)
-      if (!res) return false
-      await reload()
-      return true
-    }
-    if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], patch.scheduledDate ?? item.scheduledDate))) return false
+    if (!(await saveDirect(() => api.patchItem(item.id, patch)))) return false
     if (dateChanged) dispatch({ type: 'task_changed' })
     return true
   }
@@ -602,6 +611,14 @@ export function usePlanner() {
     return true
   }
 
+  /** Adds a topic to write a note on (or finds the existing one). */
+  async function addTopic(subject: string, name: string): Promise<Topic | null> {
+    const res = await run(() => api.createTopic(subject, name))
+    if (!res) return null
+    await reload()
+    return res.topic
+  }
+
   async function deleteTopic(topicId: number): Promise<boolean> {
     const res = await run(() => api.deleteTopic(topicId))
     if (!res) return false
@@ -620,6 +637,8 @@ export function usePlanner() {
   }
 
   function setDay(startDate: IsoDate, endDate: IsoDate, patch: { dayType?: DayType; session?: StudySession; remark?: string }): Promise<boolean> {
+    const { dayType, session, remark } = patch
+    if (dayType === undefined && session === undefined) return saveDirect(() => api.setDayRemark(startDate, endDate, remark ?? ''))
     return saveChanges([change({ op: 'set_day', startDate, endDate, ...patch })])
   }
 
@@ -628,7 +647,7 @@ export function usePlanner() {
   }
 
   function deleteCommitment(commitmentId: number): Promise<boolean> {
-    return saveChanges([change({ op: 'delete_commitment', commitmentId })])
+    return saveDirect(() => api.deleteCommitment(commitmentId))
   }
 
   async function setDayType(date: IsoDate, dayType: DayType): Promise<boolean> {
@@ -642,11 +661,11 @@ export function usePlanner() {
     return true
   }
 
-  /** Moves exam prep that is overdue (or sits on its exam day) to `date`; the engine repairs the days that get too full. */
+  /** Moves exam prep that is overdue (or sits on its exam day) to `date`. */
   async function moveOverdueTo(date: IsoDate): Promise<boolean> {
     const targets = snapshot.value ? overdueExamPrep(snapshot.value) : []
     if (!targets.length) return true
-    if (!(await saveChanges(targets.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: date } }))))) return false
+    if (!(await saveDirect(() => api.moveTasks(targets.map((i) => i.id), date)))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -666,7 +685,7 @@ export function usePlanner() {
       return false
     }
     const tomorrow = addDays(s.today, 1)
-    if (!(await saveChanges(left.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: tomorrow } }))))) return false
+    if (!(await saveDirect(() => api.moveTasks(left.map((i) => i.id), tomorrow)))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -681,6 +700,7 @@ export function usePlanner() {
   async function updateExam(id: number, b: { title?: string; subject?: string; examDate?: IsoDate; color?: string }): Promise<boolean> {
     const patch = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))
     if (!Object.keys(patch).length) return true
+    if (b.examDate === undefined) return saveDirect(() => api.patchExam(id, patch))
     const exam = snapshot.value?.exams.find((e) => e.id === id)
     if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })], b.examDate ?? exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
@@ -760,26 +780,12 @@ export function usePlanner() {
     return res
   }
 
-  /** Removes one of the student's own study rules, through propose -> schedule like every agenda change. */
-  async function removeRule(rule: { id: number; remark: string }): Promise<boolean> {
-    const proposal = await run(() => api.agendaPropose([{ op: 'remove_rule', summary: rule.remark, ruleId: rule.id }]))
-    if (!proposal) return false
-    const option = proposal.options[0]
-    if (!option) {
-      notify(errorText(proposal.assessment.error ?? 'generic'))
-      return false
-    }
-    const res = await scheduleAgenda({ changes: option.changes, fingerprint: proposal.fingerprint })
-    if ('code' in res) {
-      if (res.code !== 'pin_required') notify(errorText(res.code))
-      return false
-    }
-    return true
+  function removeRule(rule: { id: number }): Promise<boolean> {
+    return saveDirect(() => api.deleteRule(rule.id))
   }
 
   async function removeExam(id: number): Promise<boolean> {
-    const exam = snapshot.value?.exams.find((e) => e.id === id)
-    if (!(await saveChanges([change({ op: 'delete_exam', examId: id })], exam?.examDate, exam ? `${exam.subject} — ${exam.title}` : undefined))) return false
+    if (!(await saveDirect(() => api.deleteExam(id)))) return false
     dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
@@ -833,6 +839,7 @@ export function usePlanner() {
     addItemsBatch,
     updateItem,
     updateItemNotes,
+    addTopic,
     updateTopic,
     deleteTopic,
     removeItem,

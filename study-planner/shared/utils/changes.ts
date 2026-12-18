@@ -39,6 +39,7 @@ export type ChangeError =
   | 'invalid_rule'
   | 'student_rule'
   | 'no_study_day'
+  | 'rest_day_homework'
 
 /** HTTP status for a stable error code. */
 export function errorStatus(code: string): number {
@@ -406,6 +407,10 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
       const dates = dateRange(change.startDate, change.endDate)
       if (dates.length > MAX_DAY_RANGE) return bad('range_too_long')
       const set = new Set(dates)
+      // Only the student can decide about homework: it has to be done or removed before the day becomes a rest day.
+      if (change.dayType === 'rest' && snapshot.items.some((i) => i.kind === 'homework' && i.status === 'pending' && i.scheduledDate >= snapshot.today && set.has(i.scheduledDate))) {
+        return bad('rest_day_homework')
+      }
       const overrides = snapshot.overrides.filter((o) => !set.has(o.date))
       for (const date of dates) {
         const existing = findOverride(date, snapshot.overrides)

@@ -13,12 +13,9 @@ const visible = computed(() => {
   const s = snapshot.value
   if (!s || !today.value) return false
   if (checkinDismissedDate.value === today.value) return false
-  // Exception: never prompt on vacation days.
-  if (effectiveDayType(today.value, s.overrides) === 'vacation') return false
-  const hasSchoolTasksToday = s.items.some(
-    (i) => i.scheduledDate === today.value && i.status !== 'spillover' && (i.kind === 'homework' || i.kind === 'vocab')
-  )
-  return !hasSchoolTasksToday
+  // Homework is never created by the app, so on school days without any we ask.
+  if (effectiveDayType(today.value, s.overrides) !== 'school') return false
+  return !s.items.some((i) => i.scheduledDate === today.value && i.status !== 'spillover' && i.kind === 'homework')
 })
 
 const subjectOptions = computed(() => [

@@ -9,7 +9,7 @@ A set of pure functions in `shared/` with no DB, clock or randomness. Same input
 ```text
 propose(snapshot, request, params?)  -> { status, options[] }     writes nothing
 applyOption(snapshot, option)        -> validated list of changes  (schedule() writes them)
-defaultTasks(snapshot, horizon)      -> homework and vocab tasks to create
+defaultTasks(snapshot, horizon)      -> vocab tasks to create (never homework)
 ```
 
 Gemini never schedules. It can draft an exam's topic list; code decides every date.
@@ -42,7 +42,7 @@ Day capacity = session length of that day minus its commitments. Day load = sum 
 
 **Soft** (only the engine applies them; options never break them):
 1. Stay within the day's session. Escalate only when needed (section 5).
-2. Nothing on a rest day, homework and vocab included. They move inside their window.
+2. Nothing on a rest day. Vocab moves inside its window. A day with unfinished homework cannot become a rest day (`rest_day_homework`), so homework never has to leave one.
 3. Student rules (`never`, `avoid`, `prefer`, section 7).
 4. One subject per day: keep a subject's topics together, avoid alternating subjects inside a day (Biology / Physics / Biology / Physics days, not every day mixed).
 5. The day before an exam is that exam's revision day: no other subject's exam prep on it.
@@ -60,13 +60,13 @@ Every request is a list of changes. The engine finds a complete answer for all o
 | add exam / change scope | the exam's topics, plus its revision on the day before |
 | change exam date | unfinished exam tasks of that exam |
 | add exam-prep task, with or without a date | that task |
-| set a day to `rest` | everything on that day that is not allowed there moves off it. This runs the engine, so the student sees options and chooses. |
-| set a day `school`/`weekend`/`vacation` | homework windows and session length change; tasks that no longer fit are moved |
+| set a day to `rest` | everything on that day that is not allowed there moves off it. This runs the engine: options only if tasks must leave the day, otherwise it saves silently. Refused with `rest_day_homework` while unfinished homework is on that day. |
+| set a day `school`/`weekend`/`vacation` | homework windows and session length change; tasks that no longer fit are moved (options only if something must move) |
 | add commitment | capacity shrinks; overflow moves |
 | set / remove a rule | tasks now breaking a `never` rule move |
 | `params` (one request only, never saved) | excluded dates, weekdays, max minutes per day |
 
-Changes the student makes by dragging or by direct instruction are granular edits and do not come here ([02-services.md](02-services.md) section 3).
+The engine runs only on the triggers in [02-services.md](02-services.md) section 1. Dragging, bulk moves, done, delete and other direct edits do not come here.
 
 ## 5. Algorithm
 
@@ -116,15 +116,15 @@ interface Option {
 
 `schedule` applies one option as is. It re-checks the hard rules and the agenda fingerprint before writing.
 
-## 6. Default tasks (homework and vocab)
+## 6. Default tasks (vocab)
 
 `defaultTasks` runs on login and after any change to days, exams, languages or settings. It only adds what is missing and never writes into the past.
 
-- **Homework:** one per school day, 80 minutes, dated that school day. Its window is that evening to the day before the next school day. Friday's homework can be done Friday, Saturday or Sunday and not on Monday. Overdue homework becomes `spillover`.
+- **Homework:** never generated. Only the student adds it (80 minutes by default). Its window is that evening to the day before the next school day: Friday's homework can be done Friday, Saturday or Sunday and not on Monday. Overdue homework becomes `spillover`. The "Homework today?" card reminds the student on school days with no homework.
 - **Vocab:** one per generated day, 15 minutes. `language` is the next in the rotation of `student.vocab_languages` (EN; EN, NL; EN, NL, FR ...). A language stops after its exam date. A language without an exam continues to the horizon. Overdue vocab becomes `spillover`.
 - **Horizon:** until the last exam date, at least 14 days ahead.
 
-If homework or vocab no longer fits a day, the engine may move it inside its window like any other movable task.
+If vocab or student-added homework no longer fits a day, the engine may move it inside its window like any other movable task.
 
 ## 7. Rule expressions (student rules)
 
@@ -173,8 +173,8 @@ The built-in hard rules in section 3 are code, not student rules. The built-in s
 | Kept | `replan.ts` cost search and three styles, `day-score.ts`, `agenda-rules.ts`, fingerprint check in `schedule` |
 
 ## 9. Decided
-- A rest day takes nothing. Homework and vocab move inside their window; if no allowed day exists the request is `BLOCKED` with the reason.
-- The day before an exam holds that exam's revision plus the default homework and vocab, and no other exam prep.
+- A rest day takes nothing. Vocab moves inside its window; if no allowed day exists the request is `BLOCKED` with the reason. A day with unfinished homework cannot become a rest day (`rest_day_homework`).
+- The day before an exam holds that exam's revision plus any homework and the default vocab, and no other exam prep.
 - The engine marks a recommended option (lowest-cost without `extended` or `max`). When called by Levi, Levi decides what to recommend.
 - At most 3 options.
 - No room at all: without dates, `NEEDS_DATES` (no proposal); with dates, the request as asked, flagged as over capacity.

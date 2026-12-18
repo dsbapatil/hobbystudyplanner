@@ -89,14 +89,11 @@ describe('checkAgenda', () => {
     expect(c.repairs).toEqual([expect.objectContaining({ itemId: 7, reason: 'day_too_full' })])
   })
 
-  it('rest day on a school day never moves homework backwards to the previous school day', () => {
-    const friHw = item({ id: 20, kind: 'homework', examId: null, scheduledDate: '2026-12-18', topicOrSection: 'Friday HW', estMinutes: 80 })
-    const friRes = run(snap({ items: [friHw] }), { op: 'set_day', summary: '', startDate: '2026-12-18', endDate: '2026-12-18', dayType: 'rest' })
-    expect(friRes.repairs).toEqual([expect.objectContaining({ itemId: 20, reason: 'no_study_day' })])
-    expect(friRes.repairs[0]!.to).toMatch(/^2026-12-(19|20)$/)
-
-    const wedHw = item({ id: 21, kind: 'homework', examId: null, scheduledDate: '2026-12-16', topicOrSection: 'Wed HW', estMinutes: 80 })
-    const wedRes = run(snap({ items: [wedHw] }), { op: 'set_day', summary: '', startDate: '2026-12-16', endDate: '2026-12-16', dayType: 'rest' })
-    expect(wedRes.repairs).toEqual([expect.objectContaining({ itemId: 21, to: null, reason: 'no_study_day' })])
+  it('a day with unfinished homework cannot become a rest day, not even inside a longer range', () => {
+    const rest = (startDate: string, endDate: string): ProposedChange => ({ op: 'set_day', summary: '', startDate, endDate, dayType: 'rest' })
+    const hw = (status: 'pending' | 'done') => snap({ items: [item({ id: 20, kind: 'homework', examId: null, scheduledDate: '2026-12-18', status })] })
+    expect(planChanges([rest('2026-12-18', '2026-12-18')], hw('pending'))).toMatchObject({ ok: false, error: 'rest_day_homework' })
+    expect(planChanges([rest('2026-12-16', '2026-12-20')], hw('pending'))).toMatchObject({ ok: false, error: 'rest_day_homework' })
+    expect(planChanges([rest('2026-12-18', '2026-12-18')], hw('done')).ok).toBe(true)
   })
 })

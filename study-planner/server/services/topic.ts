@@ -14,6 +14,15 @@ export async function listTopics(profileId: number, subject?: string): Promise<S
   return { ok: true, data: rows.map(mapTopic) }
 }
 
+/** Adds a topic. One that already exists is returned as it is, so its note is never lost. */
+export async function addTopic(profileId: number, input: { subject: string; name: string }): Promise<ServiceResult<Topic>> {
+  const sql = useDb()
+  await sql`INSERT INTO topics (profile_id, subject, name) VALUES (${profileId}, ${input.subject}, ${input.name}) ON CONFLICT DO NOTHING`
+  const rows = await sql`SELECT id, subject, name, study_note FROM topics
+    WHERE profile_id = ${profileId} AND lower(subject) = lower(${input.subject}) AND lower(name) = lower(${input.name})`
+  return rows[0] ? { ok: true, data: mapTopic(rows[0]) } : { ok: false, error: 'server_error' }
+}
+
 /** Rename a topic (updating linked tasks) and/or update its lasting study_note. */
 export async function updateTopic(
   profileId: number,

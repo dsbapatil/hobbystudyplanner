@@ -14,7 +14,7 @@ export type TaskKind = 'homework' | 'vocab' | 'exam_prep' | 'revision'
  * spillover = parked on the catch-up list; keeps its date for history, uses no study time
  *
  * Kind rules (01-data-model.md / 03-scheduling-engine.md):
- * homework  = one default per school day (80 min); movable from its school day up to the day before the next school day
+ * homework  = added by the student (80 min), never generated; movable from its school day up to the day before the next school day
  * vocab     = one default per generated day (15 min), language rotated; movable up to and including that language's exam date
  * exam_prep = one per exam topic (40 min); strictly before its exam; freely reshuffled by the engine
  * revision  = whole-subject revision (80 min); fixed to the day before its exam

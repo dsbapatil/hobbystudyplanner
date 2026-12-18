@@ -189,6 +189,7 @@ const ERROR_TEXT: Record<string, string> = {
   in_past: 'That date is in the past.',
   no_study_day: 'That is a rest day without studying. Pick another day.',
   homework_window: 'Homework can only be placed between its school day and the day before the next school day.',
+  rest_day_homework: 'There is unfinished homework on that day. Ask the student to finish it or remove it first; then it can become a rest day. Do not remove it yourself unless they ask.',
   revision_day_only: 'Revision must stay on the day before its exam.',
   task_too_long: 'A single task cannot exceed 240 minutes.',
   invalid_rule: 'The condition of the rule is not valid.',

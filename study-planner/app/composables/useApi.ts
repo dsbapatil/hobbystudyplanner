@@ -228,14 +228,35 @@ export function useApi() {
     }) => mutate<{ task: StudyItem }>('POST', '/api/tasks', b),
     patchItem: (
       id: number,
-      b: { topicOrSection?: string; description?: string; status?: ItemStatus; notes?: string }
+      b: {
+        topicOrSection?: string
+        description?: string
+        status?: ItemStatus
+        notes?: string
+        scheduledDate?: IsoDate
+        subject?: string
+        kind?: TaskKind
+        language?: string | null
+        examId?: number | null
+      }
     ) => mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/tasks/${id}`, b),
     deleteTask: (id: number) => call<{ deletedId: number }>('DELETE', `/api/tasks/${id}`),
 
+    createTasks: (tasks: { date: IsoDate; subject: string; kind: TaskKind; language?: string | null; topicOrSection: string; examId?: number | null; description?: string; notes?: string }[]) =>
+      mutate<{ applied: number }>('POST', '/api/tasks/batch', { tasks }),
+    moveTasks: (ids: number[], date: IsoDate) => mutate<{ applied: number }>('PATCH', '/api/tasks/move', { ids, date }),
+
+    setDayRemark: (startDate: IsoDate, endDate: IsoDate, remark: string) =>
+      mutate<{ applied: number }>('PATCH', '/api/calendar/days', { startDate, endDate, remark }),
+    deleteCommitment: (id: number) => call<{ deletedId: number }>('DELETE', `/api/calendar/commitments/${id}`, undefined, { today: localIsoDate() }),
+    deleteRule: (id: number) => call<{ deletedId: number }>('DELETE', `/api/calendar/rules/${id}`, undefined, { today: localIsoDate() }),
+
+    createTopic: (subject: string, name: string) => call<{ topic: Topic }>('POST', '/api/topics', { subject, name }),
     patchTopic: (id: number, b: { name?: string; studyNote?: string }) =>
       call<{ topic: Topic }>('PATCH', `/api/topics/${id}`, b),
     deleteTopic: (id: number) => call<{ deletedId: number }>('DELETE', `/api/topics/${id}`),
 
+    patchExam: (id: number, b: { title?: string; subject?: string; color?: string }) => mutate<{ applied: number }>('PATCH', `/api/exams/${id}`, b),
     deleteExam: (id: number) => call<{ deletedId: number; deletedItemCount: number }>('DELETE', `/api/exams/${id}`),
 
     renameSubject: (from: string, to: string) =>

@@ -5,6 +5,7 @@ import { dayInfo, isDayComplete, itemsOn } from '#shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes, revisionDates } from '#shared/utils/workload'
 import { loadSnapshot, mapItem, useDb } from '../utils/db'
 import { deleteItemQuery, insertItemQuery, syncTopicQueries, updateItemQuery } from '../utils/mutations'
+import { saveDirect } from './direct'
 import type { ServiceResult } from './student'
 
 const MAX_AGENDA_RANGE_DAYS = 62
@@ -103,6 +104,14 @@ export async function updateTask(
   const dayCompleted = updated.status === 'done' && isDayComplete(updated.scheduledDate, items)
   return { ok: true, data: { item: updated, dayCompleted } }
 }
+
+/** Adds several tasks: all of them or none. */
+export const addTasks = (profileId: number, today: IsoDate, tasks: NewTaskInput[]) =>
+  saveDirect(profileId, today, tasks.map((t) => ({ op: 'add_item', item: { ...t, language: t.language ?? undefined, examId: t.examId ?? null } })))
+
+/** Moves several tasks to one day: all of them or none. */
+export const moveTasks = (profileId: number, today: IsoDate, ids: number[], date: IsoDate) =>
+  saveDirect(profileId, today, ids.map((itemId) => ({ op: 'update_item', itemId, patch: { scheduledDate: date } })))
 
 /** Granular task deletion (02-services.md §4). */
 export async function removeTask(profileId: number, taskId: number): Promise<ServiceResult<{ deletedId: number }>> {

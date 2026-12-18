@@ -2,6 +2,7 @@ import type { CalendarDayOverride, Commitment, IsoDate, StudentSettings } from '
 import { addDays } from '#shared/utils/dates'
 import { resolveSettings } from '#shared/utils/workload'
 import { loadSnapshot } from '../utils/db'
+import { saveDirect } from './direct'
 import type { ServiceResult } from './student'
 
 export interface StandingSetup {
@@ -27,3 +28,11 @@ export async function getSetup(profileId: number, today: IsoDate): Promise<Servi
     }
   }
 }
+
+// These never push a task off its day, so they are saved directly. A day type, session or new commitment goes through the engine.
+export const setDayRemark = (profileId: number, today: IsoDate, startDate: IsoDate, endDate: IsoDate, remark: string) =>
+  saveDirect(profileId, today, [{ op: 'set_day', startDate, endDate, remark }])
+export const removeCommitment = (profileId: number, today: IsoDate, commitmentId: number) =>
+  saveDirect(profileId, today, [{ op: 'delete_commitment', commitmentId }])
+export const removeRule = (profileId: number, today: IsoDate, ruleId: number) =>
+  saveDirect(profileId, today, [{ op: 'remove_rule', ruleId }])

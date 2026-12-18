@@ -147,7 +147,7 @@ The result says the app saves it right after the reply. Levi says "Saving that n
 Today's date, the student's name and locale, subjects, the memories, the open card (if any, with its options), the screen currently shown, and the Skills list. Not the PIN, not other students, not notes.
 
 ## 10. Errors Levi sees
-Stable codes with a plain message and a next step, for example `in_past`, `after_exam_date`, `homework_window`, `no_room` (becomes `NEEDS_DATES`), `unknown_id`, `agenda_changed`, `new_card_not_seen`, `bad_screen`. Levi never shows a code to the student.
+Stable codes with a plain message and a next step, for example `in_past`, `after_exam_date`, `homework_window`, `rest_day_homework` (unfinished homework on that day: ask the student to finish or remove it first; Levi does not remove it unasked), `no_room` (becomes `NEEDS_DATES`), `unknown_id`, `agenda_changed`, `new_card_not_seen`, `bad_screen`. Levi never shows a code to the student.
 
 ## 11. What changes from today
 | Today | Target |

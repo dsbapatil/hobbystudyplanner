@@ -2,14 +2,19 @@ import { z } from 'zod'
 import { errorStatus } from '#shared/utils/changes'
 import { AgendaService } from '../../services'
 
-// Direct task update (text, status, notes): date changes go through /api/agenda/propose -> /schedule.
+// Plain task edit, including a move to another day: hard rules only.
 const bodySchema = z
   .object({
     today: isoDateSchema,
     topicOrSection: z.string().trim().min(1).max(200).optional(),
     description: z.string().max(500).optional(),
     status: z.enum(['pending', 'done', 'spillover']).optional(),
-    notes: z.string().max(4000).optional()
+    notes: z.string().max(4000).optional(),
+    scheduledDate: isoDateSchema.optional(),
+    subject: z.string().trim().min(1).max(64).optional(),
+    kind: z.enum(['homework', 'vocab', 'exam_prep', 'revision']).optional(),
+    language: z.string().trim().min(1).max(64).nullable().optional(),
+    examId: z.number().int().positive().nullable().optional()
   })
   .strict()
   .refine((b) => Object.entries(b).some(([k, v]) => k !== 'today' && v !== undefined), { message: 'nothing_to_update' })

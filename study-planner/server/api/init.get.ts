@@ -10,7 +10,7 @@ export default defineApiHandler(async (event) => {
   const [loaded, profile] = await Promise.all([loadSnapshot(profileId, today), loadProfile(profileId)])
   let snapshot = loaded
 
-  // Top up default homework & vocab tasks through the horizon (idempotent).
+  // Top up default vocab tasks through the horizon (idempotent).
   const createdDefaults = await ensureDefaultTasks(profileId, snapshot)
   if (createdDefaults > 0) snapshot = await loadSnapshot(profileId, today)
 

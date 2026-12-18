@@ -133,7 +133,7 @@ export async function loadSnapshot(profileId: number, today: IsoDate): Promise<S
   }
 }
 
-/** Inserts any missing default homework and vocab tasks from today through the horizon (idempotent). */
+/** Inserts any missing default vocab tasks from today through the horizon (idempotent). */
 export async function ensureDefaultTasks(profileId: number, snapshot: ScheduleSnapshot): Promise<number> {
   const missing = defaultTasks(snapshot)
   if (missing.length === 0) return 0

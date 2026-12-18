@@ -17,7 +17,7 @@ const emit = defineEmits<{ select: [target: { topicId?: number; taskId?: number 
 
 const { t, locale } = useI18n()
 const api = useApi()
-const { snapshot, updateItemNotes, updateItem, removeItem, updateTopic, deleteTopic } = usePlanner()
+const { snapshot, updateItemNotes, updateItem, removeItem, addTopic, updateTopic, deleteTopic } = usePlanner()
 const { formatDate, errorText } = useUiText()
 
 const isSingleTarget = computed(() => props.taskId != null || props.topicId != null)
@@ -187,9 +187,54 @@ watch(
 )
 
 const subjects = computed(() => {
-  const names = new Set((snapshot.value?.items ?? []).map((i) => i.subject))
+  const names = new Set([...(snapshot.value?.items ?? []).map((i) => i.subject), ...looseTopics.value.map((tp) => tp.subject)])
   return [...names].sort((a, b) => a.localeCompare(b))
 })
+
+/** Notes on a topic that has no task (any more). */
+const looseTopics = computed(() => {
+  const used = new Set((snapshot.value?.items ?? []).map((i) => i.topicId))
+  return (snapshot.value?.topics ?? []).filter((tp) => !used.has(tp.id) && notePreviewText(tp.studyNote))
+})
+const visibleLooseTopics = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return looseTopics.value.filter(
+    (tp) =>
+      (selectedSubject.value === '__all__' || tp.subject.toLowerCase() === selectedSubject.value.toLowerCase()) &&
+      (!q || `${tp.subject} ${tp.name} ${notePreviewText(tp.studyNote)}`.toLowerCase().includes(q))
+  )
+})
+
+function selectTopic(topic: Topic) {
+  activeKey.value = `topic-${topic.id}`
+  emit('select', { topicId: topic.id })
+}
+
+async function confirmRemoveTopic(topic: Topic) {
+  if (!window.confirm(t('ui.confirmDeleteItem', { topic: topic.name }))) return
+  await deleteTopic(topic.id)
+}
+
+// New note: pick a subject, name the topic, and the note opens to write in.
+const adding = ref(false)
+const addBusy = ref(false)
+const newNote = reactive({ subject: '', name: '' })
+async function submitNewNote() {
+  const subject = newNote.subject.trim()
+  const name = newNote.name.trim()
+  if (!subject || !name || addBusy.value) return
+  addBusy.value = true
+  const topic = await addTopic(subject, name)
+  addBusy.value = false
+  if (!topic) return
+  newNote.name = ''
+  adding.value = false
+  selectTopic(topic)
+}
+function toggleAdd() {
+  adding.value = !adding.value
+  if (adding.value && !newNote.subject && selectedSubject.value !== '__all__') newNote.subject = selectedSubject.value
+}
 
 const topicsById = computed(() => new Map((snapshot.value?.topics ?? []).map((tp) => [tp.id, tp])))
 
@@ -419,10 +464,17 @@ async function confirmRemove(item: StudyItem) {
           <input v-model="onlyWithNotes" type="checkbox" class="size-4 accent-indigo-600" />
           {{ t('ui.notes.onlyWithNotes') }}
         </label>
+        <button class="btn btn-primary !min-h-11 !px-4 text-sm" type="button" :aria-expanded="adding" @click="toggleAdd">+ {{ t('ui.notes.add') }}</button>
       </div>
+      <form v-if="adding" class="flex flex-wrap gap-2" @submit.prevent="submitNewNote">
+        <input v-model="newNote.subject" class="input min-w-0 flex-1" list="note-subjects" maxlength="64" :placeholder="t('ui.add.subject')" :aria-label="t('ui.add.subject')" />
+        <datalist id="note-subjects"><option v-for="s in subjects" :key="s" :value="s" /></datalist>
+        <input v-model="newNote.name" class="input min-w-0 flex-1" maxlength="200" :placeholder="t('ui.draft.topic')" :aria-label="t('ui.draft.topic')" />
+        <button class="btn btn-primary !min-h-11" type="submit" :disabled="addBusy || !newNote.subject.trim() || !newNote.name.trim()">{{ t('ui.save') }}</button>
+      </form>
     </div>
 
-    <p v-if="grouped.length === 0" class="card py-8 text-center text-slate-500 dark:text-slate-400">
+    <p v-if="grouped.length === 0 && visibleLooseTopics.length === 0" class="card py-8 text-center text-slate-500 dark:text-slate-400">
       {{ t('ui.notes.empty') }}
     </p>
 
@@ -468,6 +520,22 @@ async function confirmRemove(item: StudyItem) {
           </button>
         </article>
       </div>
+    </section>
+
+    <section v-if="visibleLooseTopics.length" class="card space-y-2">
+      <article
+        v-for="tp in visibleLooseTopics"
+        :key="tp.id"
+        class="flex items-center gap-2 rounded-2xl border-l-8 bg-slate-50 p-3 dark:bg-slate-900/50"
+        :class="activeKey === `topic-${tp.id}` ? 'ring-2 ring-indigo-500' : ''"
+        :style="{ borderLeftColor: colorForSubject(tp.subject) }"
+      >
+        <button class="min-w-0 flex-1 text-left" type="button" @click="selectTopic(tp)">
+          <h3 class="truncate font-semibold">{{ tp.name }}</h3>
+          <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ tp.subject }} · {{ notePreviewText(tp.studyNote) }}</p>
+        </button>
+        <button class="btn btn-danger !min-h-9 !px-2.5 text-xs" type="button" :aria-label="t('ui.remove')" @click="confirmRemoveTopic(tp)">✕</button>
+      </article>
     </section>
   </div>
 </template>

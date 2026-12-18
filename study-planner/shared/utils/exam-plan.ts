@@ -8,7 +8,8 @@ import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinut
 // Exam plan distribution (design-review C10): topics come from the student or the agent,
 // dates are always assigned here so they respect the cap, day types and the exam deadline.
 
-const DRAFT_EXAM_ID = -1
+/** Placeholder id of the exam being planned. Far below -1, -2, ...: those are exams added earlier in the same request. */
+export const DRAFT_EXAM_ID = -1_000_000
 
 export type TopicInput = string | { name: string; estMinutes?: number; /** A date proposed elsewhere (Gemini): used when it is as good as the best day. */ suggested?: IsoDate | null }
 
@@ -370,11 +371,11 @@ export function planWithRevision(topics: TopicInput[], exam: ExamLike, snapshot:
 export function sanitizeDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot): SyllabusDraft {
   const probe: ScheduleSnapshot = {
     ...snapshot,
-    exams: [...snapshot.exams, { id: -1, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: '' }]
+    exams: [...snapshot.exams, { id: DRAFT_EXAM_ID, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: '' }]
   }
   const items = draft.items.map((item) => {
     if (!item.scheduledDate) return item
-    const ok = checkPlacement({ kind: 'exam_prep', examId: -1 }, item.scheduledDate, probe).ok
+    const ok = checkPlacement({ kind: 'exam_prep', examId: DRAFT_EXAM_ID }, item.scheduledDate, probe).ok
     return ok ? item : { ...item, scheduledDate: null }
   })
   return { ...draft, items }

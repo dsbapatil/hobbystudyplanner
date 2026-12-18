@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { ProposedChange } from '../../shared/types/planner'
+import { planChanges } from '../../shared/utils/changes'
 import { addRevisionTask, displacedByRevision, planWithRevision, REVISION_TITLES } from '../../shared/utils/exam-plan'
 import { validateAiPlan } from '../../shared/utils/exam-plan-ai'
 import { exam, item, snap } from './helpers'
@@ -85,5 +87,16 @@ describe('revision task', () => {
     expect(onDay.map((i) => i.topicOrSection)).toEqual(['Revise all topics'])
     expect(r.draft.items).toHaveLength(3)
     expect(r.source).toBe('mixed')
+  })
+})
+
+describe('several exams added in one request', () => {
+  it('each exam is planned up to its own date and gets its own revision day', () => {
+    const add = (subject: string, examDate: string): ProposedChange => ({ op: 'add_exam', summary: '', exam: { subject, title: subject, examDate, topics: ['A', 'B', 'C'] } })
+    const r = planChanges([add('History', '2027-01-13'), add('Physics', '2027-01-15'), add('Biology', '2027-01-19')], snap({ today: '2026-12-18' }), { checkRules: true })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const revisions = r.snapshot.items.filter((i) => i.kind === 'revision').map((i) => [i.subject, i.scheduledDate])
+    expect(revisions).toEqual([['History', '2027-01-12'], ['Physics', '2027-01-14'], ['Biology', '2027-01-18']])
   })
 })

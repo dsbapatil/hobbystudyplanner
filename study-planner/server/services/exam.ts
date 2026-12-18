@@ -2,6 +2,7 @@ import type { Exam, IsoDate } from '#shared/types/planner'
 import { isOverdue } from '#shared/utils/rules'
 import { loadSnapshot, useDb } from '../utils/db'
 import { deleteExamQueries } from '../utils/mutations'
+import { saveDirect } from './direct'
 import type { ServiceResult } from './student'
 
 export interface ExamWithProgress extends Exam {
@@ -33,3 +34,7 @@ export async function deleteExam(profileId: number, examId: number): Promise<Ser
   if (!deleted?.length) return { ok: false, error: 'not_found' }
   return { ok: true, data: { deleted: true } }
 }
+
+/** Title, subject or color. A new exam date goes through the engine, because prep has to move. */
+export const updateExam = (profileId: number, today: IsoDate, examId: number, patch: { title?: string; subject?: string; color?: string }) =>
+  saveDirect(profileId, today, [{ op: 'update_exam', examId, patch }])

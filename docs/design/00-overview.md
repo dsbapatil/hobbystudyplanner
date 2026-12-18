@@ -22,7 +22,7 @@ Start here. This is the target design for the study planner (Levi). It is implem
 | # | Doc | Answers | One line |
 |---|---|---|---|
 | 01 | [data-model](01-data-model.md) | What do we store? | Student, topic, exam, task (4 kinds), day, commitment, rule, memory. Capacity in minutes, sessions `normal` / `extended` / `max`. |
-| 02 | [services](02-services.md) | Who may read or change what? | 6 services. Everything that can move tasks goes through the engine. Granular edits are direct. |
+| 02 | [services](02-services.md) | Who may read or change what? | 6 services. The engine runs only on a short list of triggers (Levi; exam create, date or topics; day type, session or new commitment). Everything else is a plain edit. |
 | 03 | [scheduling-engine](03-scheduling-engine.md) | How are dates chosen? | `propose` then `schedule`. Hard rules, soft rules, a placement ladder, a cost-based solver, at most 3 options. |
 | 04 | [components](04-components.md) | What can the UI show? | 9 components. Props are references, never data. |
 | 05 | [layouts](05-layouts.md) | How is it arranged? | 5 layouts: `default`, `single`, `side_by_side`, `stacked`, `modal`. |
@@ -46,7 +46,7 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 ## Rules that hold everywhere
 
 1. **Code decides, Levi suggests.** Dates, minutes, rules and validation are code. Levi supplies intent, topic names and words.
-2. **Every schedule change is a proposal the student applies.** Levi never writes. A drag or an explicit instruction is a direct edit that checks only the hard rules.
+2. **The engine runs only on a short list of triggers:** Levi calls it; an exam is created, its date changes, or its topics change; a day type or session or a new commitment is set (it proposes moves only if tasks must leave that day, otherwise it saves silently). Levi never writes. Everything else (tasks, drags, bulk moves, done, delete, notes, remarks, profile) is a plain edit that checks only the hard rules. See [02-services.md](02-services.md).
 3. **No override flag, no pinning, no minutes typed by the student.** The one exception is `direct: true` on `propose`, used only when the student insists (06-agent-tools).
 4. **Props are references, never data.** A component loads its own data, so Levi cannot show a wrong number.
 5. **Plain text from Levi.** No HTML. At most one emoji.
@@ -57,9 +57,9 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 
 | Doc | Item | Working assumption |
 |---|---|---|
-| 01 | Does a day's session include homework and vocab? | Yes. A school day is homework + vocab + about one topic; a second topic needs `extended`. |
-| 01 | How far ahead are default homework and vocab tasks generated? | Until the last exam date, at least 14 days, topped up on login. |
-| 01 | Deleting a generated homework or vocab task | Gone for that day only. |
+| 01 | Does a day's session include homework and vocab? | Yes. A school day with homework is that homework (added by the student) + vocab + about one topic; a second topic needs `extended`. |
+| 01 | How far ahead are default vocab tasks generated? | Until the last exam date, at least 14 days, topped up on login. |
+| 01 | Deleting a generated vocab task | Gone for that day only. |
 | 07 | A `/calendar` page | Add it. |
 | 07 | Phone navigation | Five items: Home, Calendar, Exams, Notes, Profile. |
 | 07 | After adding or editing an exam | Plan options open in a `modal` over the Exams page. |
@@ -68,7 +68,7 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 ## Suggested order to build (done, kept for history)
 
 1. **Engine core** (03): minutes and sessions, `kind`, hard and soft rules, `propose` without override. Pure code with unit tests, no UI change.
-2. **Data model** (01): migrate `study_items` to `task`, add `kind`, `session`, `language`, drop `pinned` and `max_slots`, add default homework and vocab generation.
+2. **Data model** (01): migrate `study_items` to `task`, add `kind`, `session`, `language`, drop `pinned` and `max_slots`, add default vocab generation.
 3. **Services** (02): move route logic into `server/services/`, one service at a time.
 4. **Agent tools** (06): replace three propose tools with `propose`, add `get_setup` and `show_screen`. Update the evals.
 5. **Components and layouts** (04, 05): merge components, introduce `Screen` and the resolver.

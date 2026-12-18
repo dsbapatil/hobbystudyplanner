@@ -93,12 +93,16 @@ describe('doc 5.1 step 5: vocab/homework with no allowed day', () => {
     expect(res.options[0]!.changes.some((c) => c.op === 'delete_item' && c.itemId === 1)).toBe(true)
   })
 
-  it('homework with no allowed day in its window is BLOCKED (this part works)', () => {
+  it('a rest day is refused while there is unfinished homework on it', () => {
     // Mon homework: window is Monday only. Make Monday a rest day.
     const s = snap({ items: [item({ kind: 'homework', scheduledDate: '2026-12-14' })] })
     const res = run([{ op: 'set_day', summary: S, startDate: '2026-12-14', endDate: '2026-12-14', dayType: 'rest' }], s)
     expect(res.status).toBe('BLOCKED')
-    expect(res.blocked?.reason).toMatchObject({ key: 'error.homework_window' })
+    expect(res.blocked?.reason).toMatchObject({ key: 'error.rest_day_homework' })
+    const restDay: ProposedChange = { op: 'set_day', summary: S, startDate: '2026-12-14', endDate: '2026-12-14', dayType: 'rest' }
+    // Done, or removed in the same request: the rest day is fine.
+    expect(run([restDay], snap({ items: [item({ kind: 'homework', scheduledDate: '2026-12-14', status: 'done' })] })).status).toBe('CONFIRM')
+    expect(run([{ op: 'delete_item', summary: S, itemId: 1 }, restDay], s).status).toBe('CONFIRM')
   })
 })
 

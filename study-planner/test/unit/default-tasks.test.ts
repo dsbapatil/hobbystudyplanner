@@ -5,21 +5,11 @@ import { TODAY, exam, item, resetIds, snap } from './helpers'
 
 beforeEach(resetIds)
 
-describe('defaultTasks (homework + vocab generation)', () => {
-  it('generates one 80m homework per school day and skips weekends/rest days', () => {
-    // 2026-12-14 Mon .. 2026-12-20 Sun (5 school days, 2 weekend days)
-    const s = snap({ overrides: [{ date: '2026-12-16', dayType: 'rest', session: 'normal' }] })
-    const drafts = defaultTasks(s, '2026-12-20')
-    const hw = drafts.filter((d) => d.kind === 'homework')
-    expect(hw.map((d) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-17', '2026-12-18'])
-    expect(hw.every((d) => d.estMinutes === 80)).toBe(true)
-  })
-
-  it('is idempotent and respects homework already moved within its window', () => {
-    // Friday homework moved to Saturday still satisfies Friday's window
-    const s = snap({ items: [item({ scheduledDate: '2026-12-19', kind: 'homework', estMinutes: 80 })] })
-    const drafts = defaultTasks(s, '2026-12-20')
-    expect(drafts.filter((d) => d.kind === 'homework').map((d) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'])
+describe('defaultTasks (vocab generation)', () => {
+  it('never creates homework: only the student knows what it is', () => {
+    const drafts = defaultTasks(snap({ vocabLanguages: ['English'] }), '2026-12-20')
+    expect(drafts.length).toBeGreaterThan(0)
+    expect(drafts.every((d) => d.kind === 'vocab')).toBe(true)
   })
 
   it('rotates vocab languages in order, skips rest days, and stops a language after its exam', () => {

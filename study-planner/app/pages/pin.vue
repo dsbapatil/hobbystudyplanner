@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ApiError, type ProfileSummary } from '~/composables/useApi'
 
+definePageMeta({ layout: false })
+
 type View = 'list' | 'enter' | 'create'
 type CreateStep = 'name' | 'choose' | 'confirm'
 
@@ -167,7 +169,9 @@ onMounted(loadProfiles)
 </script>
 
 <template>
-  <div class="card mx-auto mt-6 max-w-sm space-y-4 text-center">
+  <div class="min-h-screen px-4 py-6">
+    <p class="mb-4 text-center text-lg font-extrabold tracking-tight text-indigo-600 dark:text-indigo-300">{{ t('ui.appName') }}</p>
+    <div class="card mx-auto max-w-sm space-y-4 text-center">
     <!-- profile list -->
     <template v-if="view === 'list'">
       <p class="text-4xl" aria-hidden="true">👋</p>
@@ -229,5 +233,6 @@ onMounted(loadProfiles)
       </template>
       <button v-if="createStep !== 'name' || profiles.length > 0" class="btn btn-soft w-full" type="button" @click="createBack">{{ t('ui.pin.back') }}</button>
     </template>
+    </div>
   </div>
 </template>
