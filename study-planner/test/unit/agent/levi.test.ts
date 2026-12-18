@@ -28,7 +28,7 @@ function mock(turns: Array<ModelTurn | Error>) {
   return { client, requests }
 }
 
-const behind = () => snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ category: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
+const behind = () => snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ kind: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
 const run = (turns: Array<ModelTurn | Error>, extra: Partial<Parameters<typeof runLevi>[0]> = {}) => {
   const m = mock(turns)
   return runLevi({ message: 'x', snapshot: snap(), profile, client: m.client, ...extra }).then((r) => ({ r, ...m }))
@@ -46,15 +46,14 @@ describe('runLevi', () => {
   })
 
   it('takes intent and payload from the proposal tool', async () => {
-    const { r } = await run([toolTurn(call('find_options', { mode: 'catch_up' })), textTurn('Pick one and press Apply.')], { snapshot: behind() })
-    expect(r.reply.intent).toBe('reshuffle')
-    expect(r.reply.targetMode).toBe('behind_schedule')
-    expect(r.reply.payload!.reshuffleOptions!.map((o) => o.id)).toContain('fill_next')
+    const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-15' }] })), textTurn('Pick one and press Apply.')], { snapshot: behind() })
+    expect(r.reply.intent).toBe('edit_plan')
+    expect(r.proposedChanges!.map((c) => c.op)).toEqual(['update_item'])
   })
 
   it('logs invalid arguments as a failed call', async () => {
-    const { r } = await run([toolTurn(call('propose_changes', { changes: [{ op: 'add_item', date: 'soon' }] })), textTurn('Which day?')])
-    expect(r.toolCalls).toEqual([{ name: 'propose_changes', args: { changes: [{ op: 'add_item', date: 'soon' }] }, ok: false }])
+    const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'add_item', date: 'soon' }] })), textTurn('Which day?')])
+    expect(r.toolCalls).toEqual([{ name: 'propose', args: { changes: [{ op: 'add_item', date: 'soon' }] }, ok: false }])
   })
 
   it('collects skills and memory operations', async () => {
@@ -83,8 +82,8 @@ describe('runLevi', () => {
   })
 
   it('keeps a valid proposal when the final answer is empty', async () => {
-    const { r } = await run([toolTurn(call('find_options', { mode: 'catch_up' })), textTurn('')], { snapshot: behind(), profile: { ...profile, locale: 'nl' } })
-    expect(r.reply.intent).toBe('reshuffle')
+    const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-15' }] })), textTurn('')], { snapshot: behind(), profile: { ...profile, locale: 'nl' } })
+    expect(r.reply.intent).toBe('edit_plan')
     expect(r.reply.replyText).toMatch(/voorstel/)
   })
 
@@ -102,11 +101,11 @@ describe('runLevi', () => {
 
   it('still shows the proposal when rate limited after it was made', async () => {
     const limited = Object.assign(new Error('quota exceeded'), { name: 'GeminiError' })
-    const { r } = await run([toolTurn(call('find_options', { mode: 'catch_up' })), limited], { snapshot: behind() })
+    const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-15' }] })), limited], { snapshot: behind() })
     expect(r.aiUnavailable).toBe(false)
-    expect(r.reply.intent).toBe('reshuffle')
-    expect(r.reply.payload).toBeDefined()
-    expect(r.toolCalls).toEqual([expect.objectContaining({ name: 'find_options', ok: true })])
+    expect(r.reply.intent).toBe('edit_plan')
+    expect(r.proposedChanges).toBeDefined()
+    expect(r.toolCalls).toEqual([expect.objectContaining({ name: 'propose', ok: true })])
   })
 
   it('does not report a database failure as an AI failure', async () => {

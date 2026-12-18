@@ -1,5 +1,5 @@
-import type { DayType, IsoDate, StudyItem } from '#shared/types/planner'
-import { defaultDayType, defaultSlotsFor } from '#shared/utils/rules'
+import type { DayType, IsoDate, StudyItem, StudySession, TaskKind } from '#shared/types/planner'
+import { defaultDayType } from '#shared/utils/rules'
 import { clampItemMinutes, DEFAULT_ITEM_MINUTES } from '#shared/utils/workload'
 import type { ChangeStep } from '#shared/utils/changes'
 import type { NeonQueryFunctionInTransaction } from '@neondatabase/serverless'
@@ -14,18 +14,18 @@ type Txn = NeonQueryFunctionInTransaction<false, false>
 export function insertItemQuery(
   txn: Txn,
   profileId: number,
-  i: { date: IsoDate; subject: string; category: string; topicOrSection: string; examId: number | null; notes: string; estMinutes?: number; pinned?: boolean }
+  i: { date: IsoDate; subject: string; kind: TaskKind; language?: string | null; topicOrSection: string; examId: number | null; description?: string; notes: string; estMinutes?: number }
 ) {
-  return txn`INSERT INTO study_items (profile_id, scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned)
-    VALUES (${profileId}, ${i.date}::date, ${i.subject}, ${i.category}, ${i.topicOrSection}, 'pending', ${i.examId}, ${i.notes}, ${clampItemMinutes(i.estMinutes ?? DEFAULT_ITEM_MINUTES)}, ${i.pinned === true})
-    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned`
+  return txn`INSERT INTO study_items (profile_id, scheduled_date, subject, kind, language, topic_or_section, status, exam_id, description, notes, est_minutes)
+    VALUES (${profileId}, ${i.date}::date, ${i.subject}, ${i.kind}, ${i.language ?? null}, ${i.topicOrSection}, 'pending', ${i.examId}, ${i.description ?? ''}, ${i.notes}, ${clampItemMinutes(i.estMinutes ?? DEFAULT_ITEM_MINUTES)})
+    RETURNING id, scheduled_date::text AS scheduled_date, subject, kind, language, topic_or_section, topic_id, status, exam_id, description, notes, est_minutes`
 }
 
 export function updateItemQuery(txn: Txn, profileId: number, i: StudyItem) {
   return txn`UPDATE study_items SET status = ${i.status}, scheduled_date = ${i.scheduledDate}::date, topic_or_section = ${i.topicOrSection},
-      notes = ${i.notes}, subject = ${i.subject}, category = ${i.category}, exam_id = ${i.examId}, pinned = COALESCE(${i.pinned ?? null}::boolean, pinned)
+      description = ${i.description ?? ''}, notes = ${i.notes}, subject = ${i.subject}, kind = ${i.kind}, language = ${i.language ?? null}, exam_id = ${i.examId}
     WHERE id = ${i.id} AND profile_id = ${profileId}
-    RETURNING id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned`
+    RETURNING id, scheduled_date::text AS scheduled_date, subject, kind, language, topic_or_section, topic_id, status, exam_id, description, notes, est_minutes`
 }
 
 export const deleteItemQuery = (txn: Txn, profileId: number, id: number) =>
@@ -55,25 +55,30 @@ export function deleteExamQueries(txn: Txn, profileId: number, id: number) {
   ]
 }
 
-/** [upsert overrides, park what can no longer happen on vacation days]. */
-export function setDayQueries(txn: Txn, profileId: number, dates: IsoDate[], dayType: DayType | undefined, maxSlots: number | undefined) {
+/** Upserts calendar day overrides (day_type, session, remark). */
+export function setDayQueries(
+  txn: Txn,
+  profileId: number,
+  dates: IsoDate[],
+  dayType: DayType | undefined,
+  session: StudySession | undefined,
+  remark?: string
+) {
   const dayTypes = dates.map((d) => dayType ?? defaultDayType(d))
-  const slots = dates.map((d, i) => maxSlots ?? defaultSlotsFor(dayTypes[i]!))
+  const sessions = dates.map((_, i) => (dayTypes[i] === 'rest' ? 'normal' : (session ?? 'normal')))
+  const remarks = dates.map(() => remark ?? '')
   const updateDayType = dayType !== undefined
-  const updateMaxSlots = maxSlots !== undefined
+  const updateSession = session !== undefined || dayType === 'rest'
+  const updateRemark = remark !== undefined
   return [
-    txn`INSERT INTO calendar_days (profile_id, date, day_type, max_slots)
-        SELECT ${profileId}::int, d, dt, s
-        FROM unnest(${dates}::date[], ${dayTypes}::varchar[], ${slots}::int[]) AS t(d, dt, s)
+    txn`INSERT INTO calendar_days (profile_id, date, day_type, session, remark)
+        SELECT ${profileId}::int, d, dt, s, r
+        FROM unnest(${dates}::date[], ${dayTypes}::varchar[], ${sessions}::varchar[], ${remarks}::varchar[]) AS t(d, dt, s, r)
         ON CONFLICT (profile_id, date) DO UPDATE SET
           day_type = CASE WHEN ${updateDayType} THEN EXCLUDED.day_type ELSE calendar_days.day_type END,
-          max_slots = CASE WHEN ${updateMaxSlots} THEN EXCLUDED.max_slots ELSE calendar_days.max_slots END
-        RETURNING date::text AS date`,
-    dayType === 'vacation'
-      ? txn`UPDATE study_items SET status = 'spillover'
-            WHERE profile_id = ${profileId} AND scheduled_date = ANY(${dates}::date[]) AND status = 'pending' AND category = 'next_day_prep' AND NOT pinned
-            RETURNING id`
-      : txn`SELECT id FROM study_items WHERE false`
+          session = CASE WHEN ${updateSession} THEN EXCLUDED.session ELSE calendar_days.session END,
+          remark = CASE WHEN ${updateRemark} THEN EXCLUDED.remark ELSE calendar_days.remark END
+        RETURNING date::text AS date`
   ]
 }
 
@@ -139,6 +144,15 @@ export function queriesForStep(txn: Txn, profileId: number, step: ChangeStep) {
       return [updateItemQuery(txn, profileId, step.item)]
     case 'delete_item':
       return [deleteItemQuery(txn, profileId, step.id)]
+    case 'insert_exam':
+      return [txn`WITH e AS (
+          INSERT INTO exams (profile_id, subject, title, exam_date, color)
+          VALUES (${profileId}, ${step.exam.subject}, ${step.exam.title}, ${step.exam.examDate}::date, ${step.exam.color})
+          RETURNING id
+        )
+        INSERT INTO study_items (profile_id, scheduled_date, subject, kind, language, topic_or_section, status, exam_id, description, notes, est_minutes)
+        SELECT ${profileId}::int, t.d, ${step.exam.subject}, t.kind, NULL, t.topic, 'pending', e.id, '', '', t.m
+        FROM e, unnest(${step.items.map((i) => i.date)}::date[], ${step.items.map((i) => i.kind)}::varchar[], ${step.items.map((i) => i.topicOrSection)}::text[], ${step.items.map((i) => i.estMinutes)}::int[]) AS t(d, kind, topic, m)`]
     case 'update_exam':
       return updateExamQueries(txn, profileId, step.exam.id, {
         title: step.exam.title,
@@ -149,13 +163,13 @@ export function queriesForStep(txn: Txn, profileId: number, step: ChangeStep) {
     case 'delete_exam':
       return deleteExamQueries(txn, profileId, step.id)
     case 'set_day':
-      return setDayQueries(txn, profileId, step.dates, step.dayType, step.maxSlots)
+      return setDayQueries(txn, profileId, step.dates, step.dayType, step.session, step.remark)
     case 'rename_subject':
       return renameSubjectQueries(txn, profileId, step.from, step.to, step.subjects)
     case 'add_commitment':
       return [txn`INSERT INTO commitments (profile_id, name, minutes, weekday, date) VALUES (${profileId}, ${step.commitment.name}, ${step.commitment.minutes}, ${step.commitment.weekday}, ${step.commitment.date}::date)`]
     case 'set_constraints':
-      return [txn`UPDATE student_profile SET default_slots = COALESCE(default_slots, '{}'::jsonb) || ${JSON.stringify(step.constraints)}::jsonb WHERE id = ${profileId}`]
+      return [txn`UPDATE student_profile SET settings = COALESCE(settings, '{}'::jsonb) || ${JSON.stringify(step.constraints)}::jsonb WHERE id = ${profileId}`]
     case 'delete_commitment':
       return [txn`DELETE FROM commitments WHERE id = ${step.id} AND profile_id = ${profileId}`]
     case 'add_rule':

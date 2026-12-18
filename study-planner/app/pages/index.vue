@@ -1,13 +1,9 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const { status, loadError, init, dispatch, surface } = usePlanner()
+const { status, loadError, init } = usePlanner()
 const { errorText } = useUiText()
 
-// Re-initialising resets the surface, which would wipe the exam draft opened from /exams or the assistant.
-onMounted(async () => {
-  if (status.value === 'ready' && surface.value?.mode === 'exam_planning') return
-  await init()
-})
+onMounted(init)
 </script>
 
 <template>
@@ -29,9 +25,6 @@ onMounted(async () => {
     </div>
 
     <template v-else>
-      <div class="mb-3 flex justify-end">
-        <button class="btn btn-soft" @click="dispatch({ source: 'human', type: 'add_exam_clicked' })">{{ t('ui.assistant.addExam') }}</button>
-      </div>
       <DailyCheckinCard class="mb-4" />
       <SurfaceRenderer />
     </template>

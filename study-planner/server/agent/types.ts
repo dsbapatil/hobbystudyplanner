@@ -1,57 +1,44 @@
 import { z } from 'zod'
 import type {
   AgentUiAction,
-  ItemCategory,
+  TaskKind,
   MemoryCategory,
   ProposedChange,
   IsoDate,
-  ReshuffleOption,
   ScheduleSnapshot,
-  StudentProfile,
-  SurfaceMode,
-  SurfacePayload
+  StudentProfile
 } from '../../shared/types/planner'
 import type { ProposeParams } from '../../shared/utils/engine'
+import type { Screen } from '../../shared/ui/components'
 
 export type { ProposeParams }
 
 /** The options card currently on the student's screen, as the client describes it in the copilot request. */
 export interface OpenProposal {
-  options: Array<{ id: 'a' | 'b' | 'c'; recommended: boolean; lines: string[]; warnings: string[]; needsOverride: boolean }>
+  options: Array<{ id: 'a' | 'b' | 'c'; recommended: boolean; lines: string[]; warnings: string[] }>
 }
 
 /** The student said yes to an option on the open card. The client performs POST /api/agenda/schedule. */
 export interface ApplyOption {
   id: 'a' | 'b' | 'c'
-  override: boolean
 }
 
 // ---------- Final reply contract ----------
 
-export const INTENTS = ['plan_exam', 'reshuffle', 'add_item', 'lighten_today', 'update_subjects', 'edit_plan', 'chat_only'] as const
+export const INTENTS = ['add_item', 'update_subjects', 'edit_plan', 'chat_only'] as const
 export type AgentIntent = (typeof INTENTS)[number]
 
-/** Modes the agent may request (mirrors AGENT_MODES in shared/utils/surface.ts). */
-export const AGENT_SURFACE_MODES = ['normal_day', 'behind_schedule', 'exam_planning'] as const satisfies readonly SurfaceMode[]
-
-/** A single new item proposed by propose_changes (a lone add_item op). */
+/** A single new item proposed by propose (a lone add_item op). */
 export interface ProposedItem {
   date: IsoDate
   subject: string
-  category: ItemCategory
+  kind: TaskKind
   topicOrSection: string
   examId: number | null
+  language?: string | null
   notes?: string
   estMinutes?: number
 }
-
-const payloadSchema = z
-  .object({
-    reshuffleOptions: z.array(z.any()).optional(),
-    targetItemIds: z.array(z.number()).optional(),
-    syllabusDraft: z.any().optional()
-  })
-  .strict()
 
 const uiActionSchema = z
   .object({
@@ -64,16 +51,12 @@ const uiActionSchema = z
 export const agentReplySchema = z.object({
   replyText: z.string().min(1),
   intent: z.enum(INTENTS),
-  targetMode: z.enum(AGENT_SURFACE_MODES).optional(),
-  payload: payloadSchema.optional(),
   uiAction: uiActionSchema.optional()
 })
 
 export interface AgentReply {
   replyText: string
   intent: AgentIntent
-  targetMode?: SurfaceMode
-  payload?: SurfacePayload
   uiAction?: AgentUiAction
 }
 
@@ -93,8 +76,6 @@ export interface ReportedIssue {
 
 export interface Proposal {
   intent: Exclude<AgentIntent, 'chat_only'>
-  targetMode?: SurfaceMode
-  payload?: SurfacePayload
   proposedItem?: ProposedItem
   proposedSubjects?: string[]
   proposedChanges?: ProposedChange[]
@@ -125,9 +106,9 @@ export interface ToolOutcome {
   issue?: ReportedIssue
   /** Set by schedule: the client applies this option. */
   applyOption?: ApplyOption
+  /** Set by show_screen: validated Screen for the client to render. */
+  screen?: Screen
 }
-
-export type ReshuffleOptionForTools = ReshuffleOption
 
 /** Coarse progress signal for the UI. Never carries model text, tool args or user data. */
 export type AgentProgress =
@@ -167,6 +148,8 @@ export interface AgentResult {
   proposeParams?: ProposeParams
   /** Present when the student said yes to an option on the open card. */
   applyOption?: ApplyOption
+  /** Present when Levi called show_screen with a valid Screen. */
+  screen?: Screen
   /** Long-term memory updates emitted during this turn (persisted by the HTTP route). */
   memoryOps?: MemoryOp[]
   /** First report_issue of the turn (later ones are ignored). */

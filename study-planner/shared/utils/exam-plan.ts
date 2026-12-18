@@ -1,25 +1,14 @@
 import type { DisplacedMove, DraftStudyItem, IsoDate, ScheduleSnapshot, StudyItem, SyllabusDraft } from '../types/planner'
 import { compareKeys, TOPICS_PER_SESSION } from './day-score'
 import { addDays } from './dates'
-import { checkPlacement } from './rules'
+import { checkPlacement, isNoStudyDay } from './rules'
 import { findFirstFreeDate, listPlacementDays } from './slots'
-import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionItem, isRevisionName, isVocabName, oneSubjectPerDay, taskType, VOCAB_MINUTES } from './workload'
-
-export { isRevisionName }
+import { clampTopicMinutes, DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isLanguageSubject, isRevisionName, isVocabItem, isVocabName, oneSubjectPerDay, resolveSettings, taskType, VOCAB_MINUTES } from './workload'
 
 // Exam plan distribution (design-review C10): topics come from the student or the agent,
 // dates are always assigned here so they respect the cap, day types and the exam deadline.
 
 const DRAFT_EXAM_ID = -1
-
-/** Turns free text ("one topic per line" or comma separated) into clean topic names. */
-export function splitTopicsText(text: string): string[] {
-  return text
-    .split(/\r?\n|;/)
-    .flatMap((line) => (line.includes(',') && !/\d,\d/.test(line) ? line.split(',') : [line]))
-    .map((t) => t.replace(/^\s*(?:[-*•]\s*|\d+[.)]\s+)/, '').trim())
-    .filter((t) => t.length > 0)
-}
 
 export type TopicInput = string | { name: string; estMinutes?: number; /** A date proposed elsewhere (Gemini): used when it is as good as the best day. */ suggested?: IsoDate | null }
 
@@ -99,7 +88,7 @@ function placeSessions(topics: Topic[], exam: ExamLike, snapshot: ScheduleSnapsh
   return out
 }
 
-const DRAFT_INPUT = { category: 'exam_prep' as const, examId: DRAFT_EXAM_ID }
+const DRAFT_INPUT = { kind: 'exam_prep' as const, examId: DRAFT_EXAM_ID }
 const MAX_REGROUP_MOVES = 10
 
 /** Same algorithm as distributeTopics, but results stay in input order. */
@@ -202,13 +191,13 @@ function withMoves(snapshot: ScheduleSnapshot, moves: DisplacedMove[]): Schedule
 function freeOneDay(snapshot: ScheduleSnapshot): DisplacedMove[] | null {
   const days = listPlacementDays(DRAFT_INPUT, snapshot).filter((d) => !d.rest && !d.revisionDay && d.mixed)
   for (const day of days) {
-    const here = snapshot.items.filter((i) => i.scheduledDate === day.date && i.status === 'pending' && i.category === 'exam_prep' && taskType(i.topicOrSection) !== 'vocab')
+    const here = snapshot.items.filter((i) => i.scheduledDate === day.date && i.status === 'pending' && i.kind === 'exam_prep')
     const first = here[0]
-    if (!first || here.some((i) => i.id <= 0 || i.pinned || i.examId !== first.examId)) continue
+    if (!first || here.some((i) => i.id <= 0 || i.examId !== first.examId)) continue
     const rest = here.slice(1).reduce((s, i) => s + i.estMinutes, 0)
-    const targets = listPlacementDays({ category: 'exam_prep', examId: first.examId, itemId: first.id }, snapshot)
+    const targets = listPlacementDays({ kind: 'exam_prep', examId: first.examId, itemId: first.id }, snapshot)
       .filter((t) => t.date !== day.date && t.own && !t.mixed && !t.rest && !t.revisionDay && t.loadMinutes + first.estMinutes + rest <= t.budgetMinutes)
-      .filter((t) => snapshot.items.filter((i) => i.scheduledDate === t.date && i.status === 'pending' && i.category === 'exam_prep' && taskType(i.topicOrSection) === 'topic').length + here.length <= TOPICS_PER_SESSION)
+      .filter((t) => snapshot.items.filter((i) => i.scheduledDate === t.date && i.status === 'pending' && i.kind === 'exam_prep').length + here.length <= TOPICS_PER_SESSION)
     const distance = (d: IsoDate) => Math.abs(Date.parse(d) - Date.parse(day.date))
     targets.sort((a, b) => compareKeys(a.key, b.key) || distance(a.date) - distance(b.date) || a.date.localeCompare(b.date))
     const to = targets[0]?.date
@@ -226,38 +215,26 @@ export interface AssignOptions {
 
 export type PlanLocale = 'en' | 'nl'
 export const REVISION_TITLES: Record<PlanLocale, string> = { en: 'Revise all topics', nl: 'Alles herhalen' }
-export const REVISION_MINUTES = 90
-const REVISION_MIN_MINUTES = 60
-const SHARED_REVISION_MIN_MINUTES = 30
-/** A revision session starts at most this many days before its test, unless none of those days is possible. */
-const REVISION_MAX_DAYS_BEFORE = 2
 
 export function revisionTitle(locale: string): string {
   return REVISION_TITLES[locale === 'nl' ? 'nl' : 'en']
 }
 
-/** Length of a revision session on a date: 90 minutes, or 60 when the student sits a test or revises another subject that day. */
-export function revisionMinutes(date: IsoDate, snapshot: ScheduleSnapshot): number {
-  const own = snapshot.defaultSlots?.revisionMinutes
-  if (own) return own
-  if (snapshot.items.some((i) => i.scheduledDate === date && isRevisionItem(i))) {
-    // Two revisions on one day: both short, the second one as long as the day still allows.
-    const room = Math.floor((dayBudgetMinutes(date, snapshot) - dayLoadMinutes(date, snapshot)) / 5) * 5
-    return Math.min(REVISION_MIN_MINUTES, Math.max(SHARED_REVISION_MIN_MINUTES, room))
-  }
-  if (snapshot.exams.some((e) => e.examDate === date)) return REVISION_MIN_MINUTES
-  return Math.max(REVISION_MIN_MINUTES, Math.min(REVISION_MINUTES, dayBudgetMinutes(date, snapshot)))
+/** Length of a revision session from student settings (default 80 minutes). */
+export function revisionMinutes(_date: IsoDate, snapshot: ScheduleSnapshot): number {
+  return resolveSettings(snapshot.settings).revisionMinutes
 }
 
-/** Default estimate for a newly added item: revision-like names get a long session, everything else 40 minutes. */
+/** Default estimate for a newly added item: revision gets revisionMinutes, everything else topicMinutes (40). */
 export function defaultNewItemMinutes(topic: string, date: IsoDate, snapshot: ScheduleSnapshot): number {
-  return isRevisionName(topic) ? revisionMinutes(date, snapshot) : DEFAULT_ITEM_MINUTES
+  return isRevisionName(topic) ? revisionMinutes(date, snapshot) : resolveSettings(snapshot.settings).topicMinutes
 }
 
 type ExamLike = { subject: string; title: string; examDate: IsoDate }
 
 function draftItem(id: number, exam: ExamLike, topic: string, date: IsoDate, estMinutes: number): StudyItem {
-  return { id, scheduledDate: date, subject: exam.subject, category: 'exam_prep', topicOrSection: topic, status: 'pending', examId: DRAFT_EXAM_ID, notes: '', estMinutes }
+  const kind = isRevisionName(topic) ? 'revision' : isVocabName(topic) ? 'vocab' : 'exam_prep'
+  return { id, scheduledDate: date, subject: exam.subject, kind, topicOrSection: topic, status: 'pending', examId: DRAFT_EXAM_ID, notes: '', estMinutes }
 }
 
 function planSnapshot(exam: ExamLike, snapshot: ScheduleSnapshot, items: DraftStudyItem[]): ScheduleSnapshot {
@@ -272,21 +249,14 @@ function planSnapshot(exam: ExamLike, snapshot: ScheduleSnapshot, items: DraftSt
 }
 
 /**
- * The day for the revision session: one or two days before the exam. A day without another revision wins, then a day
- * without a test, then the eve. When neither day is possible it is the latest earlier day that is allowed.
+ * The revision day for an exam: the day before the exam (fixed by 03-scheduling-engine.md).
+ * Returns null if that day is in the past or a rest day.
  */
 export function findRevisionDay(exam: ExamLike, snapshot: ScheduleSnapshot, items: DraftStudyItem[] = []): IsoDate | null {
   const snap = planSnapshot(exam, snapshot, items)
-  let best: { date: IsoDate; key: number[] } | null = null
-  for (let back = 1; ; back++) {
-    const d = addDays(exam.examDate, -back)
-    if (d < snapshot.today || (back > REVISION_MAX_DAYS_BEFORE && best)) break
-    if (!checkPlacement({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, d, snap).ok) continue
-    if (back > REVISION_MAX_DAYS_BEFORE) return d
-    const key = [snap.items.filter((i) => i.scheduledDate === d && isRevisionItem(i)).length, snapshot.exams.some((e) => e.examDate === d) ? 1 : 0, back]
-    if (!best || compareKeys(key, best.key) < 0) best = { date: d, key }
-  }
-  return best?.date ?? null
+  const eve = addDays(exam.examDate, -1)
+  if (eve < snapshot.today || isNoStudyDay(eve, snap)) return null
+  return checkPlacement({ kind: 'revision', examId: DRAFT_EXAM_ID }, eve, snap).ok ? eve : null
 }
 
 /** Adds exactly one revision item (see findRevisionDay) unless the plan already has a revision-like topic. Result sorted by date. */
@@ -307,11 +277,11 @@ export function displacedByRevision(date: IsoDate, exam: ExamLike, items: DraftS
   const snap = planSnapshot(exam, snapshot, items)
   const placed = new Map<number, IsoDate>()
   const movers = snapshot.items
-    .filter((i) => i.scheduledDate === date && i.category === 'exam_prep' && i.status === 'pending' && !i.pinned && taskType(i.topicOrSection) === 'topic')
+    .filter((i) => i.scheduledDate === date && i.kind === 'exam_prep' && i.status === 'pending')
     .sort((a, b) => a.id - b.id)
   const out: DisplacedMove[] = []
   for (const m of movers) {
-    const input = { category: 'exam_prep' as const, examId: m.examId, itemId: m.id }
+    const input = { kind: 'exam_prep' as const, examId: m.examId, itemId: m.id }
     const to = findFirstFreeDate(input, snap, { from: snapshot.today, placed })
     if (!to || to === date) continue
     placed.set(m.id, to)
@@ -340,7 +310,7 @@ export function addVocabPractice(draft: SyllabusDraft, snapshot: ScheduleSnapsho
       .filter((d) => !d.rest && !d.vocabClash && !d.over)
       .map((d) => [d.date, d])
   )
-  const otherVocab = (date: IsoDate) => snap.items.filter((i) => i.scheduledDate === date && i.status === 'pending' && isVocabName(i.topicOrSection)).length
+  const otherVocab = (date: IsoDate) => snap.items.filter((i) => i.scheduledDate === date && i.status === 'pending' && isVocabItem(i)).length
   for (const before of VOCAB_DAYS_BEFORE) {
     const options = [0, -1, 1]
       .map((shift, order) => ({ date: addDays(draft.examDate, shift - before), order }))
@@ -394,4 +364,18 @@ export function planWithRevision(topics: TopicInput[], exam: ExamLike, snapshot:
     topics = topics.filter((t) => !generated.has(typeof t === 'string' ? t : t.name))
   }
   return addRevisionToDraft(distributeTopics(topics, exam, snapshot, { reserveDate }), snapshot, locale)
+}
+
+/** Keeps only draft dates that still obey the rules; anything else becomes "needs a date". */
+export function sanitizeDraft(draft: SyllabusDraft, snapshot: ScheduleSnapshot): SyllabusDraft {
+  const probe: ScheduleSnapshot = {
+    ...snapshot,
+    exams: [...snapshot.exams, { id: -1, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: '' }]
+  }
+  const items = draft.items.map((item) => {
+    if (!item.scheduledDate) return item
+    const ok = checkPlacement({ kind: 'exam_prep', examId: -1 }, item.scheduledDate, probe).ok
+    return ok ? item : { ...item, scheduledDate: null }
+  })
+  return { ...draft, items }
 }

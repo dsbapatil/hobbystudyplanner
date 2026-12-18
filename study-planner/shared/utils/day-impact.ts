@@ -1,6 +1,6 @@
-import type { IsoDate, ScheduleSnapshot } from '../types/planner'
+import type { IsoDate, ScheduleSnapshot, StudySession } from '../types/planner'
 import { addDays } from './dates'
-import { countsTowardCap, isNoStudyDay, itemsOn, maxSlotsFor } from './rules'
+import { countsTowardCap, effectiveSession, isNoStudyDay, itemsOn } from './rules'
 import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isRevisionItem, revisionDates } from './workload'
 
 // "What does this proposal do to those days?" Workload is a soft judgement in minutes (no per-day item cap).
@@ -26,13 +26,12 @@ export interface DayImpact {
   date: IsoDate
   itemsBefore: number
   itemsAfter: number
-  /** Planned sessions the day is meant for (the minute budget is this times 40). */
-  slotsMax: number
+  session: StudySession
   minutesBefore: number
   minutesAfter: number
   budgetMinutes: number
   status: DayStatus
-  /** Pending exam_prep items on this day (after the change) that could move to a lighter day. Never homework, never the revision itself. */
+  /** Pending exam_prep items on this day (after the change) that could move to a lighter day. */
   movableItems: MovableItem[]
 }
 
@@ -41,30 +40,28 @@ export const CROWDED: DayStatus[] = ['over', 'rest', 'revision_day']
 
 export function dayImpact(dates: IsoDate[], before: ScheduleSnapshot, after: ScheduleSnapshot): DayImpact[] {
   return [...new Set(dates)].sort().map((date) => {
-    const slotsMax = maxSlotsFor(date, after.overrides, after.defaultSlots)
+    const session = effectiveSession(date, after.overrides)
     const onDay = itemsOn(date, after.items)
     const itemsAfter = onDay.filter(countsTowardCap).length
     const minutesAfter = dayLoadMinutes(date, after)
     const budgetMinutes = dayBudgetMinutes(date, after)
-    const pendingPrep = onDay.filter((i) => i.category === 'exam_prep' && i.status === 'pending')
+    const pendingPrep = onDay.filter((i) => i.kind === 'exam_prep' && i.status === 'pending')
     const hasRevision = onDay.some(isRevisionItem)
-    const otherPrep = pendingPrep.filter((i) => !isRevisionItem(i))
     let status: DayStatus = 'ok'
     if (isNoStudyDay(date, after) && itemsAfter > 0) status = 'rest'
-    else if (hasRevision && otherPrep.length > 0) status = 'revision_day'
+    else if (hasRevision && pendingPrep.length > 0) status = 'revision_day'
     else if (minutesAfter > budgetMinutes) status = 'over'
     else if (budgetMinutes > 0 && minutesAfter >= budgetMinutes * BUSY_RATIO) status = 'busy'
     return {
       date,
       itemsBefore: itemsOn(date, before.items).filter(countsTowardCap).length,
       itemsAfter,
-      slotsMax,
+      session,
       minutesBefore: dayLoadMinutes(date, before),
       minutesAfter,
       budgetMinutes,
       status,
-      // id <= 0: created by this very proposal, not worth moving.
-      movableItems: otherPrep
+      movableItems: pendingPrep
         .filter((i) => i.id > 0)
         .map((i) => ({ id: i.id, subject: i.subject, topic: i.topicOrSection, estMinutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES }))
     }
@@ -88,7 +85,7 @@ export function touchedDates(before: ScheduleSnapshot, after: ScheduleSnapshot):
   }
   for (const p of before.items) if (!seen.has(p.id)) out.add(p.scheduledDate)
   for (const o of [...before.overrides, ...after.overrides]) {
-    if (maxSlotsFor(o.date, before.overrides, before.defaultSlots) !== maxSlotsFor(o.date, after.overrides, after.defaultSlots)) out.add(o.date)
+    if (dayBudgetMinutes(o.date, before) !== dayBudgetMinutes(o.date, after)) out.add(o.date)
   }
   return [...out].filter((d) => d >= after.today).sort()
 }

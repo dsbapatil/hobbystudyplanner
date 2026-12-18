@@ -10,10 +10,10 @@ import {
 import type { AgentModelClient } from '../../../server/agent/client'
 
 describe('exam season scenario harness (mock model)', () => {
-  it('fixture has vacation overrides and two rest days', () => {
+  it('fixture has vacation overrides and rest days', () => {
     const s = buildSnapshot()
-    expect(s.overrides.filter((o) => o.maxSlots === 0).map((o) => o.date)).toEqual(['2026-12-25', '2027-01-01'])
-    expect(s.overrides.every((o) => o.dayType === 'vacation')).toBe(true)
+    expect(s.overrides.filter((o) => o.dayType === 'rest').map((o) => o.date)).toEqual(['2026-12-25', '2027-01-01'])
+    expect(s.overrides.every((o) => o.dayType === 'vacation' || o.dayType === 'rest')).toBe(true)
     expect(s.overrides.at(-1)?.date).toBe('2027-01-03')
   })
 

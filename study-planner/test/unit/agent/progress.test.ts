@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { runAgent } from '../../../server/agent/loop'
+import { runLevi as runAgent } from '../../../server/agent/levi'
 import type { AgentModelClient, ModelTurn } from '../../../server/agent/client'
 import { withGeminiRetry } from '../../../server/agent/client'
 import { PROGRESS_KEYS, progressKeyForTool, progressPayload } from '../../../server/agent/progress'

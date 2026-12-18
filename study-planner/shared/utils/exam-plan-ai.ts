@@ -28,7 +28,7 @@ export interface PlanInput {
   topics: PlanTopic[]
 }
 
-export interface PlanContext {
+export interface ExamPlanAiContext {
   today: IsoDate
   exam: { subject: string; title: string; date: IsoDate }
   days: Array<{
@@ -43,7 +43,7 @@ export interface PlanContext {
     revisionDay: boolean
     /** false = topics cannot go here (past, exam day or later, vacation rules); context only. */
     available: boolean
-    items: Array<{ subject: string; category: string; estMinutes: number; status: string }>
+    items: Array<{ subject: string; kind: string; estMinutes: number; status: string }>
   }>
   otherExams: Array<{ subject: string; date: IsoDate }>
   topics: Array<{ index: number; name: string; studentMinutes?: number }>
@@ -67,10 +67,9 @@ function withDraftExam(input: PlanInput, snapshot: ScheduleSnapshot): ScheduleSn
 }
 
 /** Compact context for the model: eligible days with their existing workload, other exams and the topics. */
-export function buildPlanContext(input: PlanInput, snapshot: ScheduleSnapshot): PlanContext {
+export function buildPlanContext(input: PlanInput, snapshot: ScheduleSnapshot): ExamPlanAiContext {
   const draft = withDraftExam(input, snapshot)
-  const allowed = new Map(listPlacementDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, draft).map((d) => [d.date, d]))
-  // Every date from today to the exam day (inclusive, for context); only `available` days may receive topics.
+  const allowed = new Map(listPlacementDays({ kind: 'exam_prep', examId: DRAFT_EXAM_ID }, draft).map((d) => [d.date, d]))
   const dates = dateRange(snapshot.today, input.examDate).slice(0, MAX_CONTEXT_DAYS)
   return {
     today: snapshot.today,
@@ -82,12 +81,11 @@ export function buildPlanContext(input: PlanInput, snapshot: ScheduleSnapshot): 
         weekday: WEEKDAYS[weekday(date)]!,
         dayType: effectiveDayType(date, snapshot.overrides),
         budgetMinutes: dayBudgetMinutes(date, draft),
-        // Finished work no longer needs time.
         loadMinutes: onDay.filter((i) => i.status === 'pending').reduce((s, i) => s + (i.estMinutes ?? DEFAULT_ITEM_MINUTES), 0),
         rest: allowed.get(date)?.rest ?? isNoStudyDay(date, draft),
         revisionDay: !!allowed.get(date)?.revisionDay,
         available: allowed.has(date),
-        items: onDay.map((i) => ({ subject: i.subject, category: i.category, estMinutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES, status: i.status }))
+        items: onDay.map((i) => ({ subject: i.subject, kind: i.kind, estMinutes: i.estMinutes ?? DEFAULT_ITEM_MINUTES, status: i.status }))
       }
     }),
     otherExams: snapshot.exams
@@ -150,7 +148,7 @@ export function validateAiPlan(ai: AiPlan | null, input: PlanInput, snapshot: Sc
     proposed.set(it.index, it)
   }
 
-  const allowed = new Set(listPlacementDays({ category: 'exam_prep', examId: DRAFT_EXAM_ID }, withDraftExam(input, snapshot)).filter((d) => !d.rest).map((d) => d.date))
+  const allowed = new Set(listPlacementDays({ kind: 'exam_prep', examId: DRAFT_EXAM_ID }, withDraftExam(input, snapshot)).filter((d) => !d.rest).map((d) => d.date))
   const planned = assignTopics(
     input.topics.map((t, i) => {
       const p = proposed.get(i)
@@ -186,7 +184,7 @@ export function validateAiPlan(ai: AiPlan | null, input: PlanInput, snapshot: Sc
 export async function planExam(
   input: PlanInput,
   snapshot: ScheduleSnapshot,
-  callModel: (ctx: PlanContext) => Promise<string>,
+  callModel: (ctx: ExamPlanAiContext) => Promise<string>,
   locale: string = 'en'
 ): Promise<PlanResult> {
   let ai: AiPlan | null = null

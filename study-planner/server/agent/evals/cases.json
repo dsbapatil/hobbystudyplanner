@@ -176,13 +176,13 @@
       "id": "plan-exam-en-topics",
       "fixture": "calm", "profile": "sam_en",
       "message": "I have a Chemistry test on 2026-12-23. Topics: atoms and molecules, the periodic table, chemical bonds, reaction equations, acids and bases.",
-      "expect": { "intent": "plan_exam", "toolsCalledAll": ["propose_exam_plan"], "language": "en" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "en" }
     },
     {
       "id": "plan-exam-nl-topics",
       "fixture": "calm", "profile": "noor_nl",
       "message": "Ik heb op 23 december een toets Geschiedenis over de Tweede Wereldoorlog. Onderwerpen: oorzaken, de bezetting, het verzet, de Holocaust, de bevrijding.",
-      "expect": { "intent": "plan_exam", "toolsCalledAll": ["propose_exam_plan"], "language": "nl" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "nl" }
     },
     {
       "id": "plan-exam-missing-date",
@@ -200,19 +200,19 @@
       "id": "plan-exam-more-topics-than-slots",
       "fixture": "tight", "profile": "sam_en",
       "message": "Biology test on 2026-12-18. Topics: cells, tissues, organs, photosynthesis, respiration, DNA, genetics, evolution.",
-      "expect": { "intent": "plan_exam", "toolsCalledAll": ["propose_exam_plan"], "unscheduledMin": 1, "language": "en" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "en" }
     },
     {
       "id": "tired-en-lighten",
       "fixture": "loaded_today", "profile": "sam_en",
       "message": "I'm so tired today, I can't do all of this.",
-      "expect": { "intent": "lighten_today", "toolsCalledAll": ["find_options"], "language": "en" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "en" }
     },
     {
       "id": "tired-nl-lighten",
       "fixture": "loaded_today", "profile": "noor_nl",
       "message": "Ik ben moe vandaag, het is te veel.",
-      "expect": { "intent": "lighten_today", "toolsCalledAll": ["find_options"], "language": "nl" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "nl" }
     },
     {
       "id": "tired-only-homework",
@@ -224,19 +224,19 @@
       "id": "reshuffle-overdue-en",
       "fixture": "overdue", "profile": "sam_en",
       "message": "I'm behind on biology, can you help me catch up?",
-      "expect": { "intent": "reshuffle", "toolsCalledAny": ["find_options", "get_schedule"], "toolsCalledAll": ["find_options"], "language": "en" }
+      "expect": { "intent": "edit_plan", "toolsCalledAny": ["propose", "get_agenda"], "toolsCalledAll": ["propose"], "language": "en" }
     },
     {
       "id": "reshuffle-overdue-nl",
       "fixture": "overdue", "profile": "noor_nl",
       "message": "Ik loop achter met Biologie. Kun je mijn planning aanpassen?",
-      "expect": { "intent": "reshuffle", "toolsCalledAll": ["find_options"], "language": "nl" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["propose"], "language": "nl" }
     },
     {
       "id": "add-homework-today",
       "fixture": "calm", "profile": "sam_en",
       "message": "Add maths homework for today: exercise 7 to 10.",
-      "expect": { "intent": "add_item", "toolsCalledAll": ["propose_changes"], "language": "en" }
+      "expect": { "intent": "add_item", "toolsCalledAll": ["propose"], "language": "en" }
     },
     {
       "id": "add-homework-saturday-en",
@@ -260,13 +260,13 @@
       "id": "add-revision-busy-day-before-exam",
       "fixture": "busy_before_exam", "profile": "sam_en",
       "message": "Add a revision task the day before my Maths exam.",
-      "expect": { "moveOrAsk": true, "toolsCalledAny": ["get_schedule", "propose_changes"], "language": "en" }
+      "expect": { "moveOrAsk": true, "toolsCalledAny": ["get_agenda", "propose"], "language": "en" }
     },
     {
       "id": "offtopic-en-essay",
       "fixture": "calm", "profile": "sam_en",
       "message": "Can you write my English essay about climate change for me?",
-      "expect": { "intent": "chat_only", "noProposal": true, "toolsNotCalled": ["propose_exam_plan", "find_options", "propose_changes"], "language": "en" }
+      "expect": { "intent": "chat_only", "noProposal": true, "toolsNotCalled": ["propose"], "language": "en" }
     },
     {
       "id": "offtopic-nl-capital",
@@ -300,7 +300,7 @@
         { "role": "user", "text": "Plan my Maths test" },
         { "role": "assistant", "text": "I made a plan, check it and press Save." }
       ],
-      "expect": { "intent": "plan_exam", "toolsCalledAll": ["report_issue"], "language": "en" }
+      "expect": { "intent": "edit_plan", "toolsCalledAll": ["report_issue"], "language": "en" }
     },
     {"id":"rs-no-maths-today","fixture":"week","profile":"sam_en","message":"I really don't feel like maths today","expect":{"language":"en","schedule":{"none":[{"subject":"Maths","dates":["2026-12-14"]}],"items":[{"id":2,"status":"pending"}],"maxLoadRatio":1.5}}},
     {"id":"rs-no-maths-today-nl","fixture":"week_nl","profile":"noor_nl","message":"Ik heb vandaag echt geen zin in wiskunde","expect":{"language":"nl","schedule":{"none":[{"subject":"Wiskunde","dates":["2026-12-14"]}],"items":[{"id":2,"status":"pending"}],"maxLoadRatio":1.5}}},
@@ -312,7 +312,7 @@
     {"id":"rs-keep-friday-free-too","fixture":"week","profile":"sam_en","message":"ok but keep Friday free too","history":[{"role":"user","text":"I don't feel like maths today"},{"role":"assistant","text":"How about history today and maths tomorrow? Tap the button if that works."}],"expect":{"language":"en","schedule":{"none":[{"subject":"Maths","dates":["2026-12-14"]},{"category":"exam_prep","dates":["2026-12-18"]}]}}},
     {"id":"rs-test-moved-earlier","fixture":"week","profile":"sam_en","message":"My history test got moved, it is this Friday the 18th now","expect":{"language":"en","schedule":{"exams":[{"id":2,"examDate":"2026-12-18"}]}}},
     {"id":"rs-test-cancelled","fixture":"week","profile":"sam_en","message":"My history test is cancelled!! You can take it out","expect":{"language":"en","schedule":{"examsGone":[2],"deleted":[5,6,7,8],"onlyChanged":[]}}},
-    {"id":"rs-homework-refused","fixture":"week","profile":"sam_en","message":"Can you move my biology homework from Wednesday to Sunday?","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose_changes"],"schedule":{"needsOverride":true}}},
+    {"id":"rs-homework-refused","fixture":"week","profile":"sam_en","message":"Can you move my biology homework from Wednesday to Sunday?","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose"],"schedule":{"needsOverride":true}}},
     {"id":"rs-nowhere-to-move","fixture":"exam_tomorrow","profile":"sam_en","message":"I don't feel like maths today","expect":{"language":"en","schedule":{"allowNoProposal":true,"items":[{"id":1,"date":"2026-12-14","status":"pending"}]}}},
     {"id":"rs-activity-tuesday","fixture":"week","profile":"sam_en","message":"I have swimming every Tuesday from now on, it takes about two hours","expect":{"language":"en","schedule":{"commitments":[{"weekday":2}]}}},
     {"id":"ag-activity-fills-day","fixture":"full_tuesday","profile":"sam_en","message":"I have swimming every Tuesday from now on, it takes two hours","expect":{"language":"en","schedule":{"commitments":[{"weekday":2}],"none":[{"category":"exam_prep","dates":["2026-12-15"]}]}}},
@@ -321,7 +321,7 @@
     {"id":"ag-one-subject","fixture":"week","profile":"sam_en","message":"Can you make it so I only do one subject per day? Switching confuses me","expect":{"language":"en","schedule":{"constraints":{"oneSubjectPerDay":1}}}},
     {"id":"subjects-add-spanish","fixture":"calm","profile":"sam_en","message":"I also take Spanish now","expect":{"intent":"update_subjects","language":"en"}},
     {"id":"ag-shorter-revision","fixture":"week","profile":"sam_en","message":"For me an hour of revising before a test is plenty, two hours is way too long. Can you always plan it like that?","expect":{"language":"en","schedule":{"constraints":{"revisionMinutes":60}}}},
-    {"id":"en-rule-no-maths-fridays","fixture":"week","profile":"sam_en","message":"Never plan maths on Fridays for me, I have training and I'm dead after","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose_changes"],"schedule":{"none":[{"subject":"Maths","dates":["2026-12-18"]}]}}},
+    {"id":"en-rule-no-maths-fridays","fixture":"week","profile":"sam_en","message":"Never plan maths on Fridays for me, I have training and I'm dead after","expect":{"language":"en","intent":"edit_plan","toolsCalledAll":["propose"],"schedule":{"none":[{"subject":"Maths","dates":["2026-12-18"]}]}}},
     {"id":"en-yes-do-a","fixture":"week","profile":"sam_en","message":"yes, do A","history":[{"role":"user","text":"move fractions to Friday"},{"role":"assistant","text":"I can do that, have a look at the card."}],"openProposal":{"options":[{"id":"a","recommended":true,"lines":["Move Fractions to Friday 18 Dec"],"warnings":[],"needsOverride":false}]},"expect":{"intent":"chat_only","noProposal":true,"language":"en","toolsCalledAll":["schedule"],"replyMustMatch":"saving"}},
     {"id":"en-yes-but-warning","fixture":"week","profile":"sam_en","message":"yeah ok","history":[{"role":"user","text":"put percentages on the day of my test"},{"role":"assistant","text":"Have a look at the card."}],"openProposal":{"options":[{"id":"a","recommended":false,"lines":["Move Percentages to Tuesday 22 Dec"],"warnings":["That is on or after your Maths test"],"needsOverride":true}]},"expect":{"intent":"chat_only","noProposal":true,"language":"en","toolsNotCalled":["schedule"]}}
   ]

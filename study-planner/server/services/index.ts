@@ -1,0 +1,6 @@
+export * as StudentService from './student'
+export * as TopicService from './topic'
+export * as ExamService from './exam'
+export * as CalendarService from './calendar'
+export * as AgendaService from './agenda'
+export * as EngineService from './engine'

@@ -18,7 +18,6 @@ export interface EvalExpect {
   toolsCalledAll?: string[]
   toolsCalledAny?: string[]
   toolsNotCalled?: string[]
-  unscheduledMin?: number
   language?: 'en' | 'nl'
   replyMustMatch?: string
   replyMustNotMatch?: string
@@ -42,22 +41,31 @@ export interface EvalCase {
 export function loadFixture(name: string): ScheduleSnapshot {
   const fx = (data.fixtures as unknown as Record<string, FixtureJson>)[name]
   if (!fx) throw new Error(`Unknown fixture ${name}`)
-  const items: StudyItem[] = structuredClone(fx.items).map((i) => ({ ...i, notes: i.notes ?? '', estMinutes: i.estMinutes ?? 40 }))
+  const items: StudyItem[] = structuredClone(fx.items).map((raw) => {
+    const i = raw as StudyItem & { category?: string }
+    const kind = (i.kind ?? (i.category === 'next_day_prep' ? 'homework' : i.category) ?? 'exam_prep') as StudyItem['kind']
+    return { ...i, kind, notes: i.notes ?? '', estMinutes: i.estMinutes ?? 40 }
+  })
+  const overrides: CalendarDayOverride[] = structuredClone(fx.overrides).map((raw) => {
+    const o = raw as CalendarDayOverride & { maxSlots?: number }
+    const dayType = o.maxSlots === 0 ? 'rest' : o.dayType
+    return { date: o.date, dayType, session: o.session ?? 'normal', ...(o.remark ? { remark: o.remark } : {}) }
+  })
   let nextId = Math.max(1000, ...items.map((i) => i.id + 1))
   for (const f of fx.fill ?? []) {
     for (const date of dateRange(f.from, f.to)) {
       for (let k = 0; k < f.count; k++) {
-        items.push({ id: nextId++, scheduledDate: date, subject: f.subject, category: 'exam_prep', topicOrSection: `Filler ${k + 1}`, status: 'pending', examId: f.examId, notes: '', estMinutes: 40 })
+        items.push({ id: nextId++, scheduledDate: date, subject: f.subject, kind: 'exam_prep', topicOrSection: `Filler ${k + 1}`, status: 'pending', examId: f.examId, notes: '', estMinutes: 40 })
       }
     }
   }
-  return { today: fx.today, overrides: structuredClone(fx.overrides), exams: structuredClone(fx.exams), items }
+  return { today: fx.today, overrides, exams: structuredClone(fx.exams), items }
 }
 
 export function loadProfile(name: string): StudentProfile {
-  const p = (data.profiles as unknown as Record<string, StudentProfile>)[name]
+  const p = (data.profiles as unknown as Record<string, Partial<StudentProfile>>)[name]
   if (!p) throw new Error(`Unknown profile ${name}`)
-  return structuredClone(p)
+  return { vocabLanguages: [], ...structuredClone(p) } as StudentProfile
 }
 
 export const FIXTURE_NAMES = Object.keys(data.fixtures)

@@ -21,13 +21,9 @@ export function evaluate(c: EvalCase, result: AgentResult, snapshot = loadFixtur
     const lang = guessLanguage(result.reply.replyText)
     if (lang !== 'unknown' && lang !== e.language) failures.push(`reply language looks ${lang}, expected ${e.language}`)
   }
-  if (e.unscheduledMin != null) {
-    const n = result.reply.payload?.syllabusDraft?.items.filter((i) => !i.scheduledDate).length ?? 0
-    if (n < e.unscheduledMin) failures.push(`expected >= ${e.unscheduledMin} unscheduled topics, got ${n}`)
-  }
   if (e.moveOrAsk) {
     const moved = result.proposedChanges?.some((c) => c.op === 'update_item' && !!c.patch.scheduledDate) ?? false
-    const proposed = !!result.reply.payload || !!result.proposedItem || !!result.proposedChanges?.length
+    const proposed = !!result.proposedItem || !!result.proposedChanges?.length
     const asked = !proposed && result.reply.replyText.includes('?')
     if (!moved && !asked) failures.push('busy day: expected a move_item change or a question, got neither')
   }

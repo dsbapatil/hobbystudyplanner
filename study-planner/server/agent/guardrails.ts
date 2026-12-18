@@ -73,8 +73,7 @@ export function validateProposalGuardrails(
     ...checkProposalRules(snapshot, {
       reply: {
         replyText: 'check',
-        intent: proposal.intent,
-        ...(proposal.payload ? { payload: proposal.payload } : {})
+        intent: proposal.intent
       },
       ...(proposal.proposedItem ? { proposedItem: proposal.proposedItem } : {})
     })

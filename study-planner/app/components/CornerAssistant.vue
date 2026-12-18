@@ -4,8 +4,7 @@ import type { AgendaOption, ProposeParams } from '#shared/utils/engine'
 import { ApiError, type ChatSummary, type CopilotReply, type OpenProposal, type ProposedItem } from '~/composables/useApi'
 
 const { t } = useI18n()
-const route = useRoute()
-const { chatSessionId, setChatSession, restoreChat, openChat, surface, snapshot, assistantOpen, dispatch, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, init, notify } = usePlanner()
+const { chatSessionId, setChatSession, restoreChat, openChat, home, assistantOpen, openModal, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, setChatProposal, notify } = usePlanner()
 const { tt, formatDate, errorText } = useUiText()
 const { lineText, warningTexts } = useAgendaText()
 const api = useApi()
@@ -53,9 +52,8 @@ const confirmingChanges = ref(false)
 const changesError = ref('')
 const logEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
-const panelEl = ref<HTMLElement | null>(null)
 
-const prompt = computed(() => tt(surface.value?.assistantPrompt) || t('ui.assistant.hello'))
+const prompt = computed(() => tt(home.value?.assistantPrompt) || t('ui.assistant.hello'))
 
 // ---- Shell state (presentation only) ----
 const STORAGE_KEY = 'val.chat.v1'
@@ -246,12 +244,6 @@ function scrollLog() {
   })
 }
 
-async function openExamWizard() {
-  if (!snapshot.value || !surface.value) await init()
-  dispatch({ source: 'human', type: 'add_exam_clicked' })
-  if (route.path !== '/') await navigateTo('/')
-}
-
 async function send(message: string) {
   const text = message.trim()
   if (!text || sending.value) return
@@ -375,7 +367,8 @@ async function confirmProposedItem() {
   const ok = await addItem({
     scheduledDate: item.date,
     subject: item.subject,
-    category: item.category,
+    kind: item.kind,
+    language: item.language,
     topicOrSection: item.topicOrSection,
     examId: item.examId,
     notes: item.notes,
@@ -393,7 +386,7 @@ let proposeSeq = 0
 
 function describeCard(card: AgendaCard): OpenProposal {
   return {
-    options: card.options.map((o) => ({ id: o.id, recommended: o.recommended, lines: o.changes.map(lineText), warnings: warningTexts(o), needsOverride: o.needsOverride }))
+    options: card.options.map((o) => ({ id: o.id, recommended: o.recommended, lines: o.changes.map(lineText), warnings: warningTexts(o) }))
   }
 }
 
@@ -417,21 +410,17 @@ async function propose(request: AgendaCard['request']) {
   scrollLog()
 }
 
-/** Saves one option exactly as it was shown. `override` is only true after the student explicitly said so. */
-async function applyOption(option: AgendaOption, override: boolean) {
+/** Saves one option exactly as it was shown. */
+async function applyOption(option: AgendaOption) {
   const card = agendaCard.value
   if (!card || confirmingChanges.value) return
-  if (option.needsOverride && !override) {
-    changesError.value = errorText('needs_override')
-    return
-  }
   const epoch = chatEpoch.value
   confirmingChanges.value = true
   changesError.value = ''
   const res = await scheduleAgenda({
     changes: option.changes,
     fingerprint: card.fingerprint,
-    ...(override ? { override: true, overrideIndexes: option.overrideIndexes } : {})
+    ...(card.request.params?.direct ? { direct: true } : {})
   })
   if (epoch !== chatEpoch.value) return
   confirmingChanges.value = false
@@ -447,15 +436,24 @@ async function applyOption(option: AgendaOption, override: boolean) {
   scrollLog()
 }
 
+watch([agendaCard, changesError, confirmingChanges], ([card, err, busy]) => {
+  if (card) {
+    setChatProposal({ options: card.options, error: err, busy }, { apply: applyOption, dismiss: dismissAgendaCard })
+  } else {
+    setChatProposal(null)
+  }
+})
+onBeforeUnmount(() => setChatProposal(null))
+
 async function handleAgendaReply(reply: CopilotReply, sentCard: AgendaCard | null) {
   const wanted = reply.applyOption
   if (wanted && sentCard && agendaCard.value === sentCard) {
     const option = sentCard.options.find((o) => o.id === wanted.id)
-    if (option) await applyOption(option, wanted.override === true)
+    if (option) await applyOption(option)
   }
   // Another kind of proposal replaces the card, or a later "yes" would save the old one. A plain answer leaves it,
   // so the student can ask about it first.
-  if (!wanted && (reply.proposedItem || reply.proposedSubjects || reply.payload?.reshuffleOptions?.length || reply.payload?.syllabusDraft)) {
+  if (!wanted && (reply.proposedItem || reply.proposedSubjects)) {
     proposeSeq++
     agendaCard.value = null
     changesError.value = ''
@@ -487,7 +485,6 @@ async function confirmProposedSubjects() {
     <Transition name="val-panel">
       <section
         v-if="open"
-        ref="panelEl"
         role="dialog"
         :aria-label="t('ui.assistant.dialogLabel')"
         class="val-panel fixed z-40 flex flex-col overflow-hidden rounded-3xl border border-white/70 bg-white text-base text-slate-800 dark:border-slate-600/60 dark:bg-slate-800 dark:text-slate-100"
@@ -619,7 +616,7 @@ async function confirmProposedSubjects() {
           </div>
 
           <div v-if="pendingItem" class="val-card">
-            <p class="font-bold">{{ t(`ui.category.${pendingItem.category}`) }} · {{ pendingItem.subject }}</p>
+            <p class="font-bold">{{ t(`ui.kind.${pendingItem.kind}`) }} · {{ pendingItem.subject }}</p>
             <p>{{ pendingItem.topicOrSection }} ({{ formatDate(pendingItem.date) }})</p>
             <p v-if="pendingItem.notes" class="whitespace-pre-line text-slate-700 dark:text-slate-300">📝 {{ pendingItem.notes }}</p>
             <div class="flex gap-2">
@@ -675,7 +672,7 @@ async function confirmProposedSubjects() {
         <!-- Composer -->
         <div v-show="!showingChats" class="space-y-2 border-t border-indigo-100 bg-white px-4 pb-4 pt-3 dark:border-slate-700 dark:bg-slate-800">
           <div v-if="log.length > 0" class="flex flex-wrap gap-2">
-            <button class="val-chip" type="button" :disabled="sending" @click="openExamWizard">{{ t('ui.assistant.planExam') }}</button>
+            <button class="val-chip" type="button" :disabled="sending" @click="openModal({ name: 'ExamManager', props: {} })">{{ t('ui.assistant.planExam') }}</button>
             <button class="val-chip" type="button" :disabled="sending" @click="send(t('ui.assistant.catchUpMsg'))">{{ t('ui.assistant.catchUp') }}</button>
             <button class="val-chip" type="button" :disabled="sending" @click="send(t('ui.assistant.tiredMsg'))">{{ t('ui.assistant.tired') }}</button>
           </div>

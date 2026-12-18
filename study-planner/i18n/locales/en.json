@@ -1,51 +1,27 @@
 {
   "banner": {
     "dayComplete": "Day complete! Streak: {streak} in a row.",
-    "weekendMode": "Weekend mode: homework and prep for tomorrow are hidden. Your tasks are for exam prep.",
     "vacationMode": "Vacation mode: no prep for tomorrow. You can still do homework and study for tests.",
     "behind": "A few topics ({count}) from earlier still need a new spot.",
     "behindExam": "A few topics ({count}) from earlier still need a new spot. Your next exam is {examSubject} on {examDate}.",
-    "allCaughtUp": "All caught up. Nice!",
     "planUpdated": "Plan updated. You are back on track!",
     "examSaved": "Exam plan saved to your calendar.",
-    "newExam": "New exam: add the subject, date and topics, and Levi will spread them out for you.",
-    "didntFinish": "No worries. Here is where today's leftovers can go.",
     "nothingToMove": "Nothing to move today. Homework stays on its day and prep for tomorrow is optional.",
-    "allDoneToday": "Everything for today is already done!",
-    "agentDraft": "Draft plan for {subject}: check it, then save it to your calendar.",
-    "agentReshuffle": "Here is how you can fit things in.",
-    "nextStep": "One calm step at a time. No rush.",
-    "nothingToFocus": "Nothing left to do on this day.",
     "madeProgress": "Nice start! Every bit of progress counts.",
-    "focusMode": "Focus view: just your checklist for now.",
     "restDay": "Rest day: take it easy. Your streak is safe.",
-    "lightDay": "Light day set: just 1 task today.",
-    "normalDay": "Back to your usual 3 tasks."
+    "normalDay": "Back to your normal study session.",
+    "extendedDay": "Study session extended for this day."
   },
   "assistant": {
     "dayComplete": "Great work today. Want a peek at tomorrow?",
-    "pickPlan": "Pick the plan that feels right. You can always change it later.",
-    "pasteTopics": "Tip: add your topics one by one."
-  },
-  "reshuffle": {
-    "fillNext": {
-      "title": "Catch up soon",
-      "desc": "Use the next free spots. {placed} of {total} fit before the exam, finishing {lastDate}."
-    },
-    "spread": {
-      "title": "Spread it out",
-      "desc": "At most one extra topic per day, so no day feels heavy. {placed} of {total} fit before the exam."
-    },
-    "park": {
-      "title": "Move to Later list",
-      "desc": "Move all {total} to your Later list and decide when you are ready."
-    }
+    "pickPlan": "Pick the plan that feels right. You can always change it later."
   },
   "error": {
     "no_study_day": "That is a no-study day. Pick another day.",
-
     "in_past": "That day is already in the past.",
-    "homework_fixed": "Homework has to be done on its own day.",
+    "homework_window": "Homework can only move up to the day before the next school day.",
+    "revision_day_only": "Revision for {subject} goes on the day before the exam.",
+    "task_too_long": "One task can be at most 240 minutes.",
     "category_not_allowed": "That is not allowed on vacation days.",
     "after_exam_deadline": "This has to be done before the {subject} exam.",
     "exam_missing": "Exam prep needs an exam.",
@@ -60,6 +36,7 @@
     "bad_pin_format": "A PIN must be exactly 4 digits.",
     "too_many_attempts": "Too many tries. Wait a minute.",
     "not_found": "I could not find that.",
+    "duplicate_topic": "A topic with that name already exists for this subject.",
     "validation": "Please check what you filled in.",
     "bad_request": "Please check what you filled in.",
     "server_error": "The server had a problem. Try again in a moment.",
@@ -85,12 +62,15 @@
     "warning": {
       "doesnt_fit": "There is no day left for \"{topic}\" before the test, so it goes on your Later list.",
       "day_too_full": "{date} gets pretty full.",
+      "uses_extended": "Uses an extended study session.",
+      "uses_max": "Uses a maximum (4-hour) study session.",
       "prep_parked": "{count} task(s) for the next school day go on your Later list."
     }
   },
   "ui": {
     "handChange": {
-      "title": "Just checking"
+      "title": "Just checking",
+      "needsDates": "There is no free room left for this. Pick a date to place it on:"
     },
     "appName": "Study Planner",
     "hi": "Hi {name}!",
@@ -111,7 +91,24 @@
     "dayType": {
       "school": "School day",
       "weekend": "Weekend",
-      "vacation": "Vacation"
+      "vacation": "Vacation",
+      "rest": "Rest day"
+    },
+    "session": {
+      "normal": "Normal",
+      "extended": "Extended",
+      "max": "Max (4h)"
+    },
+    "specialDay": {
+      "session": "Study session",
+      "remarkPlaceholder": "Remark (e.g. Christmas break, birthday)",
+      "commitments": "Activities & commitments",
+      "activityPlaceholder": "Activity (e.g. Football)",
+      "minutes": "Minutes",
+      "weekly": "Weekly",
+      "onDate": "On {date}",
+      "every": "Every {day}",
+      "addActivity": "+ Add activity"
     },
     "dayBusy": "That day is getting busy. Ask Levi if you want to spread things out.",
     "vacation": {
@@ -129,9 +126,10 @@
       "keepBlocks": "Keep as is",
       "apply": "Apply"
     },
-    "category": {
+    "kind": {
       "homework": "Homework",
-      "next_day_prep": "Prep for tomorrow",
+      "vocab": "Vocab",
+      "revision": "Revision",
       "exam_prep": "Exam prep"
     },
     "checklist": {
@@ -147,6 +145,7 @@
       "didntFinish": "I didn't finish everything"
     },
     "surface": {
+      "catchUp": "Catch me up",
       "usualView": "Show my usual view"
     },
     "scope": {
@@ -155,18 +154,6 @@
       "empty": "No tasks for {label} on this day.",
       "showAll": "Show all tasks",
       "exam": "Exam"
-    },
-    "nextStep": {
-      "cta": "Just one task",
-      "heading": "Next step",
-      "inProgress": "Started",
-      "done": "Done",
-      "madeProgress": "Made progress",
-      "openNotes": "Open notes",
-      "switchTask": "Switch task"
-    },
-    "focus": {
-      "cta": "Focus view"
     },
     "add": {
       "button": "+ Add",
@@ -186,21 +173,6 @@
       "title": "Later list ({count})",
       "reschedule": "Move to {date}",
       "noSlot": "No free block before the exam"
-    },
-    "reshuffle": {
-      "title": "Catch up plan",
-      "recommended": "Recommended",
-      "none": "No plans available right now.",
-      "parked": "Later list",
-      "showDetails": "See {count} moves",
-      "hideDetails": "Hide moves",
-      "otherOptions": "Other options ({count})",
-      "hideOthers": "Hide other options",
-      "more": "... and {count} more",
-      "unplaced": "{count} will not fit and go to your Later list",
-      "apply": "Yes, let's do it",
-      "justOneTask": "Just give me one task for now",
-      "dismiss": "Not now"
     },
     "draft": {
       "movesTo": "I'll move \"{topic}\" to {date} to make room.",
@@ -314,7 +286,8 @@
       "changesApplied": "Done! {count} change(s) applied."
     },
     "nav": {
-      "calendar": "Today",
+      "home": "Home",
+      "calendar": "Calendar",
       "exams": "Exams",
       "notes": "Notes",
       "profile": "Settings"
@@ -406,6 +379,8 @@
       "title": "Your exams",
       "empty": "No exams yet.",
       "confirmDelete": "Delete this exam and its unfinished study items?",
+      "topicsPlaceholder": "One topic per line, e.g.\n1.1 Linear relations\n1.2 Formulas of lines",
+      "planButton": "Plan exam",
       "overdue": "{count} study items now fall on or after the exam. Check your plan.",
       "color": "Colour",
       "colorAuto": "Automatic",
@@ -456,6 +431,9 @@
       "studyLoad": "Default tasks per day",
       "oneSubject": "One subject per day",
       "oneSubjectHint": "I plan your studying for one test subject a day, when there's room.",
+      "vocabLanguages": "Vocab languages (rotation order)",
+      "vocabLanguagesHint": "Daily 15-minute vocab practice rotates through these languages in order.",
+      "vocabPlaceholder": "Add language (e.g. English, French)...",
       "studyLoadHint": "Each task is about 40 minutes (default: 3). Tell Levi your preference anytime.",
       "weekdaySlots": "School days",
       "weekendSlots": "Weekends",
@@ -486,6 +464,13 @@
     "item": {
       "noExam": "No exam",
       "editDetails": "Subject, type, exam"
-    }
+    },
+    "reshuffle": {
+      "parked": "Later list"
+    },
+    "nextStep": {
+      "inProgress": "Started"
+    },
+    "loading": "Loading…"
   }
 }

@@ -1,6 +1,6 @@
 # 00 Overview
 
-Start here. This is the target design for the study planner (Levi). It is a design, **not yet implemented**: the code in `study-planner/` still follows the older model (slots, `category`, `pinned`, intents). `docs/code-map.md` describes the code as it is today.
+Start here. This is the target design for the study planner (Levi). It is implemented in `study-planner/`. If the two disagree, fix whichever is wrong.
 
 ## The seven parts
 
@@ -41,14 +41,13 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 | what a screen contains, or which component to add | 04, 05 |
 | what Levi may call, and what it must not do | 06 |
 | which pages exist | 07 |
-| how the code is organised today | `docs/code-map.md` |
 | test scenarios for students | `docs/student-scenarios.md` |
 
 ## Rules that hold everywhere
 
 1. **Code decides, Levi suggests.** Dates, minutes, rules and validation are code. Levi supplies intent, topic names and words.
 2. **Every schedule change is a proposal the student applies.** Levi never writes. A drag or an explicit instruction is a direct edit that checks only the hard rules.
-3. **No override flag, no pinning, no minutes typed by the student.**
+3. **No override flag, no pinning, no minutes typed by the student.** The one exception is `direct: true` on `propose`, used only when the student insists (06-agent-tools).
 4. **Props are references, never data.** A component loads its own data, so Levi cannot show a wrong number.
 5. **Plain text from Levi.** No HTML. At most one emoji.
 6. **Every table is scoped by `profile_id`.** The server never computes "today"; the client sends it.
@@ -66,7 +65,7 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 | 07 | After adding or editing an exam | Plan options open in a `modal` over the Exams page. |
 | 07 | Adding a student rule | Through Levi only; no form. |
 
-## Suggested order to build
+## Suggested order to build (done, kept for history)
 
 1. **Engine core** (03): minutes and sessions, `kind`, hard and soft rules, `propose` without override. Pure code with unit tests, no UI change.
 2. **Data model** (01): migrate `study_items` to `task`, add `kind`, `session`, `language`, drop `pinned` and `max_slots`, add default homework and vocab generation.
@@ -75,7 +74,7 @@ Source for durations and exam behaviour: [adaptive-study-scheduling-rules.md](..
 5. **Components and layouts** (04, 05): merge components, introduce `Screen` and the resolver.
 6. **Pages** (07): `/calendar`, then the thinner Exams, Notes and Profile pages.
 
-Each step ends with `npm test`, `npx vue-tsc -b --noEmit` and the `verify` skill, and an update to `docs/code-map.md`.
+Each step ends with `npm test`, `npx vue-tsc -b --noEmit` and the `verify` skill.
 
 ## Archive
 Older documents are in `docs/archive/`: the first specification, the design review log, and earlier designs for swap, personalised UI and Levi evaluation. They are history, not guidance.

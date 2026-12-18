@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { IsoDate, ItemCategory, StudyItem } from '#shared/types/planner'
+import type { IsoDate, TaskKind, StudyItem } from '#shared/types/planner'
 import { groupBySubject } from '#shared/utils/checklist'
 import { notePreviewText } from '#shared/utils/notes'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
-import { effectiveDayType, isCategoryAllowed, visibleItemsOn } from '#shared/utils/rules'
+import { effectiveDayType, visibleItemsOn } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
-import { filterItemsByScope, hasActiveScopeFilter } from '#shared/utils/surface'
+import { filterItemsByScope } from '#shared/utils/home'
 
 const props = defineProps<{
   date?: IsoDate
@@ -14,34 +14,30 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { snapshot, surface, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, dispatch } = usePlanner()
-const { tt, relativeDate, formatDate } = useUiText()
+const { snapshot, home, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish } = usePlanner()
+const { relativeDate, formatDate } = useUiText()
 
-const focusDate = computed(() => props.date ?? surface.value?.focusDate ?? '')
-const activeScope = computed(() => ({
-  subject: props.subject ?? surface.value?.scope?.subject,
-  examId: props.examId ?? surface.value?.scope?.examId
-}))
-const isScoped = computed(() => hasActiveScopeFilter(activeScope.value))
+const focusDate = computed(() => props.date ?? home.value?.focusDate ?? '')
+// A Screen may ask for one subject or one exam only; "show all" goes back to the usual view.
+const isScoped = computed(() => props.examId != null || !!props.subject?.trim())
 const scopeLabel = computed(() => {
-  if (activeScope.value.examId != null) {
-    const ex = snapshot.value?.exams.find((e) => e.id === activeScope.value.examId)
+  if (props.examId != null) {
+    const ex = snapshot.value?.exams.find((e) => e.id === props.examId)
     return ex ? `${ex.subject}: ${ex.title}` : t('ui.scope.exam')
   }
-  return activeScope.value.subject ?? ''
+  return props.subject ?? ''
 })
 
 const dayType = computed(() => (snapshot.value ? effectiveDayType(focusDate.value, snapshot.value.overrides) : 'school'))
-const targetIds = computed(() => new Set(surface.value?.activePayload?.targetItemIds ?? []))
 
-const CATEGORIES: ItemCategory[] = ['homework', 'next_day_prep', 'exam_prep']
+const KINDS: TaskKind[] = ['homework', 'vocab', 'exam_prep', 'revision']
 const allDayItems = computed(() => (snapshot.value ? visibleItemsOn(focusDate.value, snapshot.value).filter((i) => i.status !== 'spillover') : []))
-const items = computed(() => filterItemsByScope(allDayItems.value, activeScope.value))
+const items = computed(() => filterItemsByScope(allDayItems.value, props))
 const groups = computed(() =>
-  CATEGORIES.map((c) => ({
-    category: c,
-    items: groupBySubject(items.value.filter((i) => i.category === c)),
-    allowed: isCategoryAllowed(c, dayType.value)
+  KINDS.map((c) => ({
+    kind: c,
+    items: groupBySubject(items.value.filter((i) => i.kind === c)),
+    allowed: true
   }))
 )
 const allEmpty = computed(() => groups.value.every((g) => g.items.length === 0))
@@ -71,8 +67,8 @@ async function tick(item: StudyItem) {
 
 // ----- Catch-up -----
 function suggestion(item: StudyItem) {
-  if (!snapshot.value || item.category === 'homework') return null
-  return findFirstFreeDate({ category: item.category, examId: item.examId, itemId: item.id }, snapshot.value)
+  if (!snapshot.value || item.kind === 'revision') return null
+  return findFirstFreeDate({ kind: item.kind, examId: item.examId, itemId: item.id, language: item.language, subject: item.subject }, snapshot.value)
 }
 
 // ----- Inline rename / delete -----
@@ -114,14 +110,14 @@ async function confirmRemove(item: StudyItem) {
 // ----- Quick add -----
 const showAdd = ref(false)
 const showMoreAdd = ref(false)
-const form = reactive({ category: 'homework' as ItemCategory, subject: '', topic: '', notes: '', date: '', examId: null as number | null })
+const form = reactive({ kind: 'homework' as TaskKind, subject: '', topic: '', notes: '', date: '', examId: null as number | null })
 const addError = ref('')
 const subjectOptions = computed(() => {
   const base = profile.value?.subjects?.length ? profile.value.subjects : [...DEFAULT_SUBJECTS]
   return [...new Set([...base, ...(snapshot.value?.exams.map((e) => e.subject) ?? [])])]
 })
-const allowedCategories = computed(() => CATEGORIES.filter((c) => isCategoryAllowed(c, effectiveDayType(form.date || focusDate.value, snapshot.value?.overrides ?? []))))
-const needsExam = computed(() => form.category === 'exam_prep' || !allowedCategories.value.includes('homework'))
+const allowedKinds = computed(() => KINDS.filter(() => effectiveDayType(form.date || focusDate.value, snapshot.value?.overrides ?? []) !== 'rest'))
+const needsExam = computed(() => form.kind === 'exam_prep' || !allowedKinds.value.includes('homework'))
 
 watch(showAdd, (open) => {
   if (open) {
@@ -129,30 +125,30 @@ watch(showAdd, (open) => {
     form.examId = null
     showMoreAdd.value = false
     addError.value = ''
-    form.category = allowedCategories.value.includes('homework') ? 'homework' : 'exam_prep'
+    form.kind = allowedKinds.value.includes('homework') ? 'homework' : 'exam_prep'
   }
 })
 
 watch(
   () => form.examId,
   (id) => {
-    if (id != null) form.category = 'exam_prep'
+    if (id != null) form.kind = 'exam_prep'
   }
 )
 
-async function openAddFor(category: ItemCategory) {
+async function openAddFor(kind: TaskKind) {
   showAdd.value = true
   await nextTick()
-  form.category = category
+  form.kind = kind
   form.examId = null
 }
 
 async function submitAdd() {
   if (!snapshot.value) return
   addError.value = ''
-  const effectiveCategory: ItemCategory = form.examId != null ? 'exam_prep' : form.category
-  const exam = effectiveCategory === 'exam_prep' ? snapshot.value.exams.find((e) => e.id === form.examId) : undefined
-  if (effectiveCategory === 'exam_prep' && !exam) {
+  const effectiveKind: TaskKind = form.examId != null ? 'exam_prep' : form.kind
+  const exam = effectiveKind === 'exam_prep' ? snapshot.value.exams.find((e) => e.id === form.examId) : undefined
+  if (effectiveKind === 'exam_prep' && !exam) {
     addError.value = t('ui.add.fillAll')
     return
   }
@@ -164,7 +160,7 @@ async function submitAdd() {
   const ok = await addItem({
     scheduledDate: form.date,
     subject,
-    category: effectiveCategory,
+    kind: effectiveKind,
     topicOrSection: form.topic.trim(),
     examId: exam?.id ?? null,
     notes: form.notes.trim()
@@ -196,7 +192,7 @@ async function submitAdd() {
         class="inline-flex min-h-8 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 transition hover:bg-indigo-100 dark:bg-slate-800 dark:text-indigo-200 dark:ring-indigo-700"
         type="button"
         :aria-label="t('ui.scope.clear')"
-        @click="dispatch({ source: 'human', type: 'scope_cleared' })"
+        @click="resetScreen()"
       >
         {{ scopeLabel }} ✕
       </button>
@@ -236,8 +232,8 @@ async function submitAdd() {
 
       <div v-if="showMoreAdd" class="grid gap-2">
         <div class="grid grid-cols-2 gap-2">
-          <select v-model="form.category" class="input" :aria-label="t('ui.add.category')">
-            <option v-for="c in CATEGORIES" :key="c" :value="c" :disabled="!allowedCategories.includes(c)">{{ t(`ui.category.${c}`) }}</option>
+          <select v-model="form.kind" class="input" :aria-label="t('ui.add.category')">
+            <option v-for="c in KINDS" :key="c" :value="c" :disabled="!allowedKinds.includes(c)">{{ t(`ui.kind.${c}`) }}</option>
           </select>
           <input v-model="form.date" type="date" class="input" :min="today" :aria-label="t('ui.add.date')" />
         </div>
@@ -257,22 +253,22 @@ async function submitAdd() {
       <button
         class="btn btn-soft !min-h-11 !px-4 text-xs"
         type="button"
-        @click="dispatch({ source: 'human', type: 'scope_cleared' })"
+        @click="resetScreen()"
       >
         {{ t('ui.scope.showAll') }}
       </button>
     </div>
 
-    <div v-for="g in groups" :key="g.category" :class="{ 'opacity-50': !g.allowed }">
+    <div v-for="g in groups" :key="g.kind" :class="{ 'opacity-50': !g.allowed }">
       <div class="mb-1 flex items-center justify-between gap-2">
-        <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t(`ui.category.${g.category}`) }}</h3>
+        <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ t(`ui.kind.${g.kind}`) }}</h3>
         <button
           v-if="g.allowed"
           class="flex size-8 items-center justify-center rounded-full bg-slate-100 text-base font-bold text-slate-600 transition hover:bg-indigo-100 hover:text-indigo-700 dark:bg-slate-700 dark:text-slate-200"
           type="button"
-          :aria-label="t('ui.checklist.addTo', { section: t(`ui.category.${g.category}`) })"
-          :title="t('ui.checklist.addTo', { section: t(`ui.category.${g.category}`) })"
-          @click="openAddFor(g.category)"
+          :aria-label="t('ui.checklist.addTo', { section: t(`ui.kind.${g.kind}`) })"
+          :title="t('ui.checklist.addTo', { section: t(`ui.kind.${g.kind}`) })"
+          @click="openAddFor(g.kind)"
         >
           +
         </button>
@@ -284,11 +280,10 @@ async function submitAdd() {
           v-for="item in g.items"
           :key="item.id"
           class="rounded-2xl border-l-8 bg-slate-50 p-2 pr-3 dark:bg-slate-900/40"
-          :class="{ 'ring-2 ring-amber-400': targetIds.has(item.id) }"
           :style="{ borderLeftColor: colorOf(item) }"
         >
-          <div v-if="editingItemId === item.id" class="space-y-2">
           <form
+            v-if="editingItemId === item.id"
             class="flex flex-wrap items-center gap-2 p-1"
             @submit.prevent="saveRename(item)"
             @keydown.esc="cancelRename"
@@ -297,15 +292,10 @@ async function submitAdd() {
             <button class="btn btn-primary !min-h-10 !px-3 text-xs" type="submit" :disabled="editBusy || !editTitle.trim()">
               {{ t('ui.save') }}
             </button>
-            <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="editMetaId = editMetaId === item.id ? null : item.id">
-              {{ t('ui.item.editDetails') }}
-            </button>
             <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="cancelRename">
               {{ t('ui.cancel') }}
             </button>
           </form>
-          <ItemMetaEditor v-if="editMetaId === item.id" :item="item" @saved="cancelRename" @cancel="editMetaId = null" />
-          </div>
           <div v-else class="flex items-center gap-2 sm:gap-3">
             <button
               class="flex size-11 shrink-0 items-center justify-center rounded-full border-2 text-xl transition"
@@ -316,7 +306,7 @@ async function submitAdd() {
             >
               <span v-if="item.status === 'done'">✓</span>
             </button>
-            <button class="min-w-0 flex-1 py-1 text-left" type="button" @click="openTaskBook(item.id, 'day')">
+            <button class="min-w-0 flex-1 py-1 text-left" type="button" @click="openTaskBook(item.id)">
               <p class="truncate font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
                 {{ item.topicOrSection }}
               </p>
@@ -358,7 +348,7 @@ async function submitAdd() {
       </TransitionGroup>
     </div>
 
-    <button v-if="hasPending" class="btn btn-soft w-full" @click="dispatch({ source: 'human', type: 'didnt_finish_clicked' })">
+    <button v-if="hasPending" class="btn btn-soft w-full" @click="didntFinish()">
       {{ t('ui.checklist.didntFinish') }}
     </button>
 
@@ -368,7 +358,7 @@ async function submitAdd() {
         <li v-for="item in catchUp" :key="item.id" class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-900/40">
           <span class="size-3 shrink-0 rounded-full" :style="{ background: colorOf(item) }" />
           <span class="min-w-0 flex-1 truncate text-sm">{{ item.subject }}: {{ item.topicOrSection }}</span>
-          <template v-if="item.category !== 'homework'">
+          <template v-if="item.kind !== 'revision'">
             <button v-if="suggestion(item)" class="btn btn-primary !min-h-11 !px-3 text-xs" @click="moveItem(item, suggestion(item)!)">
               {{ t('ui.catchup.reschedule', { date: formatDate(suggestion(item)!) }) }}
             </button>

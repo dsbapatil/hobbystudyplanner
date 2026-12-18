@@ -15,9 +15,7 @@ All paths relative to `study-planner/`.
    - type in `shared/types/planner.ts`
    - mapper and selects in `server/utils/db.ts` (`loadSnapshot`, `loadItem`); DATE columns as `::text`
    - inserts, updates and `RETURNING` in `server/utils/mutations.ts`
-   - for study items also `server/api/exams/confirm.post.ts`
    - `fingerprint` in `shared/utils/engine.ts` if scheduling depends on the field
 7. Run `npm test` and `npx vue-tsc -b --noEmit`.
 8. STOP before touching the database. `npm run db:migrate` uses `DATABASE_URL` from `.env`, which is the real database. Show the user the SQL and run it only after their explicit yes. Never run `db:reset` or `db:reset-legacy` unless the user asks for exactly that.
 9. Order of release: migrate first, then deploy the code that uses the change. Tell the user if a migrate is pending.
-10. If the schema changed an entity, update `docs/code-map.md`.

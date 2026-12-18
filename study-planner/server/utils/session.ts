@@ -1,3 +1,4 @@
+import { ApiError } from './api'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { H3Event } from 'h3'
 

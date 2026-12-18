@@ -1,7 +1,5 @@
 import type { ScheduleSnapshot } from '../../../shared/types/planner'
 import { checkPlacement } from '../../../shared/utils/rules'
-import { validateMoves } from '../../../shared/utils/reshuffle'
-import { sanitizeDraft } from '../../../shared/utils/surface'
 import type { AgentResult } from '../types'
 
 /**
@@ -10,32 +8,9 @@ import type { AgentResult } from '../types'
  */
 export function checkProposalRules(snapshot: ScheduleSnapshot, result: Pick<AgentResult, 'reply' | 'proposedItem'>): string[] {
   const problems: string[] = []
-  const { payload } = result.reply
-
-  if (payload?.syllabusDraft) {
-    const draft = payload.syllabusDraft
-    if (draft.examDate <= snapshot.today) problems.push('exam date is not after today')
-    const clean = sanitizeDraft(draft, snapshot)
-    draft.items.forEach((it, i) => {
-      if (it.scheduledDate && clean.items[i]?.scheduledDate !== it.scheduledDate) problems.push(`draft item "${it.topicOrSection}" on ${it.scheduledDate} breaks deadline/day-type rules`)
-    })
-  }
-
-  if (payload?.reshuffleOptions) {
-    for (const opt of payload.reshuffleOptions) {
-      const { invalid } = validateMoves(opt.moves, snapshot)
-      for (const bad of invalid) problems.push(`option ${opt.id}: invalid move for item ${bad.move.itemId}`)
-      for (const m of opt.moves) {
-        const it = snapshot.items.find((i) => i.id === m.itemId)
-        if (!it) problems.push(`option ${opt.id}: unknown item ${m.itemId}`)
-        else if (it.category !== 'exam_prep') problems.push(`option ${opt.id}: moves a ${it.category} item (${it.id})`)
-      }
-    }
-  }
-
   const pi = result.proposedItem
   if (pi) {
-    const check = checkPlacement({ category: pi.category, examId: pi.examId }, pi.date, snapshot)
+    const check = checkPlacement({ kind: pi.kind, examId: pi.examId, language: pi.language, subject: pi.subject }, pi.date, snapshot)
     if (!check.ok) problems.push(`proposed item breaks rule: ${check.error}`)
   }
   return problems

@@ -1,4 +1,4 @@
-import type { IsoDate, ItemCategory, ScheduleSnapshot } from '../types/planner'
+import type { IsoDate, ScheduleSnapshot, TaskKind } from '../types/planner'
 import { taskType, type TaskType } from './workload'
 
 /**
@@ -13,14 +13,14 @@ export interface DayTask {
   id?: number
   subject: string
   topic: string
-  category: ItemCategory
+  kind: TaskKind
 }
 
 /** A pending task that is (or would be) on the day. */
 export interface Occupant {
   id: number
   subject: string
-  category: ItemCategory
+  kind: TaskKind
   type: TaskType
 }
 
@@ -32,7 +32,7 @@ export interface Company {
   own: boolean
   /** The day already has a full session (2 topics) of the same subject, so another topic belongs on another day. */
   crowded: boolean
-  /** How many vocab practices of the same subject are on the day, when the task is vocab practice itself. */
+  /** How many vocab practices are already on the day, when the task is vocab practice itself. */
   vocabClash: number
   /** A revision session is on the day: that day belongs to its subject. */
   revisionDay: 'own' | 'other' | null
@@ -54,8 +54,8 @@ export const TOPICS_PER_SESSION = 2
 
 const norm = (subject: string) => subject.trim().toLowerCase()
 
-export function occupant(i: { id: number; subject: string; category: ItemCategory; topicOrSection: string }): Occupant {
-  return { id: i.id, subject: norm(i.subject), category: i.category, type: taskType(i.topicOrSection) }
+export function occupant(i: { id: number; subject: string; kind: TaskKind }): Occupant {
+  return { id: i.id, subject: norm(i.subject), kind: i.kind, type: taskType(i.kind) }
 }
 
 export function occupantsOn(date: IsoDate, snapshot: ScheduleSnapshot): Occupant[] {
@@ -64,21 +64,21 @@ export function occupantsOn(date: IsoDate, snapshot: ScheduleSnapshot): Occupant
 
 export function companyFor(task: DayTask, occupants: readonly Occupant[]): Company {
   const subject = norm(task.subject)
-  const type = taskType(task.topic)
   const out: Company = { mixed: false, own: false, crowded: false, vocabClash: 0, revisionDay: null }
   let ownTopics = 0
   for (const o of occupants) {
     if (task.id != null && o.id === task.id) continue
-    if (type === 'vocab' && o.type === 'vocab' && o.subject === subject) out.vocabClash++
-    if (task.category !== 'exam_prep' || o.category !== 'exam_prep' || o.type === 'vocab') continue
-    if (o.type === 'revision' && type !== 'vocab' && out.revisionDay !== 'other') out.revisionDay = o.subject === subject ? 'own' : 'other'
-    if (type === 'vocab') continue
+    if (task.kind === 'vocab' && o.kind === 'vocab') out.vocabClash++
+    if (o.kind === 'revision' && task.kind === 'exam_prep' && out.revisionDay !== 'other') {
+      out.revisionDay = o.subject === subject ? 'own' : 'other'
+    }
+    if (task.kind !== 'exam_prep' || o.kind !== 'exam_prep') continue
     if (o.subject === subject) {
       out.own = true
-      if (o.type === 'topic') ownTopics++
+      ownTopics++
     } else out.mixed = true
   }
-  out.crowded = type === 'topic' && ownTopics >= TOPICS_PER_SESSION
+  out.crowded = task.kind === 'exam_prep' && ownTopics >= TOPICS_PER_SESSION
   return out
 }
 

@@ -1,3 +1,4 @@
+import { ApiError } from './api'
 
 /**
  * Checks `pin` against a profile's stored hash with the shared lockout counters

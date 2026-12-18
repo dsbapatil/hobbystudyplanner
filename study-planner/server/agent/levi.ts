@@ -1,5 +1,5 @@
 /**
- * Levi on the agent harness (server/harness). Same input and result as `runAgent` in loop.ts,
+ * Levi on the agent harness (server/harness). Same input and result as the old `runAgent` (removed),
  * so evals and the copilot route can use either.
  */
 import type { Content } from '@google/genai'
@@ -12,14 +12,13 @@ import { classifyGeminiError, createGeminiClient, describeGeminiError, type Agen
 import { AGENT_MODEL, MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
 import { buildContextText } from './context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from './guardrails'
-import { extractReplyText } from './loop'
 import { buildSystemPrompt, PROMPT_VERSION } from './prompts/system'
+import type { Screen } from '../../shared/ui/components'
 import { AGENT_SKILLS, isCheckinMessage } from './skills'
 import { TOOLS, executeTool, type FunctionDeclarationLike } from './tools'
 import {
   agentReplySchema,
   type AgentProgress,
-  type AgentReply,
   type AgentResult,
   type ApplyOption,
   type AgentRunInput,
@@ -28,6 +27,23 @@ import {
   type ReportedIssue,
   type ToolContext
 } from './types'
+
+/** Extracts plain reply text from the model's final message (tolerates accidental JSON wrapper). */
+export function extractReplyText(raw: string): string | undefined {
+  const text = raw.trim()
+  if (!text) return undefined
+  if (text.startsWith('{') && text.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(text) as { replyText?: unknown; text?: unknown }
+      if (typeof parsed.replyText === 'string' && parsed.replyText.trim()) return parsed.replyText.trim()
+      if (typeof parsed.text === 'string' && parsed.text.trim()) return parsed.text.trim()
+      return undefined
+    } catch {
+      return undefined
+    }
+  }
+  return text
+}
 
 export interface LeviInput extends AgentRunInput {
   /** Persistent chat session. Without it, the turn runs in memory, seeded with `history`. */
@@ -63,7 +79,7 @@ const DEFAULT_PROPOSAL_REPLY: Record<Locale, string> = {
 }
 
 /** Pure read-only tools: identical calls within one turn return the cached result. */
-const MEMOIZABLE = new Set(['get_schedule', 'get_exams', 'get_progress', 'get_item_notes'])
+const MEMOIZABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topic_notes', 'get_setup'])
 
 /** Tools of the harness itself that are not interesting in Levi's tool log. */
 const HIDDEN_TOOLS = new Set(['update_state', 'read_tool_result'])
@@ -131,6 +147,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const memoryOps: MemoryOp[] = []
   let proposal: Proposal | undefined
   let applyOption: ApplyOption | undefined
+  let screen: Screen | undefined
   let reportedIssue: ReportedIssue | undefined
   let callsThisStep = 0
   let finishReason: string | undefined
@@ -154,7 +171,12 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
         memoryOps.push(outcome.memoryOp)
       }
       reportedIssue ??= outcome.issue
+      if (t.name === 'show_screen' && !outcome.ok) {
+        const msg = typeof outcome.result.message === 'string' ? outcome.result.message : 'invalid screen'
+        reportedIssue ??= { category: 'wrong_or_bad_plan', severity: 1, summary: `show_screen rejected: ${msg.slice(0, 200)}` }
+      }
       if (outcome.applyOption) applyOption = outcome.applyOption
+      if (outcome.screen) screen = outcome.screen
       if (outcome.proposal) {
         // A new card replaces the one the student said yes to.
         proposal = outcome.proposal
@@ -248,16 +270,11 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
 
     const uiFromProposal = safe?.proposedItem
       ? { view: 'calendar' as const, focusDate: safe.proposedItem.date }
-      : safe?.targetMode
-        ? { view: 'calendar' as const }
-        : undefined
-    const targetMode = safe?.targetMode
+      : undefined
     const guarded = applyOutputGuardrails(
       {
         replyText,
         intent: safe?.intent ?? 'chat_only',
-        ...(targetMode ? { targetMode } : {}),
-        ...(safe?.payload ? { payload: safe.payload } : {}),
         ...(uiFromProposal ? { uiAction: uiFromProposal } : {})
       },
       { locale, hasProposal: Boolean(safe) }
@@ -275,6 +292,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       ...(safe?.proposedChanges ? { proposedChanges: safe.proposedChanges } : {}),
       ...(safe?.proposeParams ? { proposeParams: safe.proposeParams } : {}),
       ...(applyOption ? { applyOption } : {}),
+      ...(screen ? { screen } : {}),
       aiUnavailable: false
     }
   }

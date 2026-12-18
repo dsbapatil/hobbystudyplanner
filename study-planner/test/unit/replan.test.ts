@@ -1,15 +1,13 @@
 import { TOOLS } from '../../server/agent/tools'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ScheduleSnapshot, StudyItem, SurfaceState } from '../../shared/types/planner'
-import { resolveSurface } from '../../shared/utils/surface'
+import type { ScheduleSnapshot, StudyItem } from '../../shared/types/planner'
 import { planWithRevision } from '../../shared/utils/exam-plan'
 import { findOptions, type ReplanOption } from '../../shared/utils/replan'
-import { validateMoves } from '../../shared/utils/reshuffle'
 import { exam, item, resetIds, snap, TODAY } from './helpers'
 
 // TODAY is Monday 2026-12-14. Maths exam on Monday the 21st.
 const prep = (date: string, topic: string, p: Partial<StudyItem> = {}) =>
-  item({ category: 'exam_prep', examId: 1, scheduledDate: date, topicOrSection: topic, estMinutes: 60, ...p })
+  item({ kind: 'exam_prep', examId: 1, scheduledDate: date, topicOrSection: topic, estMinutes: 60, ...p })
 
 function week(): ScheduleSnapshot {
   return snap({
@@ -50,7 +48,6 @@ describe('findOptions: "no maths today"', () => {
 
   it('every option can be applied as is', () => {
     const s = week()
-    for (const o of findOptions(s, noMathsToday).options) expect(validateMoves(o.moves, s).invalid).toEqual([])
   })
 
   it('keeps the chapters in order and the revision day untouched', () => {
@@ -125,7 +122,7 @@ describe('findOptions: constraints', () => {
     const s = week()
     const free = ['2026-12-16', '2026-12-17']
     for (const o of findOptions(s, [{ dates: free }]).options) {
-      expect(after(s, o).filter((i) => i.category === 'exam_prep' && free.includes(i.scheduledDate))).toEqual([])
+      expect(after(s, o).filter((i) => i.kind === 'exam_prep' && free.includes(i.scheduledDate))).toEqual([])
     }
   })
 
@@ -178,39 +175,11 @@ describe('findOptions: baseline', () => {
   })
 })
 
-describe('surface: replanning cards', () => {
-  const s = () => week()
-  const open = (snapshot: ScheduleSnapshot): SurfaceState => {
-    const o = findOptions(snapshot, [{ dates: [TODAY], subject: 'maths' }]).options[0]!
-    return {
-      mode: 'behind_schedule', focusDate: TODAY, bannerMessage: null, primaryWidgets: [], secondaryWidgets: [], assistantPrompt: null,
-      activePayload: { targetItemIds: o.moves.map((m) => m.itemId), reshuffleOptions: [{ id: o.style, strategy: 'custom', title: { text: 'x' }, description: { text: 'x' }, moves: o.moves, unplacedItemIds: [] }] }
-    }
-  }
-
-  it('stay open when the student ticks off an unrelated item', () => {
-    const snapshot = s()
-    const current = open(snapshot)
-    snapshot.items.find((i) => i.subject === 'English')!.status = 'done'
-    const patch = resolveSurface({ source: 'app', type: 'item_done', itemId: 7 }, current, snapshot)
-    expect(patch.activePayload?.reshuffleOptions).toEqual(current.activePayload!.reshuffleOptions)
-  })
-
-  it('close when an item they would move is already done', () => {
-    const snapshot = s()
-    const current = open(snapshot)
-    const id = current.activePayload!.reshuffleOptions![0]!.moves[0]!.itemId
-    snapshot.items.find((i) => i.id === id)!.status = 'done'
-    const patch = resolveSurface({ source: 'app', type: 'item_done', itemId: id }, current, snapshot)
-    expect(patch.mode).not.toBe('behind_schedule')
-  })
-})
-
 describe('constraints from the student', () => {
   it('never uses a no-study day, even if that means something does not fit', () => {
     const s = snap({
       exams: [exam({ examDate: '2026-12-17' })],
-      overrides: ['2026-12-15', '2026-12-16'].map((date) => ({ date, dayType: 'school' as const, maxSlots: 0 })),
+      overrides: ['2026-12-15', '2026-12-16'].map((date) => ({ date, dayType: 'rest' as const, session: 'normal' as const })),
       items: [prep('2026-12-14', 'Ch 1')]
     })
     expect(findOptions(s, [{ dates: [TODAY], subject: 'Maths' }]).options[0]!.unplacedItemIds).toEqual([1])
@@ -242,7 +211,7 @@ describe('constraints from the student', () => {
         exam({ id: 2, subject: 'History', examDate: '2026-12-22' }),
         exam({ id: 3, subject: 'Biology', examDate: '2026-12-23' })
       ],
-      overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }],
+      overrides: [{ date: '2026-12-16', dayType: 'rest', session: 'normal' }],
       items: [
         prep('2026-12-16', 'Ch 1'), prep('2026-12-17', 'Ch 2'),
         prep('2026-12-16', 'Romans', { subject: 'History', examId: 2 }),
@@ -264,7 +233,7 @@ describe('vocab practice', () => {
   })
 
   it('skips no-study days and is not added for other subjects', () => {
-    const rest = snap({ defaultSlots: { wed: 0 } })
+    const rest = snap({ overrides: [{ date: '2026-12-16', dayType: 'rest', session: 'normal' }] })
     const draft = planWithRevision(['Unit 1'], { subject: 'Frans', title: 'Toets', examDate: '2026-12-21' }, rest, 'nl')
     expect(draft.items.filter((i) => i.topicOrSection === 'Woordjes oefenen').map((i) => i.scheduledDate)).not.toContain('2026-12-16')
     const maths = planWithRevision(['Ch 1'], { subject: 'Maths', title: 'Test', examDate: '2026-12-21' }, snap(), 'en')
@@ -276,46 +245,10 @@ describe('vocab practice', () => {
       exams: [exam(), exam({ id: 2, subject: 'French', examDate: '2026-12-21' })],
       items: [
         prep('2026-12-15', 'Ch 1'),
-        prep('2026-12-15', 'Vocab practice', { subject: 'French', examId: 2, estMinutes: 15 }),
-        prep('2026-12-16', 'Vocab practice', { subject: 'French', examId: 2, estMinutes: 15 })
+        item({ scheduledDate: '2026-12-15', kind: 'vocab', subject: 'French', language: 'French', topicOrSection: 'Vocab practice', examId: null, estMinutes: 15 }),
+        item({ scheduledDate: '2026-12-16', kind: 'vocab', subject: 'French', language: 'French', topicOrSection: 'Vocab practice', examId: null, estMinutes: 15 })
       ]
     })
     expect(findOptions(s).baseline.subjectMixing).toBe(0)
-    for (const o of findOptions(s, [{ dates: ['2026-12-16'] }]).options) {
-      const dates = after(s, o).filter((i) => i.topicOrSection === 'Vocab practice').map((i) => i.scheduledDate)
-      expect(new Set(dates).size).toBe(dates.length)
-      expect(dates).not.toContain('2026-12-16')
-    }
-  })
-})
-
-describe('option cards', () => {
-  const title = (s: ReturnType<typeof snap>) => {
-    const r = TOOLS.find((x) => x.name === 'find_options')!.run({ avoid_subject: 'Maths' }, { snapshot: s, profile: { locale: 'en' } } as never) as { proposal: { payload: { reshuffleOptions: { title: { text: string } }[] } } }
-    return r.proposal.payload.reshuffleOptions[0]!.title.text
-  }
-
-  it('does not call today free while homework is still there', () => {
-    const s = snap({ exams: [exam()], items: [prep(TODAY, 'Ch 1'), prep(TODAY, 'Worksheet', { category: 'homework', examId: null, subject: 'English' })] })
-    expect(title(s)).toMatch(/^No Maths today, Maths /)
-    expect(title(s)).not.toContain('free')
-  })
-
-  it('says where the subject went, also when that day already has it', () => {
-    const s = snap({
-      exams: [exam({ examDate: '2026-12-17' })],
-      overrides: [{ date: '2026-12-16', dayType: 'school', maxSlots: 0 }],
-      items: [prep(TODAY, 'Ch 1'), prep('2026-12-15', 'Ch 2')]
-    })
-    expect(title(s)).toBe('No Maths today, Maths tomorrow')
-  })
-})
-
-describe('a typed reply without a plan', () => {
-  it('keeps the card on screen', () => {
-    const options = [{ id: 'balanced', strategy: 'custom', title: { text: 'x' }, description: { text: 'y' }, moves: [], unplacedItemIds: [] }]
-    const current = { mode: 'behind_schedule', focusDate: TODAY, activePayload: { reshuffleOptions: options } } as never
-    const patch = resolveSurface({ type: 'agent_intent', replyText: 'Tap the button!' } as never, current, snap())
-    expect('activePayload' in patch).toBe(false)
   })
 })

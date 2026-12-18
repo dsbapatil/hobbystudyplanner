@@ -33,7 +33,7 @@ export function examInsights(snapshot: ScheduleSnapshot): ExamInsight[] {
     .sort((a, b) => a.examDate.localeCompare(b.examDate) || a.id - b.id)
 
   return exams.map((e) => {
-    const prep = snapshot.items.filter((i) => i.examId === e.id && i.category === 'exam_prep')
+    const prep = snapshot.items.filter((i) => i.examId === e.id && (i.kind === 'exam_prep' || i.kind === 'revision'))
     const notDone = prep.filter((i) => i.status !== 'done')
     const daysLeft = daysBetween(today, e.examDate)
     let free = 0

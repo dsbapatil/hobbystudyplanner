@@ -1,9 +1,9 @@
-import type { ItemMove, IsoDate, ProposedChange, ScheduleSnapshot, StudyItem, SyllabusDraft, UiText } from '../types/planner'
+import type { IsoDate, ProposedChange, ScheduleSnapshot, StudyItem, SyllabusDraft, UiText } from '../types/planner'
 import { breaksNeverRule } from './agenda'
 import { evaluateRules } from './agenda-rules'
 import { resolveItemPatch } from './changes'
 import type { AgendaOption, AgendaWarning, ProposeResult } from './engine'
-import { sanitizeDraft } from './surface'
+import { sanitizeDraft } from './exam-plan'
 import { clampItemMinutes, DEFAULT_ITEM_MINUTES } from './workload'
 
 /**
@@ -21,7 +21,7 @@ const key = (changes: readonly ProposedChange[]) => JSON.stringify(changes.map((
 export function pickSilentOption(requested: readonly ProposedChange[], result: ProposeResult): AgendaOption | null {
   const best = result.options[0]
   if (!best || result.assessment.status !== 'clean') return null
-  if (!best.recommended || best.needsOverride || best.warnings.length > 0) return null
+  if (!best.recommended || best.warnings.length > 0) return null
   return key(best.changes) === key(requested) ? best : null
 }
 
@@ -36,27 +36,14 @@ function neverConflicts(placedIds: readonly number[], after: ScheduleSnapshot): 
   const texts = new Map<string, UiText>()
   for (const id of placedIds) {
     const item = after.items.find((i) => i.id === id)
-    if (!item || item.status !== 'pending' || item.category === 'homework' || !breaksNeverRule(item, after)) continue
+    if (!item || item.status !== 'pending' || item.kind === 'homework' || !breaksNeverRule(item, after)) continue
     itemIds.push(id)
-    const task = { id: item.id, subject: item.subject, topic: item.topicOrSection, category: item.category, minutes: item.estMinutes, date: item.scheduledDate, examId: item.examId }
+    const task = { id: item.id, subject: item.subject, topic: item.topicOrSection, kind: item.kind, minutes: item.estMinutes, date: item.scheduledDate, examId: item.examId }
     for (const rule of evaluateRules(task, item.scheduledDate, after, after.rules ?? []).never) {
       texts.set(rule.remark, rule.remark ? { text: rule.remark } : { key: 'error.student_rule' })
     }
   }
   return { itemIds, warnings: [...texts.values()].map((text) => ({ code: 'student_rule', text })) }
-}
-
-/** Never-rule conflicts of applying a catch-up (reshuffle) option. */
-export function checkReshuffleRules(moves: readonly ItemMove[], snapshot: ScheduleSnapshot): BatchCheck {
-  const byId = new Map(moves.map((m) => [m.itemId, m]))
-  const after: ScheduleSnapshot = {
-    ...snapshot,
-    items: snapshot.items.map((i) => {
-      const m = byId.get(i.id)
-      return m ? { ...i, status: m.newStatus, scheduledDate: m.newDate ?? i.scheduledDate } : i
-    })
-  }
-  return neverConflicts([...byId.keys()], after)
 }
 
 export interface ExamPlanInput extends SyllabusDraft {
@@ -80,12 +67,12 @@ export function checkExamPlanRules(plan: ExamPlanInput, snapshot: ScheduleSnapsh
   const moves: { id: number; date: IsoDate }[] = []
   for (const m of plan.moves ?? []) {
     const item = snapshot.items.find((i) => i.id === m.itemId)
-    if (!item || item.category !== 'exam_prep' || item.status !== 'pending') continue
+    if (!item || item.kind !== 'exam_prep' || item.status !== 'pending') continue
     if (resolveItemPatch(item, { scheduledDate: m.toDate }, snapshot).ok) moves.push({ id: item.id, date: m.toDate })
   }
 
   const examId = Math.min(0, ...snapshot.exams.map((e) => e.id)) - 1
-  const created: StudyItem[] = kept.map((k, n) => ({ id: -(n + 1), scheduledDate: k.scheduledDate, subject: plan.subject, category: 'exam_prep', topicOrSection: k.topicOrSection, status: 'pending', examId, notes: '', estMinutes: k.estMinutes }))
+  const created: StudyItem[] = kept.map((k, n) => ({ id: -(n + 1), scheduledDate: k.scheduledDate, subject: plan.subject, kind: 'exam_prep', topicOrSection: k.topicOrSection, status: 'pending', examId, notes: '', estMinutes: k.estMinutes }))
   const moved = new Map(moves.map((m) => [m.id, m.date]))
   const after: ScheduleSnapshot = {
     ...snapshot,

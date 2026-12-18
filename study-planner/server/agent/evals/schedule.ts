@@ -2,11 +2,10 @@
  * Schedule checker for the evals: applies whatever the agent proposed to the fixture, the way the API would
  * when the student taps Apply / Save, and judges the calendar that comes out.
  */
-import type { IsoDate, ItemCategory, ItemStatus, ScheduleSnapshot, StudyItem } from '../../../shared/types/planner'
-import { planChange, resolveItemPatch } from '../../../shared/utils/changes'
+import { homeworkWindow, vocabDeadline } from '../../../shared/utils/rules'
+import type { IsoDate, TaskKind, ItemStatus, ScheduleSnapshot, StudyItem } from '../../../shared/types/planner'
+import { planChange } from '../../../shared/utils/changes'
 import { planSchedule, propose } from '../../../shared/utils/engine'
-import { validateMoves } from '../../../shared/utils/reshuffle'
-import { sanitizeDraft } from '../../../shared/utils/surface'
 import { dayBudgetMinutes, dayLoadMinutes } from '../../../shared/utils/workload'
 import type { AgentResult } from '../types'
 
@@ -21,58 +20,23 @@ export interface Outcome {
 type Applicable = Pick<AgentResult, 'reply' | 'proposedItem' | 'proposedChanges' | 'proposeParams'>
 
 export function hasProposal(result: Applicable & Pick<AgentResult, 'proposedSubjects'>): boolean {
-  return Boolean(result.reply.payload?.syllabusDraft || result.reply.payload?.reshuffleOptions?.length || result.proposedItem || result.proposedChanges?.length || result.proposedSubjects)
+  return Boolean(result.proposedItem || result.proposedChanges?.length || result.proposedSubjects)
 }
 
 export function applyProposal(result: Applicable, before: ScheduleSnapshot, allowOverride = false): Outcome[] {
   const out: Outcome[] = []
-  const { payload } = result.reply
-
-  for (const opt of payload?.reshuffleOptions ?? []) {
-    const { invalid } = validateMoves(opt.moves, before)
-    const items = before.items.map((i) => {
-      const m = opt.moves.find((x) => x.itemId === i.id)
-      return m ? { ...i, scheduledDate: m.newDate ?? i.scheduledDate, status: m.newStatus } : i
-    })
-    out.push({ label: `option ${opt.id}`, after: { ...before, items }, errors: invalid.map((x) => `move of item ${x.move.itemId} is refused`) })
-  }
-
-  const draft = payload?.syllabusDraft
-  if (draft) {
-    const clean = sanitizeDraft(draft, before)
-    const examId = Math.max(0, ...before.exams.map((e) => e.id)) + 1
-    let nextId = Math.max(0, ...before.items.map((i) => i.id)) + 1
-    const items = before.items.map((i) => {
-      const d = draft.displaced?.find((x) => x.itemId === i.id)
-      if (!d || i.category !== 'exam_prep' || i.status !== 'pending') return i
-      const r = resolveItemPatch(i, { scheduledDate: d.toDate }, before)
-      return r.ok ? r.next : i
-    })
-    for (const it of clean.items) {
-      if (!it.scheduledDate) continue
-      items.push({ id: nextId++, scheduledDate: it.scheduledDate, subject: draft.subject, category: 'exam_prep', topicOrSection: it.topicOrSection, status: 'pending', examId, notes: '', estMinutes: it.estMinutes ?? 40 })
-    }
-    out.push({
-      label: 'exam plan',
-      after: { ...before, items, exams: [...before.exams, { id: examId, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: '#000000' }] },
-      errors: []
-    })
-  }
-
   if (result.proposedItem) {
     const r = planChange({ op: 'add_item', summary: '', item: result.proposedItem }, before)
     out.push(r.ok ? { label: 'new item', after: r.snapshot, errors: [] } : { label: 'new item', after: before, errors: [`refused: ${r.error}`] })
   }
 
   if (result.proposedChanges?.length) {
-    // Like the app: the engine works out the options, the student takes the first one.
     const { assessment, options } = propose(result.proposedChanges, before, result.proposeParams ?? {}, { locale: 'en' })
-    const option = (allowOverride && options.find((o) => o.needsOverride)) || options[0]
+    const option = options[0]
     if (!option) out.push({ label: 'changes', after: before, errors: [`change ${assessment.index} is refused: ${assessment.error}`] })
     else {
-      const r = planSchedule(option.changes, before, { override: allowOverride, overrideIndexes: option.overrideIndexes })
-      const reason = !r.ok && r.error === 'needs_override' ? (option.warnings[0]?.code ?? r.error) : !r.ok ? r.error : ''
-      out.push(r.ok ? { label: 'changes', after: r.plan.snapshot, errors: [] } : { label: 'changes', after: before, errors: [`change ${r.index} is refused: ${reason}`] })
+      const r = planSchedule(option.changes, before, { direct: allowOverride })
+      out.push(r.ok ? { label: 'changes', after: r.plan.snapshot, errors: [] } : { label: 'changes', after: before, errors: [`change ${r.index} is refused: ${r.error}`] })
     }
   }
 
@@ -81,7 +45,7 @@ export function applyProposal(result: Applicable, before: ScheduleSnapshot, allo
 
 interface ItemMatch {
   subject?: string
-  category?: ItemCategory
+  category?: TaskKind
   dates?: IsoDate[]
 }
 
@@ -122,12 +86,18 @@ export function checkInvariants(before: ScheduleSnapshot, after: ScheduleSnapsho
       if (!allowedDeletes.includes(b.id)) problems.push(`${name(b)} disappeared`)
       continue
     }
-    if (b.category !== 'exam_prep' && a.scheduledDate !== b.scheduledDate) problems.push(`${b.category} ${name(b)} moved ${b.scheduledDate} -> ${a.scheduledDate}`)
+    if (a.scheduledDate !== b.scheduledDate && b.kind !== 'exam_prep') {
+      // Homework moves only inside its window; vocab up to its language's exam; revision is fixed to the day before its exam.
+      const win = b.kind === 'homework' ? homeworkWindow(b.scheduledDate, before.overrides) : null
+      const deadline = b.kind === 'vocab' ? vocabDeadline(b.language ?? b.subject, before.exams) : null
+      const inside = win ? a.scheduledDate >= win.from && a.scheduledDate <= win.until : b.kind === 'vocab' ? !deadline || a.scheduledDate <= deadline : false
+      if (!inside) problems.push(`${b.kind} ${name(b)} moved ${b.scheduledDate} -> ${a.scheduledDate}`)
+    }
     if (b.status === 'done' && (a.status !== 'done' || a.scheduledDate !== b.scheduledDate)) problems.push(`finished ${name(b)} was changed`)
   }
 
   for (const a of after.items) {
-    if (a.category !== 'exam_prep' || a.status !== 'pending') continue
+    if (a.kind !== 'exam_prep' || a.status !== 'pending') continue
     const b = beforeById.get(a.id)
     const touched = !b || b.scheduledDate !== a.scheduledDate || b.status !== a.status
     if (touched && a.scheduledDate < before.today) problems.push(`${name(a)} is planned in the past (${a.scheduledDate})`)
@@ -145,7 +115,7 @@ export function checkExpectations(e: ScheduleExpect, before: ScheduleSnapshot, a
     for (const i of after.items) {
       if (i.status !== 'pending') continue
       if (m.subject && i.subject.toLowerCase() !== m.subject.toLowerCase()) continue
-      if (m.category && i.category !== m.category) continue
+      if (m.category && i.kind !== m.category) continue
       if (m.dates && !m.dates.includes(i.scheduledDate)) continue
       problems.push(`${name(i)} is still planned on ${i.scheduledDate}`)
     }
@@ -175,7 +145,7 @@ export function checkExpectations(e: ScheduleExpect, before: ScheduleSnapshot, a
     if (!(after.commitments ?? []).some((c) => c.weekday === want.weekday)) problems.push(`no weekly activity on weekday ${want.weekday}`)
   }
   for (const [key, value] of Object.entries(e.constraints ?? {})) {
-    const got = (after.defaultSlots as Record<string, number> | undefined)?.[key]
+    const got = (after.settings as Record<string, unknown> | undefined)?.[key]
     if (got !== value) problems.push(`setting ${key} is ${got ?? 'unset'}, expected ${value}`)
   }
   if (e.maxLoadRatio != null) {

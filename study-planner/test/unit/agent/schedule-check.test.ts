@@ -6,9 +6,9 @@ import { exam, item, snap } from './../helpers'
 const s = snap({
   exams: [exam({ id: 1, subject: 'Maths', examDate: '2026-12-22' })],
   items: [
-    item({ id: 1, category: 'homework', examId: null, scheduledDate: '2026-12-14' }),
-    item({ id: 2, category: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: '2026-12-14' }),
-    item({ id: 3, category: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: '2026-12-16' })
+    item({ id: 1, kind: 'homework', examId: null, scheduledDate: '2026-12-14' }),
+    item({ id: 2, kind: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: '2026-12-14' }),
+    item({ id: 3, kind: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: '2026-12-16' })
   ]
 })
 
@@ -29,16 +29,8 @@ describe('schedule checker', () => {
     expect(out).toMatch(/#3 .* changed but was not asked about/)
   })
 
-  it('judges every option card, not just the first', () => {
-    const card = (id: string, newDate: string) => ({ id, strategy: 'custom' as const, title: { text: '' }, description: { text: '' }, unplacedItemIds: [], moves: [{ itemId: 2, newDate, newStatus: 'pending' as const }] })
-    const result = { reply: { replyText: 'x', intent: 'reshuffle' as const, payload: { reshuffleOptions: [card('good', '2026-12-15'), card('bad', '2026-12-23')] } } }
-    const out = checkSchedule(result, s)
-    expect(out.every((p) => p.startsWith('[option bad]'))).toBe(true)
-    expect(out.join('|')).toMatch(/not before its test/)
-  })
-
   it('reports changes the API would refuse', () => {
-    expect(checkSchedule(changes(move(1, '2026-12-15')), s).join('|')).toMatch(/refused: homework_fixed/)
+    expect(checkSchedule(changes(move(1, '2026-12-15')), s).join('|')).toMatch(/refused: homework_window/)
   })
 
   it('judges a test that moves earlier with the knock-on moves of the engine', () => {
@@ -48,8 +40,10 @@ describe('schedule checker', () => {
     expect(after.items.filter((i) => i.examId === 1 && i.status === 'pending').every((i) => i.scheduledDate < '2026-12-15')).toBe(true)
   })
 
-  it('applies a rule-breaking proposal only for a case that expects an override', () => {
-    expect(checkSchedule(changes(move(1, '2026-12-15')), s, { needsOverride: true, items: [{ id: 1, date: '2026-12-15' }] })).toEqual([])
+  it('lets homework move inside its window (Friday to the weekend) but not past it', () => {
+    const fri = snap({ items: [item({ id: 1, kind: 'homework', examId: null, scheduledDate: '2026-12-18' })] })
+    expect(checkSchedule(changes(move(1, '2026-12-19')), fri, { items: [{ id: 1, date: '2026-12-19' }] })).toEqual([])
+    expect(checkSchedule(changes(move(1, '2026-12-21')), fri).join('|')).toMatch(/refused: homework_window/)
   })
 
   it('allows only the deletions the case expects', () => {
@@ -65,15 +59,9 @@ describe('schedule checker', () => {
     expect(checkSchedule(chat, s)).toEqual([])
   })
 
-  it('applies an exam plan draft as a new exam with its items', () => {
-    const [o] = applyProposal({ reply: { replyText: 'x', intent: 'plan_exam', payload: { syllabusDraft: { subject: 'History', title: 'T', examDate: '2026-12-21', items: [{ topicOrSection: 'a', scheduledDate: '2026-12-15' }] } } } }, s)
-    expect(o!.after.exams).toHaveLength(2)
-    expect(o!.after.items.at(-1)).toMatchObject({ subject: 'History', scheduledDate: '2026-12-15', examId: 2 })
-  })
-
   it('checks activities and overfull days', () => {
     expect(checkSchedule(changes({ op: 'add_commitment', summary: '', commitment: { name: 'Swim', minutes: 60, weekday: 2, date: null } }), s, { commitments: [{ weekday: 2 }] })).toEqual([])
-    const big = changes({ op: 'add_item', summary: '', item: { date: '2026-12-15', subject: 'Maths', category: 'exam_prep', topicOrSection: 'all', examId: 1, estMinutes: 240 } })
-    expect(checkSchedule(big, s, { maxLoadRatio: 1.5 }).join('|')).toMatch(/becomes too full/)
+    const big = changes({ op: 'add_item', summary: '', item: { date: '2026-12-15', subject: 'Maths', kind: 'exam_prep', topicOrSection: 'all', examId: 1, estMinutes: 240 } })
+    expect(checkSchedule(big, s, { maxLoadRatio: 0.5 }).join('|')).toMatch(/becomes too full/)
   })
 })

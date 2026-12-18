@@ -7,7 +7,8 @@ const LOCAL_KEYS = ['val.checkinDismissedDate', 'val.madeProgressIds', 'val.last
 
 export function usePlannerReset() {
   const snapshot = useState<unknown>('planner.snapshot', () => null)
-  const surface = useState<unknown>('planner.surface', () => null)
+  const home = useState<unknown>('planner.home', () => null)
+  const screen = useState<unknown>('planner.screen', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<unknown>('planner.profile', () => null)
   const today = useState<string>('planner.today', () => '')
@@ -21,17 +22,17 @@ export function usePlannerReset() {
   const checkinReply = useState<unknown>('planner.checkinReply', () => null)
   const checkinInFlight = useState<boolean>('planner.checkinInFlight', () => false)
   const chatEpoch = useState<number>('planner.chatEpoch', () => 0)
-  const activeTaskId = useState<number | null>('planner.activeTaskId', () => null)
-  const activeBookScope = useState<string>('planner.activeBookScope', () => 'subject')
   const madeProgressIds = useState<number[]>('planner.madeProgressIds', () => [])
-  const handCard = useState<unknown>('planner.handCard', () => null)
+  const activeProposal = useState<unknown>('planner.activeProposal', () => null)
+  const chatProposal = useState<unknown>('planner.chatProposal', () => null)
   const handBusy = useState<boolean>('planner.handBusy', () => false)
 
   return function resetPlannerState() {
     // Bump first so in-flight chat / check-in replies from the old profile are dropped.
     chatEpoch.value++
     snapshot.value = null
-    surface.value = null
+    home.value = null
+    screen.value = null
     streak.value = 0
     profile.value = null
     today.value = ''
@@ -44,10 +45,9 @@ export function usePlannerReset() {
     chatSessionId.value = null
     checkinReply.value = null
     checkinInFlight.value = false
-    activeTaskId.value = null
-    activeBookScope.value = 'subject'
     madeProgressIds.value = []
-    handCard.value = null
+    activeProposal.value = null
+    chatProposal.value = null
     handBusy.value = false
     if (import.meta.client) {
       for (const k of LOCAL_KEYS) {

@@ -16,7 +16,7 @@ const visible = computed(() => {
   // Exception: never prompt on vacation days.
   if (effectiveDayType(today.value, s.overrides) === 'vacation') return false
   const hasSchoolTasksToday = s.items.some(
-    (i) => i.scheduledDate === today.value && i.status !== 'spillover' && (i.category === 'homework' || i.category === 'next_day_prep')
+    (i) => i.scheduledDate === today.value && i.status !== 'spillover' && (i.kind === 'homework' || i.kind === 'vocab')
   )
   return !hasSchoolTasksToday
 })
@@ -60,7 +60,7 @@ async function saveAll() {
       .map((r) => ({
         scheduledDate: today.value,
         subject: r.subject.trim(),
-        category: 'homework' as const,
+        kind: 'homework' as const,
         topicOrSection: r.topic.trim()
       })),
     ...(showPrep.value
@@ -69,7 +69,7 @@ async function saveAll() {
           .map((r) => ({
             scheduledDate: today.value,
             subject: r.subject.trim(),
-            category: 'next_day_prep' as const,
+            kind: 'vocab' as const,
             topicOrSection: r.topic.trim()
           }))
       : [])

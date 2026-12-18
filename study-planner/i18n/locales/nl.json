@@ -1,51 +1,27 @@
 {
   "banner": {
     "dayComplete": "Dag klaar! Streak: {streak} op rij.",
-    "weekendMode": "Weekendmodus: huiswerk en voorbereiding voor morgen zijn verborgen. Je taken zijn voor toetsen.",
     "vacationMode": "Vakantiemodus: geen voorbereiding voor morgen. Huiswerk en leren voor toetsen kan gewoon.",
     "behind": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben.",
     "behindExam": "Er zijn nog een paar onderwerpen ({count}) van eerder die een nieuwe plek nodig hebben. Je volgende toets is {examSubject} op {examDate}.",
-    "allCaughtUp": "Helemaal bij! Top!",
     "planUpdated": "Planning aangepast. Je ligt weer op schema!",
     "examSaved": "Toetsplanning opgeslagen in je agenda.",
-    "newExam": "Nieuwe toets: vul het vak, de datum en de onderwerpen in, dan verdeelt Levi ze voor je.",
-    "didntFinish": "Geen zorgen. Hier kan wat van vandaag nog heen.",
     "nothingToMove": "Er is niets om te verplaatsen. Huiswerk blijft op zijn dag en voorbereiding voor morgen is optioneel.",
-    "allDoneToday": "Alles voor vandaag is al klaar!",
-    "agentDraft": "Conceptplanning voor {subject}: check hem en sla hem daarna op in je agenda.",
-    "agentReshuffle": "Zo kun je alles weer inplannen.",
-    "nextStep": "Rustig een stap tegelijk. Geen haast.",
-    "nothingToFocus": "Er staat niets meer open op deze dag.",
     "madeProgress": "Goed begonnen! Elk stukje vooruitgang telt.",
-    "focusMode": "Focusweergave: even alleen je lijstje.",
     "restDay": "Rustdag: doe het rustig aan. Je streak blijft veilig.",
-    "lightDay": "Lichte dag ingesteld: vandaag maar 1 taak.",
-    "normalDay": "Terug naar je gewone 3 taken."
+    "normalDay": "Terug naar je normale studiesessie.",
+    "extendedDay": "Studiesessie verlengd voor deze dag."
   },
   "assistant": {
     "dayComplete": "Goed gedaan vandaag. Wil je een voorproefje van morgen?",
-    "pickPlan": "Kies het plan dat goed voelt. Je kunt het later altijd nog aanpassen.",
-    "pasteTopics": "Tip: voeg je onderwerpen een voor een toe."
-  },
-  "reshuffle": {
-    "fillNext": {
-      "title": "Snel bijwerken",
-      "desc": "Gebruik de eerstvolgende vrije plekken. {placed} van de {total} passen voor de toets, klaar op {lastDate}."
-    },
-    "spread": {
-      "title": "Verspreiden",
-      "desc": "Hooguit een extra onderwerp per dag, zodat geen dag zwaar voelt. {placed} van de {total} passen voor de toets."
-    },
-    "park": {
-      "title": "Naar Later-lijst",
-      "desc": "Zet alle {total} op je Later-lijst en beslis later."
-    }
+    "pickPlan": "Kies het plan dat goed voelt. Je kunt het later altijd nog aanpassen."
   },
   "error": {
     "no_study_day": "Dat is een dag zonder studeren. Kies een andere dag.",
-
     "in_past": "Die dag is al voorbij.",
-    "homework_fixed": "Huiswerk moet op zijn eigen dag gemaakt worden.",
+    "homework_window": "Huiswerk kan alleen verplaatst worden tot de dag voor de volgende schooldag.",
+    "revision_day_only": "Herhalen voor {subject} staat op de dag voor de toets.",
+    "task_too_long": "Een taak mag maximaal 240 minuten duren.",
     "category_not_allowed": "Dat kan niet op vakantiedagen.",
     "after_exam_deadline": "Dit moet klaar zijn voor de toets van {subject}.",
     "exam_missing": "Toetsvoorbereiding heeft een toets nodig.",
@@ -60,6 +36,7 @@
     "bad_pin_format": "Een pincode bestaat uit precies 4 cijfers.",
     "too_many_attempts": "Te veel pogingen. Wacht een minuut.",
     "not_found": "Ik kon dat niet vinden.",
+    "duplicate_topic": "Er bestaat al een onderwerp met die naam voor dit vak.",
     "validation": "Check wat je hebt ingevuld.",
     "bad_request": "Check wat je hebt ingevuld.",
     "server_error": "De server had een probleem. Probeer het zo opnieuw.",
@@ -85,12 +62,15 @@
     "warning": {
       "doesnt_fit": "Er is geen dag meer voor \"{topic}\" voor de toets, dus het komt op je Later-lijst.",
       "day_too_full": "{date} wordt behoorlijk vol.",
+      "uses_extended": "Gebruikt een verlengde studiesessie.",
+      "uses_max": "Gebruikt een maximale studiesessie (4 uur).",
       "prep_parked": "{count} taak/taken voor de volgende schooldag gaan naar je Later-lijst."
     }
   },
   "ui": {
     "handChange": {
-      "title": "Even kijken"
+      "title": "Even kijken",
+      "needsDates": "Er is geen vrije ruimte meer. Kies een datum om dit op te zetten:"
     },
     "appName": "Studieplanner",
     "hi": "Hoi {name}!",
@@ -111,7 +91,24 @@
     "dayType": {
       "school": "Schooldag",
       "weekend": "Weekend",
-      "vacation": "Vakantie"
+      "vacation": "Vakantie",
+      "rest": "Rustdag"
+    },
+    "session": {
+      "normal": "Normaal",
+      "extended": "Verlengd",
+      "max": "Max (4u)"
+    },
+    "specialDay": {
+      "session": "Studiesessie",
+      "remarkPlaceholder": "Opmerking (bijv. Kerstvakantie, verjaardag)",
+      "commitments": "Activiteiten & afspraken",
+      "activityPlaceholder": "Activiteit (bijv. Voetbal)",
+      "minutes": "Minuten",
+      "weekly": "Wekelijks",
+      "onDate": "Op {date}",
+      "every": "Elke {day}",
+      "addActivity": "+ Activiteit toevoegen"
     },
     "dayBusy": "Die dag wordt druk. Vraag Levi als je het wilt verdelen.",
     "vacation": {
@@ -129,9 +126,10 @@
       "keepBlocks": "Laten zoals het is",
       "apply": "Toepassen"
     },
-    "category": {
+    "kind": {
       "homework": "Huiswerk",
-      "next_day_prep": "Voorbereiding voor morgen",
+      "vocab": "Woordjes",
+      "revision": "Herhalen",
       "exam_prep": "Toetsvoorbereiding"
     },
     "checklist": {
@@ -147,6 +145,7 @@
       "didntFinish": "Ik ben niet alles af gekomen"
     },
     "surface": {
+      "catchUp": "Haal me bij",
       "usualView": "Toon mijn gewone overzicht"
     },
     "scope": {
@@ -155,18 +154,6 @@
       "empty": "Geen taken voor {label} op deze dag.",
       "showAll": "Toon alle taken",
       "exam": "Toets"
-    },
-    "nextStep": {
-      "cta": "Eén taak tegelijk",
-      "heading": "Volgende stap",
-      "inProgress": "Begonnen",
-      "done": "Klaar",
-      "madeProgress": "Stukje verder",
-      "openNotes": "Open notities",
-      "switchTask": "Andere taak"
-    },
-    "focus": {
-      "cta": "Focusweergave"
     },
     "add": {
       "button": "+ Toevoegen",
@@ -186,21 +173,6 @@
       "title": "Later-lijst ({count})",
       "reschedule": "Verplaats naar {date}",
       "noSlot": "Geen vrij blok voor de toets"
-    },
-    "reshuffle": {
-      "title": "Inhaalplan",
-      "recommended": "Aanrader",
-      "none": "Er zijn nu geen plannen beschikbaar.",
-      "parked": "Later-lijst",
-      "showDetails": "Bekijk {count} wijzigingen",
-      "hideDetails": "Verberg wijzigingen",
-      "otherOptions": "Andere opties ({count})",
-      "hideOthers": "Verberg andere opties",
-      "more": "... en nog {count}",
-      "unplaced": "{count} passen niet en gaan naar je Later-lijst",
-      "apply": "Ja, doen we!",
-      "justOneTask": "Geef me nu even één taak",
-      "dismiss": "Nu niet"
     },
     "draft": {
       "movesTo": "Ik verplaats \"{topic}\" naar {date} om ruimte te maken.",
@@ -314,7 +286,8 @@
       "changesApplied": "Klaar! {count} wijziging(en) toegepast."
     },
     "nav": {
-      "calendar": "Vandaag",
+      "home": "Vandaag",
+      "calendar": "Kalender",
       "exams": "Toetsen",
       "notes": "Notities",
       "profile": "Profiel"
@@ -406,6 +379,8 @@
       "title": "Je toetsen",
       "empty": "Nog geen toetsen.",
       "confirmDelete": "Deze toets en de onafgeronde studieonderdelen verwijderen?",
+      "topicsPlaceholder": "Eén onderwerp per regel, bijv.\n1.1 Lineaire verbanden\n1.2 Formules van lijnen",
+      "planButton": "Toets inplannen",
       "overdue": "{count} studieonderdelen vallen nu op of na de toets. Check je planning.",
       "color": "Kleur",
       "colorAuto": "Automatisch",
@@ -456,6 +431,9 @@
       "studyLoad": "Standaard taken per dag",
       "oneSubject": "Eén vak per dag",
       "oneSubjectHint": "Ik plan het leren voor één toetsvak per dag, als er ruimte is.",
+      "vocabLanguages": "Woordjes-talen (volgorde)",
+      "vocabLanguagesHint": "Dagelijks 15 min woordjes oefenen wisselt deze talen in volgorde af.",
+      "vocabPlaceholder": "Taal toevoegen (bijv. Engels, Frans)...",
       "studyLoadHint": "Elke taak is ongeveer 40 minuten (standaard: 3). Zeg je voorkeur gerust tegen Levi.",
       "weekdaySlots": "Schooldagen",
       "weekendSlots": "Weekend",
@@ -486,6 +464,13 @@
     "item": {
       "noExam": "Geen proefwerk",
       "editDetails": "Vak, soort, proefwerk"
-    }
+    },
+    "reshuffle": {
+      "parked": "Later-lijst"
+    },
+    "nextStep": {
+      "inProgress": "Begonnen"
+    },
+    "loading": "Laden…"
   }
 }

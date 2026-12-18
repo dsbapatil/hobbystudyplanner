@@ -10,11 +10,12 @@ const T = {
     retitle: (t: string) => `rename to "${t}"`,
     notes: 'update notes',
     subject: (s: string) => `subject ${s}`,
-    category: (c: string) => `type ${({ homework: 'homework', next_day_prep: 'prep for tomorrow', exam_prep: 'test prep' } as Record<string, string>)[c] ?? c}`,
+    kind: (c: string) => `type ${({ homework: 'homework', vocab: 'vocab', exam_prep: 'test prep', revision: 'revision' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `exam ${e}`,
     noExam: 'no exam',
     status: (s: string) => `mark as ${s}`,
     delItem: (topic: string) => `Remove "${topic}"`,
+    addExam: (title: string, subject: string, date: string, n: number) => `Add exam "${title}" (${subject}) on ${date} with ${n} study sessions`,
     editExam: (title: string, what: string) => `Change exam "${title}": ${what}`,
     examDate: (d: string) => `new date ${d}`,
     examTitle: (t: string) => `new title "${t}"`,
@@ -22,7 +23,7 @@ const T = {
     delExam: (title: string) => `Remove exam "${title}" and its unfinished study items`,
     day: (a: string, b: string, what: string) => `${a === b ? a : `${a} to ${b}`}: ${what}`,
     dayType: (t: string) => `set as ${t} day`,
-    slots: (n: number) => `${n} study session${n === 1 ? '' : 's'} max`,
+    session: (s: string) => `${({ normal: 'normal', extended: 'extended', max: 'maximum' } as Record<string, string>)[s] ?? s} study session`,
     rename: (a: string, b: string) => `Rename subject ${a} to ${b}`,
     addCommitment: (n: string, when: string) => `Remember ${n} ${when}, so that day is lighter`,
     delCommitment: (n: string) => `Remove ${n} from your week`,
@@ -33,10 +34,19 @@ const T = {
     addRule: (remark: string) => `New planning rule: ${remark}`,
     delRule: (remark: string) => `Remove the planning rule: ${remark}`,
     someRule: 'one of your planning rules',
-    perDay: (when: string, n: number) => (n === 0 ? `no studying ${when}` : `about ${n * 40} minutes of studying ${when}`),
-    revisionLength: (n: number) => `revision before a test takes about ${n} minutes`,
+    settingMin: (label: string, n: number) => `${label}: ${n} min`,
     oneSubject: (on: boolean) => (on ? 'one subject per day where possible' : 'mixing subjects on a day is fine'),
-    when: { school: 'on school days', weekend: 'in the weekend', vacation: 'in the holidays', mon: 'on Mondays', tue: 'on Tuesdays', wed: 'on Wednesdays', thu: 'on Thursdays', fri: 'on Fridays', sat: 'on Saturdays', sun: 'on Sundays' },
+    settingLabel: {
+      homeworkMinutes: 'homework',
+      vocabMinutes: 'vocab',
+      topicMinutes: 'exam topic',
+      revisionMinutes: 'revision',
+      schoolSessionMinutes: 'school day session',
+      weekendSessionMinutes: 'weekend session',
+      extendedSessionMinutes: 'extended session',
+      revisionDayMinutes: 'day before exam',
+      maxSessionMinutes: 'max session'
+    } as Record<string, string>,
     plan: 'Plan with'
   },
   nl: {
@@ -46,19 +56,20 @@ const T = {
     retitle: (t: string) => `hernoem naar "${t}"`,
     notes: 'notities bijwerken',
     subject: (s: string) => `vak ${s}`,
-    category: (c: string) => `soort ${({ homework: 'huiswerk', next_day_prep: 'voorbereiden voor morgen', exam_prep: 'leren voor een toets' } as Record<string, string>)[c] ?? c}`,
+    kind: (c: string) => `soort ${({ homework: 'huiswerk', vocab: 'woordjes', exam_prep: 'leren voor een toets', revision: 'herhalen' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `toets ${e}`,
     noExam: 'geen toets',
     status: (s: string) => `markeer als ${s}`,
     delItem: (topic: string) => `Verwijder "${topic}"`,
+    addExam: (title: string, subject: string, date: string, n: number) => `Voeg toets "${title}" (${subject}) toe op ${date} met ${n} leermomenten`,
     editExam: (title: string, what: string) => `Wijzig toets "${title}": ${what}`,
     examDate: (d: string) => `nieuwe datum ${d}`,
     examTitle: (t: string) => `nieuwe titel "${t}"`,
     color: 'nieuwe kleur',
     delExam: (title: string) => `Verwijder toets "${title}" en de bijbehorende onafgemaakte taken`,
     day: (a: string, b: string, what: string) => `${a === b ? a : `${a} t/m ${b}`}: ${what}`,
-    dayType: (t: string) => `instellen als ${({ school: 'schooldag', weekend: 'weekenddag', vacation: 'vakantiedag' } as Record<string, string>)[t] ?? t}`,
-    slots: (n: number) => `maximaal ${n} studiesessie${n === 1 ? '' : 's'}`,
+    dayType: (t: string) => `instellen als ${({ school: 'schooldag', weekend: 'weekenddag', vacation: 'vakantiedag', rest: 'rustdag' } as Record<string, string>)[t] ?? t}`,
+    session: (s: string) => `${({ normal: 'normale', extended: 'verlengde', max: 'maximale' } as Record<string, string>)[s] ?? s} studiesessie`,
     rename: (a: string, b: string) => `Hernoem vak ${a} naar ${b}`,
     addCommitment: (n: string, when: string) => `${n} onthouden (${when}), dan is die dag lichter`,
     delCommitment: (n: string) => `${n} uit je week halen`,
@@ -69,10 +80,19 @@ const T = {
     addRule: (remark: string) => `Nieuwe planregel: ${remark}`,
     delRule: (remark: string) => `Planregel weghalen: ${remark}`,
     someRule: 'een van je planregels',
-    perDay: (when: string, n: number) => (n === 0 ? `niet leren ${when}` : `ongeveer ${n * 40} minuten leren ${when}`),
-    revisionLength: (n: number) => `herhalen voor een toets duurt ongeveer ${n} minuten`,
+    settingMin: (label: string, n: number) => `${label}: ${n} min`,
     oneSubject: (on: boolean) => (on ? 'liefst één vak per dag' : 'vakken mixen op een dag is prima'),
-    when: { school: 'op schooldagen', weekend: 'in het weekend', vacation: 'in de vakantie', mon: 'op maandag', tue: 'op dinsdag', wed: 'op woensdag', thu: 'op donderdag', fri: 'op vrijdag', sat: 'op zaterdag', sun: 'op zondag' },
+    settingLabel: {
+      homeworkMinutes: 'huiswerk',
+      vocabMinutes: 'woordjes',
+      topicMinutes: 'onderwerp',
+      revisionMinutes: 'herhalen',
+      schoolSessionMinutes: 'schooldagsessie',
+      weekendSessionMinutes: 'weekendsessie',
+      extendedSessionMinutes: 'verlengde sessie',
+      revisionDayMinutes: 'dag voor toets',
+      maxSessionMinutes: 'max sessie'
+    } as Record<string, string>,
     plan: 'Plannen met'
   }
 } as const
@@ -100,13 +120,15 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
       if (p.topicOrSection) parts.push(t.retitle(p.topicOrSection))
       if (p.notes !== undefined) parts.push(t.notes)
       if (p.subject) parts.push(t.subject(p.subject))
-      if (p.category) parts.push(t.category(p.category))
+      if (p.kind) parts.push(t.kind(p.kind))
       if (p.examId !== undefined) parts.push(p.examId == null ? t.noExam : t.exam(snapshot.exams.find((e) => e.id === p.examId)?.title ?? `#${p.examId}`))
       if (p.status) parts.push(t.status(p.status))
       return t.editItem(cur?.topicOrSection ?? t.unknown, parts.join(', '))
     }
     case 'delete_item':
       return t.delItem(snapshot.items.find((i) => i.id === change.itemId)?.topicOrSection ?? t.unknown)
+    case 'add_exam':
+      return t.addExam(change.exam.title, change.exam.subject, change.exam.examDate, change.exam.topics.length + 1)
     case 'update_exam': {
       const cur = snapshot.exams.find((e) => e.id === change.examId)
       const p = change.patch
@@ -122,7 +144,8 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
     case 'set_day': {
       const parts: string[] = []
       if (change.dayType) parts.push(t.dayType(change.dayType))
-      if (change.maxSlots !== undefined) parts.push(t.slots(change.maxSlots))
+      if (change.session) parts.push(t.session(change.session))
+      if (change.remark) parts.push(change.remark)
       return t.day(change.startDate, change.endDate, parts.join(', '))
     }
     case 'rename_subject':
@@ -137,9 +160,8 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
     case 'set_constraints': {
       const parts = Object.entries(change.constraints).flatMap(([key, value]) => {
         if (value === undefined) return []
-        if (key === 'revisionMinutes') return [t.revisionLength(value)]
-        if (key === 'oneSubjectPerDay') return [t.oneSubject(value === 1)]
-        return [t.perDay(t.when[key as keyof typeof t.when], value)]
+        if (key === 'oneSubjectPerDay') return [t.oneSubject(value === true)]
+        return [t.settingMin(t.settingLabel[key] ?? key, Number(value))]
       })
       return `${t.plan}: ${parts.join(', ')}`
     }

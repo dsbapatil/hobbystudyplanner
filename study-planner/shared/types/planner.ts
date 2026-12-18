@@ -4,25 +4,36 @@
 /** Calendar date in local time, always formatted YYYY-MM-DD. */
 export type IsoDate = string
 
-export type DayType = 'school' | 'weekend' | 'vacation'
-export type ItemCategory = 'homework' | 'next_day_prep' | 'exam_prep'
+export type DayType = 'school' | 'weekend' | 'vacation' | 'rest'
+export type StudySession = 'normal' | 'extended' | 'max'
+export type TaskKind = 'homework' | 'vocab' | 'exam_prep' | 'revision'
+/** Transitional alias for TaskKind. */
 /**
  * pending   = to do on its scheduled date
  * done      = finished
- * spillover = parked on the catch-up list; keeps its date for history, uses no slot
+ * spillover = parked on the catch-up list; keeps its date for history, uses no study time
  *
- * Category rules:
- * homework      = fixed to its day (never moved or reshuffled); any day type
- * next_day_prep = optional; school days and weekends (not vacation); never needed for "day complete"
- * exam_prep     = any day, strictly before its exam; the only category that is reshuffled
+ * Kind rules (01-data-model.md / 03-scheduling-engine.md):
+ * homework  = one default per school day (80 min); movable from its school day up to the day before the next school day
+ * vocab     = one default per generated day (15 min), language rotated; movable up to and including that language's exam date
+ * exam_prep = one per exam topic (40 min); strictly before its exam; freely reshuffled by the engine
+ * revision  = whole-subject revision (80 min); fixed to the day before its exam
  */
 export type ItemStatus = 'pending' | 'done' | 'spillover'
 
-/** A stored override for one date. Dates without an override use the weekday default. */
+/** A stored override for one date. Dates without an override use the weekday default (or 'rest' on public holidays). */
 export interface CalendarDayOverride {
   date: IsoDate
   dayType: DayType
-  maxSlots: number
+  session: StudySession
+  remark?: string
+}
+
+export interface Topic {
+  id: number
+  subject: string
+  name: string
+  studyNote: string
 }
 
 export interface Exam {
@@ -37,36 +48,47 @@ export interface StudyItem {
   id: number
   scheduledDate: IsoDate
   subject: string
-  category: ItemCategory
+  kind: TaskKind
   topicOrSection: string
+  topicId?: number | null
+  /** For `vocab` tasks: the language name, e.g. "Dutch". */
+  language?: string | null
   status: ItemStatus
   examId: number | null
+  /** Short task instructions, e.g. "Exercise 4, p.32". */
+  description?: string
   notes: string
-  /** Estimated study time in minutes (15..240). Used for workload-aware planning. */
+  /** Estimated study time in minutes (15..240). Set by the engine, never typed by the student. */
   estMinutes: number
-  /** The student overrode a rule for this task: the scheduling engine leaves it alone. */
-  pinned?: boolean
 }
+
+/** Alias matching docs/design/01-data-model.md. */
+export type Task = StudyItem
 
 export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
 export type WeekdayKey = (typeof WEEKDAY_KEYS)[number]
 
 /**
- * How many ~40-minute sessions a day usually holds, per day type and optionally per weekday
- * (e.g. { school: 2, weekend: 4, mon: 1 }). A guideline, except 0 which means "no studying".
+ * Per-student duration and session settings. Defaults come from adaptive-study-scheduling-rules.md section 3:
+ * homework 80, vocab 15, topic 40, revision 80;
+ * school normal 130, weekend/vacation normal 170, extended 170, day before exam 170, max 240;
+ * oneSubjectPerDay true.
  */
-export type DefaultSlots = Partial<Record<DayType | WeekdayKey, number>> & {
-  /** Length of the revision session before a test, in minutes. Default 120. */
+export interface StudentSettings {
+  homeworkMinutes?: number
+  vocabMinutes?: number
+  topicMinutes?: number
   revisionMinutes?: number
-  /** 1 = this student prefers one subject per day when the engine reshuffles. */
-  oneSubjectPerDay?: number
+  schoolSessionMinutes?: number
+  weekendSessionMinutes?: number
+  extendedSessionMinutes?: number
+  revisionDayMinutes?: number
+  maxSessionMinutes?: number
+  oneSubjectPerDay?: boolean
 }
 
-/**
- * The per-student settings the scheduling engine runs on. Stored together as `defaultSlots`,
- * so everything that already receives the snapshot gets them.
- */
-export type EngineConstraints = DefaultSlots
+/** Per-student settings the scheduling engine runs on. */
+export type EngineConstraints = StudentSettings
 
 /** Something that takes part of a day: swimming every Tuesday, a playdate on the 18th. */
 export interface Commitment {
@@ -94,11 +116,14 @@ export interface ScheduleSnapshot {
   today: IsoDate
   overrides: CalendarDayOverride[]
   exams: Exam[]
+  topics?: Topic[]
   items: StudyItem[]
-  /** Optional student-preferred default slot caps per day type (school / weekend / vacation). */
-  defaultSlots?: DefaultSlots
+  /** Student session and duration settings. */
+  settings?: StudentSettings
+  /** Ordered language names driving daily vocab rotation (e.g. ['English', 'Dutch']). */
+  vocabLanguages?: string[]
   commitments?: Commitment[]
-  /** The student's own scheduling rules (agenda_rules rows). `condition` is a rule expression, see spec 6.1.3. */
+  /** The student's own scheduling rules (agenda_rules rows). `condition` is a rule expression, see 03-scheduling-engine.md. */
   rules?: { id: number; action: 'never' | 'avoid' | 'prefer'; condition: string; remark: string }[]
 }
 
@@ -106,8 +131,12 @@ export interface ScheduleSnapshot {
 export interface DayInfo {
   date: IsoDate
   dayType: DayType
-  maxSlots: number
-  used: number
+  session: StudySession
+  capacityMinutes: number
+  loadMinutes: number
+  freeMinutes: number
+  isRevisionDay: boolean
+  remark?: string
 }
 
 // ---------- UI text (English / Dutch) ----------
@@ -127,10 +156,12 @@ export interface StudentProfile {
   locale: Locale
   /** Subjects the student takes, used for suggestions and colors. */
   subjects: string[]
+  /** Ordered language names driving daily vocab rotation. */
+  vocabLanguages: string[]
   /** Free notes for the agent, e.g. "finds maths hard, prefers short sessions". */
   notes: string
-  /** Optional per-day-type default study slot caps (school / weekend / vacation). */
-  defaultSlots?: DefaultSlots
+  /** Per-student study session and duration settings. */
+  settings?: StudentSettings
   /** Long-term memories captured for this student. */
   memories?: StudentMemory[]
 }
@@ -142,18 +173,6 @@ export interface ItemMove {
   /** New date; omit to keep the current date (e.g. when only parking). */
   newDate?: IsoDate
   newStatus: ItemStatus
-}
-
-export type ReshuffleStrategy = 'fill_next' | 'spread' | 'park' | 'custom'
-
-export interface ReshuffleOption {
-  id: string
-  strategy: ReshuffleStrategy
-  title: UiText
-  description: UiText
-  moves: ItemMove[]
-  /** Items this option could not fit before their deadline (they are parked instead). */
-  unplacedItemIds: number[]
 }
 
 export interface DraftStudyItem {
@@ -188,12 +207,13 @@ export interface SyllabusDraft {
 
 /** One edit the student can apply after reviewing it. `summary` is a short plain-text sentence in the student's locale. */
 export type ProposedChange =
-  | { op: 'add_item'; summary: string; item: { date: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId: number | null; notes?: string; estMinutes?: number } }
-  | { op: 'update_item'; summary: string; itemId: number; patch: { topicOrSection?: string; scheduledDate?: IsoDate; notes?: string; subject?: string; category?: ItemCategory; examId?: number | null; status?: ItemStatus } }
+  | { op: 'add_item'; summary: string; item: { date: IsoDate; subject: string; kind: TaskKind; topicOrSection: string; examId: number | null; language?: string | null; description?: string; notes?: string; estMinutes?: number } }
+  | { op: 'update_item'; summary: string; itemId: number; patch: { topicOrSection?: string; scheduledDate?: IsoDate; description?: string; notes?: string; subject?: string; kind?: TaskKind; language?: string | null; examId?: number | null; status?: ItemStatus } }
   | { op: 'delete_item'; summary: string; itemId: number }
+  | { op: 'add_exam'; summary: string; exam: { subject: string; title: string; examDate: IsoDate; color?: string; topics: string[] } }
   | { op: 'update_exam'; summary: string; examId: number; patch: { title?: string; subject?: string; examDate?: IsoDate; color?: string } }
   | { op: 'delete_exam'; summary: string; examId: number }
-  | { op: 'set_day'; summary: string; startDate: IsoDate; endDate: IsoDate; dayType?: DayType; maxSlots?: number }
+  | { op: 'set_day'; summary: string; startDate: IsoDate; endDate: IsoDate; dayType?: DayType; session?: StudySession; remark?: string }
   | { op: 'rename_subject'; summary: string; from: string; to: string }
   | { op: 'add_commitment'; summary: string; commitment: { name: string; minutes: number; weekday: number | null; date: IsoDate | null } }
   | { op: 'delete_commitment'; summary: string; commitmentId: number }
@@ -201,90 +221,29 @@ export type ProposedChange =
   | { op: 'set_rule'; summary: string; action: 'never' | 'avoid' | 'prefer'; condition: string; remark: string }
   | { op: 'remove_rule'; summary: string; ruleId: number }
 
-// ---------- Surface (dynamic UI) ----------
+// ---------- Home screen ----------
 
-export type SurfaceMode =
-  | 'normal_day'
-  | 'focus'
-  | 'next_step'
-  | 'rest_day'
-  | 'behind_schedule'
-  | 'exam_planning'
-  | 'vacation_mode'
-  | 'day_complete'
-
-export type WidgetId =
-  | 'today_checklist'
-  | 'next_step_card'
-  | 'reshuffle_picker'
-  | 'syllabus_draft'
-  | 'calendar_grid'
-
-/** Display-only filter/spotlight applied to the current surface. Never hides data permanently. */
-export interface SurfaceScope {
-  subject?: string
-  examId?: number
-  spotlightTaskId?: number
-}
-
-export interface SurfacePayload {
-  reshuffleOptions?: ReshuffleOption[]
-  /** Items the reshuffle options are about (highlighted in checklist / calendar). */
-  targetItemIds?: number[]
-  syllabusDraft?: SyllabusDraft
-}
-
-export type AgentView = 'calendar' | 'exams' | 'notes'
-
-export interface AgentUiAction {
-  view?: AgentView
-  focusDate?: IsoDate
-  subject?: string
-  examId?: number
-  openTaskId?: number
-  openExamWizard?: boolean
-}
-
-export interface SurfaceState {
-  mode: SurfaceMode
-  /** The date the checklist and checklist shows. Defaults to today. */
+/** What the app decides about the home screen by rule: which day, what the banner says, what the assistant opens with. */
+export interface HomeState {
+  /** The date the checklist shows. Defaults to today. */
   focusDate: IsoDate
-  bannerMessage: UiText | null
-  primaryWidgets: WidgetId[]
-  secondaryWidgets: WidgetId[]
+  banner: UiText | null
   assistantPrompt: UiText | null
-  activePayload?: SurfacePayload
-  scope?: SurfaceScope
-  composed?: { reason: UiText; source: 'agent' | 'rule' | 'human' }
 }
 
-export type SurfacePatch = Partial<SurfaceState>
+/** Every trigger of the home rules, from the app or the student. */
+export type HomeEvent =
+  | { type: 'opened' | 'task_changed' | 'day_completed' | 'progress_made' | 'reset' }
+  | { type: 'plan_saved'; what: 'plan' | 'exam' }
+  | { type: 'date_selected' | 'day_type_changed'; date: IsoDate }
+  | { type: 'day_session_changed'; date: IsoDate; session: StudySession }
+  | { type: 'agent_reply'; replyText: string; focusDate?: IsoDate }
 
-/** Every trigger, from any source, is expressed as one of these events. */
-export type SurfaceEvent =
-  // App events
-  | { source: 'app'; type: 'app_opened' }
-  | { source: 'app'; type: 'item_done' | 'item_progress' | 'item_moved' | 'item_added' | 'item_deleted'; itemId: number }
-  | { source: 'app'; type: 'day_completed'; date: IsoDate }
-  | { source: 'app'; type: 'exam_saved' | 'reshuffle_applied' }
-  // Human actions
-  | { source: 'human'; type: 'date_selected' | 'day_type_toggled'; date: IsoDate }
-  | { source: 'human'; type: 'day_capacity_changed'; date: IsoDate; maxSlots: number }
-  | { source: 'human'; type: 'add_exam_clicked' | 'didnt_finish_clicked' | 'draft_dismissed' | 'reshuffle_dismissed' }
-  | { source: 'human'; type: 'scope_changed'; scope: SurfaceScope }
-  | { source: 'human'; type: 'scope_cleared' | 'layout_reset' | 'focus_clicked' }
-  | { source: 'human'; type: 'next_step_clicked'; taskId?: number }
-  | { source: 'human'; type: 'next_step_switched'; taskId: number }
-  // Agent responses
-  | {
-      source: 'agent'
-      type: 'agent_intent'
-      replyText: string
-      targetMode?: SurfaceMode
-      payload?: SurfacePayload
-      focusDate?: IsoDate
-      openExamWizard?: boolean
-    }
+/** What the agent may ask the app to do besides showing a Screen: look at the calendar, on a date. */
+export interface AgentUiAction {
+  view: 'calendar'
+  focusDate?: IsoDate
+}
 
 // ---------- API envelope ----------
 

@@ -1,32 +1,35 @@
 <script setup lang="ts">
-import type { Exam, StudyItem } from '#shared/types/planner'
+import type { StudyItem } from '#shared/types/planner'
 import { addDays, daysBetween } from '#shared/utils/dates'
 import { notePreviewText } from '#shared/utils/notes'
 import { findFirstFreeDate } from '#shared/utils/slots'
 
 const props = defineProps<{
-  exam: Exam
-  items: StudyItem[]
-  today: string
+  examId: number
 }>()
 
 const { t } = useI18n()
-const { snapshot, toggleDone, addItem, updateItem, removeItem, openTaskBook } = usePlanner()
-const { formatDate, tt } = useUiText()
+const { snapshot, today, toggleDone, addItem, updateItem, removeItem, openTaskBook } = usePlanner()
+const { formatDate } = useUiText()
+
+const exam = computed(() => snapshot.value?.exams.find((e) => e.id === props.examId) ?? null)
+const items = computed(() => (snapshot.value?.items ?? []).filter((i) => i.examId === props.examId))
 
 const expanded = ref(true)
 
-const total = computed(() => props.items.length)
-const doneCount = computed(() => props.items.filter((i) => i.status === 'done').length)
+const total = computed(() => items.value.length)
+const doneCount = computed(() => items.value.filter((i) => i.status === 'done').length)
 const overdueCount = computed(() =>
-  props.items.filter((i) => i.status === 'pending' && (i.scheduledDate < props.today || i.scheduledDate >= props.exam.examDate)).length
+  exam.value
+    ? items.value.filter((i) => i.status === 'pending' && (i.scheduledDate < today.value || i.scheduledDate >= exam.value!.examDate)).length
+    : 0
 )
-const notesCount = computed(() => props.items.filter((i) => (i.notes ?? '').trim().length > 0).length)
+const notesCount = computed(() => items.value.filter((i) => (i.notes ?? '').trim().length > 0).length)
 const percent = computed(() => (total.value === 0 ? 0 : Math.round((doneCount.value / total.value) * 100)))
-const daysLeft = computed(() => (props.today ? daysBetween(props.today, props.exam.examDate) : 0))
-const maxStudyDate = computed(() => addDays(props.exam.examDate, -1))
+const daysLeft = computed(() => (today.value && exam.value ? daysBetween(today.value, exam.value.examDate) : 0))
+const maxStudyDate = computed(() => (exam.value ? addDays(exam.value.examDate, -1) : today.value))
 
-const sortedItems = computed(() => [...props.items].sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id))
+const sortedItems = computed(() => [...items.value].sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id))
 
 // ----- Add topic to exam scope -----
 const showAdd = ref(false)
@@ -35,12 +38,12 @@ const addError = ref('')
 const addBusy = ref(false)
 
 const suggestedFreeDate = computed(() =>
-  snapshot.value ? findFirstFreeDate({ category: 'exam_prep', examId: props.exam.id }, snapshot.value) : null
+  snapshot.value && exam.value ? findFirstFreeDate({ kind: 'exam_prep', examId: exam.value.id }, snapshot.value) : null
 )
 
 function defaultAddDate() {
   if (suggestedFreeDate.value) return suggestedFreeDate.value
-  if (props.today && props.today < props.exam.examDate) return props.today
+  if (today.value && exam.value && today.value < exam.value.examDate) return today.value
   return maxStudyDate.value
 }
 
@@ -56,7 +59,7 @@ function toggleAdd() {
 }
 
 async function submitAdd() {
-  if (!snapshot.value || addBusy.value) return
+  if (!snapshot.value || !exam.value || addBusy.value) return
   addError.value = ''
   const topic = addForm.topic.trim()
   if (!topic || !addForm.date) {
@@ -66,10 +69,10 @@ async function submitAdd() {
   addBusy.value = true
   const ok = await addItem({
     scheduledDate: addForm.date,
-    subject: props.exam.subject,
-    category: 'exam_prep',
+    subject: exam.value.subject,
+    kind: 'exam_prep',
     topicOrSection: topic,
-    examId: props.exam.id,
+    examId: exam.value.id,
     notes: addForm.notes.trim() || undefined
   })
   addBusy.value = false
@@ -85,7 +88,7 @@ const editingId = ref<number | null>(null)
 const editForm = reactive({ topic: '', date: '', examId: 0 })
 const editMaxDate = computed(() => {
   const ex = snapshot.value?.exams.find((e) => e.id === editForm.examId)
-  return addDays(ex?.examDate ?? props.exam.examDate, -1)
+  return addDays(ex?.examDate ?? exam.value?.examDate ?? today.value, -1)
 })
 const editError = ref('')
 const editBusy = ref(false)
@@ -94,7 +97,7 @@ function startEdit(item: StudyItem) {
   editingId.value = item.id
   editForm.topic = item.topicOrSection
   editForm.date = item.scheduledDate
-  editForm.examId = item.examId ?? props.exam.id
+  editForm.examId = item.examId ?? props.examId
   editError.value = ''
 }
 
@@ -113,7 +116,7 @@ async function saveEdit(item: StudyItem) {
   }
   const topicChanged = topic !== item.topicOrSection
   const dateChanged = editForm.date !== item.scheduledDate
-  const examChanged = editForm.examId !== (item.examId ?? props.exam.id)
+  const examChanged = editForm.examId !== (item.examId ?? props.examId)
   const targetExam = snapshot.value.exams.find((e) => e.id === editForm.examId)
   if (examChanged && !targetExam) return
   if (!topicChanged && !dateChanged && !examChanged) {
@@ -124,7 +127,7 @@ async function saveEdit(item: StudyItem) {
   const ok = await updateItem(item, {
     ...(topicChanged ? { topicOrSection: topic } : {}),
     ...(dateChanged ? { scheduledDate: editForm.date } : {}),
-    ...(examChanged && targetExam ? { examId: targetExam.id, subject: targetExam.subject, category: 'exam_prep' as const } : {})
+    ...(examChanged && targetExam ? { examId: targetExam.id, subject: targetExam.subject, kind: 'exam_prep' as const } : {})
   })
   editBusy.value = false
   if (ok) cancelEdit()
@@ -138,7 +141,7 @@ async function deleteTopic(item: StudyItem) {
 </script>
 
 <template>
-  <section class="card space-y-3 border-t-4" :style="{ borderTopColor: exam.color }">
+  <section v-if="exam" class="card space-y-3 border-t-4" :style="{ borderTopColor: exam.color }">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div>
         <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -182,7 +185,7 @@ async function deleteTopic(item: StudyItem) {
       <form
         v-if="showAdd"
         class="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3 dark:border-indigo-800 dark:bg-indigo-950/30"
-        @submit.prevent="submitAdd(false)"
+        @submit.prevent="submitAdd()"
       >
         <div class="flex flex-wrap gap-2">
           <input
@@ -221,7 +224,7 @@ async function deleteTopic(item: StudyItem) {
         :key="item.id"
         class="space-y-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-900/50"
       >
-        <form v-if="editingId === item.id" class="space-y-2" @submit.prevent="saveEdit(item, false)" @keydown.esc="cancelEdit">
+        <form v-if="editingId === item.id" class="space-y-2" @submit.prevent="saveEdit(item)" @keydown.esc="cancelEdit">
           <div class="flex flex-wrap gap-2">
             <input
               v-model="editForm.topic"
@@ -262,7 +265,7 @@ async function deleteTopic(item: StudyItem) {
           >
             <span v-if="item.status === 'done'">✓</span>
           </button>
-          <button class="min-w-0 flex-1 text-left" type="button" @click="openTaskBook(item.id, 'exam')">
+          <button class="min-w-0 flex-1 text-left" type="button" @click="openTaskBook(item.id)">
             <p class="font-semibold hover:text-indigo-600 dark:hover:text-indigo-300" :class="{ 'text-slate-400 line-through': item.status === 'done' }">
               {{ item.topicOrSection }}
             </p>
@@ -271,7 +274,7 @@ async function deleteTopic(item: StudyItem) {
               <span v-if="item.status === 'spillover'"> · {{ t('ui.reshuffle.parked') }}</span>
             </p>
           </button>
-          <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="openTaskBook(item.id, 'exam')">
+          <button class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" @click="openTaskBook(item.id)">
             📖 {{ t('ui.book.open') }}
           </button>
           <button
@@ -296,7 +299,7 @@ async function deleteTopic(item: StudyItem) {
         <button
           class="block w-full rounded-xl bg-white/80 px-3 py-2 text-left text-xs text-slate-600 hover:bg-white dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
           type="button"
-          @click="openTaskBook(item.id, 'exam')"
+          @click="openTaskBook(item.id)"
         >
           {{ notePreviewText(item.notes) || t('ui.book.clickToAddNotes') }}
         </button>

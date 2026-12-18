@@ -1,21 +1,17 @@
 import type {
   AgentUiAction,
   ApiResponse,
-  Exam,
-  ItemCategory,
-  ItemMove,
   ItemStatus,
   IsoDate,
   ProposedChange,
   ScheduleSnapshot,
   StudentProfile,
   StudyItem,
-  SurfaceMode,
-  SurfacePayload,
-  SurfaceState,
-  SyllabusDraft
+  TaskKind,
+  Topic
 } from '#shared/types/planner'
 import type { ProposeParams, ProposeResult } from '#shared/utils/engine'
+import type { Screen } from '#shared/ui/components'
 import { localIsoDate } from '#shared/utils/dates'
 
 /** Any failed API call. `code` is the stable error code from the server (homework_fixed, bad_pin, ...). */
@@ -37,7 +33,6 @@ export interface ProfileSummary {
 
 export interface InitData {
   snapshot: ScheduleSnapshot
-  surface: SurfaceState
   streak: number
   profile: StudentProfile | null
 }
@@ -45,7 +40,8 @@ export interface InitData {
 export interface ProposedItem {
   date: IsoDate
   subject: string
-  category: ItemCategory
+  kind: TaskKind
+  language?: string | null
   topicOrSection: string
   examId: number | null
   notes?: string
@@ -55,23 +51,23 @@ export interface ProposedItem {
 export interface CopilotReply {
   replyText: string
   sessionId?: string
-  targetMode?: SurfaceMode
-  payload?: SurfacePayload
   proposedItem?: ProposedItem
   proposedSubjects?: string[]
   proposedChanges?: ProposedChange[]
   /** Limits for this request only ("not Saturday"), passed on to /api/agenda/propose. */
   proposeParams?: ProposeParams
   /** The student told Levi to go ahead with an option of the card on screen. */
-  applyOption?: { id: string; override: boolean }
+  applyOption?: { id: string }
+  /** Validated Screen chosen by Levi via show_screen. */
+  screen?: Screen
   uiAction?: AgentUiAction
   remembered?: string[]
-  defaultSlotsUpdated?: boolean
+  settingsUpdated?: boolean
 }
 
 /** The proposal card on screen, as the student reads it. Sent with every chat message so Levi can apply it on request. */
 export interface OpenProposal {
-  options: { id: string; recommended: boolean; lines: string[]; warnings: string[]; needsOverride: boolean }[]
+  options: { id: string; recommended: boolean; lines: string[]; warnings: string[] }[]
 }
 
 export interface ChatSummary {
@@ -204,7 +200,7 @@ export function useApi() {
     call<T>(method, url, { today: localIsoDate(), ...body })
 
   return {
-    init: () => call<InitData>('GET', '/api/surface/init', undefined, { today: localIsoDate() }),
+    init: () => call<InitData>('GET', '/api/init', undefined, { today: localIsoDate() }),
 
     listProfiles: () => call<{ profiles: ProfileSummary[] }>('GET', '/api/auth/profiles'),
     createLoginProfile: (name: string, pin: string) => call<ProfileSummary>('POST', '/api/auth/profiles', { name, pin }),
@@ -216,14 +212,16 @@ export function useApi() {
     putProfile: (profile: StudentProfile) => call<{ profile: StudentProfile }>('PUT', '/api/profile', { ...profile }),
     deleteMemory: (id: number) => call<{ deletedId: number }>('DELETE', `/api/memories/${id}`),
 
-    /** Only ticking, parking and notes. Every other task change goes through agendaPropose + agendaSchedule. */
-    patchItem: (id: number, b: { status?: ItemStatus; notes?: string }) =>
-      mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/items/${id}`, b),
+    /** Granular task update (drag date, text edit, status, notes): checks hard rules only (02-services.md). */
+    patchItem: (
+      id: number,
+      b: { scheduledDate?: IsoDate; topicOrSection?: string; description?: string; status?: ItemStatus; notes?: string }
+    ) => mutate<{ item: StudyItem; dayCompleted: boolean }>('PATCH', `/api/items/${id}`, b),
 
-    confirmExam: (b: { subject: string; title: string; examDate: IsoDate; color?: string; override?: boolean; moves?: { itemId: number; toDate: IsoDate }[]; items: { topicOrSection: string; scheduledDate: IsoDate | null; estMinutes?: number }[] }) =>
-      mutate<{ exam: Exam; createdItems: StudyItem[]; droppedTopics: string[] }>('POST', '/api/exams/confirm', b),
-    planExam: (title: string, examDate: IsoDate, today: IsoDate, topics: { name: string; estMinutes?: number }[]) =>
-      call<{ draft: SyllabusDraft; summary: string | null; source: 'ai' | 'mixed' | 'fallback' }>('POST', '/api/exams/plan', { title, subject: title, examDate, today, topics }),
+    patchTopic: (id: number, b: { name?: string; studyNote?: string }) =>
+      call<{ topic: Topic }>('PATCH', `/api/topics/${id}`, b),
+    deleteTopic: (id: number) => call<{ deletedId: number }>('DELETE', `/api/topics/${id}`),
+
     deleteExam: (id: number) => call<{ deletedId: number; deletedItemCount: number }>('DELETE', `/api/exams/${id}`),
 
     renameSubject: (from: string, to: string) =>
@@ -231,10 +229,9 @@ export function useApi() {
 
     agendaPropose: (changes: ProposedChange[], params?: ProposeParams) =>
       mutate<ProposeResult & { fingerprint: string }>('POST', '/api/agenda/propose', { changes, ...(params ? { params } : {}) }),
-    agendaSchedule: (b: { changes: ProposedChange[]; fingerprint: string; override?: boolean; overrideIndexes?: number[] }) =>
+    agendaSchedule: (b: { changes: ProposedChange[]; fingerprint: string; direct?: boolean }) =>
       mutate<{ applied: number }>('POST', '/api/agenda/schedule', b),
 
-    applyReshuffle: (moves: ItemMove[], override = false) => mutate<{ updatedCount: number }>('POST', '/api/reshuffle/apply', { moves, ...(override ? { override: true } : {}) }),
 
     /** The route may not exist yet (404). Callers handle ApiError with status 404. */
     copilot: (message: string, history: { role: 'user' | 'assistant'; text: string }[]) =>
@@ -244,7 +241,7 @@ export function useApi() {
     getChat: (id: string) => call<{ messages: { role: 'user' | 'assistant'; text: string }[] }>('GET', `/api/ai/sessions/${id}`),
     deleteChat: (id: string) => call<unknown>('DELETE', `/api/ai/sessions/${id}`),
     /** Fire-and-forget: tells the developer log that the student dismissed a Levi proposal. */
-    proposalRejected: (intent: 'add_item' | 'update_subjects' | 'edit_plan' | 'plan_exam') => {
+    proposalRejected: (intent: 'add_item' | 'update_subjects' | 'edit_plan') => {
       void call<unknown>('POST', '/api/ai/feedback', { kind: 'proposal_rejected', intent }).catch(() => {})
     },
     copilotCheckin: () => mutate<CopilotReply>('POST', '/api/ai/copilot', { checkin: true }),

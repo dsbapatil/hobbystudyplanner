@@ -18,8 +18,7 @@
     "logs": "node --env-file=.env scripts/show-errors.mjs",
     "issues": "node --env-file=.env scripts/show-issues.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
-    "db:reset": "node --env-file=.env scripts/db-reset.mjs",
-    "db:reset-legacy": "node --env-file=.env scripts/db-reset-legacy.mjs"
+    "db:reset": "node --env-file=.env scripts/db-reset.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.22",

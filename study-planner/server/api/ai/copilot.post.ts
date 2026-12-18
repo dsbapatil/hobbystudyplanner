@@ -4,7 +4,6 @@ import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { createGeminiClient } from '../../agent/client'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
 import { resolveCopilotInput } from '../../agent/checkin'
-import { runAgent } from '../../agent/loop'
 import { runLevi, type LeviResult } from '../../agent/levi'
 import { neonStore } from '../../harness'
 import { progressPayload } from '../../agent/progress'
@@ -19,6 +18,7 @@ const FALLBACK_PROFILE: StudentProfile = {
   schoolYear: '',
   locale: 'en',
   subjects: [...DEFAULT_SUBJECTS],
+  vocabLanguages: [],
   notes: ''
 }
 
@@ -41,8 +41,7 @@ const bodySchema = z
               id: z.enum(['a', 'b', 'c']),
               recommended: z.boolean(),
               lines: z.array(z.string().max(400)).max(120),
-              warnings: z.array(z.string().max(400)).max(120),
-              needsOverride: z.boolean()
+              warnings: z.array(z.string().max(400)).max(120)
             })
           )
           .max(3)
@@ -85,16 +84,16 @@ async function runCopilot(
     openProposal: isCheckin ? undefined : b.openProposal,
     onProgress
   }
-  // LEVI_LOOP=classic runs the old loop (no sessions), for comparing answer quality.
-  const result: LeviResult =
-    process.env.LEVI_LOOP === 'classic'
-      ? await runAgent(agentInput)
-      : await runLevi({ ...agentInput, debug: await agentDebugEnabled(), session: { store: neonStore(useDb()), profileId, id: b.sessionId } })
+  const result: LeviResult = await runLevi({
+    ...agentInput,
+    debug: await agentDebugEnabled(),
+    session: { store: neonStore(useDb()), profileId, id: b.sessionId }
+  })
 
-  let defaultSlotsUpdated = false
+  let settingsUpdated = false
   if (result.memoryOps?.length) {
     const persisted = await persistMemoryOps(profileId, result.memoryOps)
-    defaultSlotsUpdated = persisted.defaultSlotsUpdated
+    settingsUpdated = persisted.settingsUpdated
   }
   const remembered = (result.memoryOps ?? [])
     .filter((op): op is Extract<typeof op, { kind: 'save' }> => op.kind === 'save')
@@ -143,8 +142,9 @@ async function runCopilot(
     ...(result.proposedChanges ? { proposedChanges: result.proposedChanges } : {}),
     ...(result.proposeParams ? { proposeParams: result.proposeParams } : {}),
     ...(result.applyOption ? { applyOption: result.applyOption } : {}),
+    ...(result.screen ? { screen: result.screen } : {}),
     ...(remembered.length ? { remembered } : {}),
-    ...(defaultSlotsUpdated ? { defaultSlotsUpdated: true } : {})
+    ...(settingsUpdated ? { settingsUpdated: true } : {})
   })
 }
 

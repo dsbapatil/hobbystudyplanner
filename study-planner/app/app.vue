@@ -1,11 +1,41 @@
 <script setup lang="ts">
+import type { ComponentName } from '#shared/ui/components'
+import AgendaOptions from '~/components/AgendaOptions.vue'
+import ExamManager from '~/components/ExamManager.vue'
+import ProfileCard from '~/components/ProfileCard.vue'
+import RichNoteView from '~/components/RichNoteView.vue'
+import SpecialDayCard from '~/components/SpecialDayCard.vue'
+import TaskBookCard from '~/components/TaskBookCard.vue'
+import Calendar from '~/components/widgets/Calendar.vue'
+import DayChecklist from '~/components/widgets/DayChecklist.vue'
+import ExamProgressCard from '~/components/widgets/ExamProgressCard.vue'
+
+const MODAL_COMPONENTS: Record<ComponentName, Component> = {
+  Calendar,
+  DayChecklist,
+  ExamProgressCard,
+  ExamManager,
+  AgendaOptions,
+  TaskBookCard,
+  RichNoteView,
+  SpecialDayCard,
+  ProfileCard
+}
+
 const { t, locale } = useI18n()
-const { streak, toast, profile, activeTaskId, logout } = usePlanner()
+const { streak, toast, profile, activeScreen, closeModal, logout } = usePlanner()
 const route = useRoute()
 
 useHead({ title: () => t('ui.appName'), htmlAttrs: { lang: () => locale.value } })
 
 const isPin = computed(() => route.path === '/pin')
+const modalSpec = computed(() => (activeScreen.value?.layout === 'modal' ? activeScreen.value.components[0] ?? null : null))
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && modalSpec.value) closeModal()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -21,6 +51,13 @@ const isPin = computed(() => route.path === '/pin')
               to="/"
               class="btn !min-h-11 !px-3.5 text-sm"
               :class="route.path === '/' ? 'btn-primary' : 'btn-soft'"
+            >
+              🏠 {{ t('ui.nav.home') }}
+            </NuxtLink>
+            <NuxtLink
+              to="/calendar"
+              class="btn !min-h-11 !px-3.5 text-sm"
+              :class="route.path === '/calendar' ? 'btn-primary' : 'btn-soft'"
             >
               📅 {{ t('ui.nav.calendar') }}
             </NuxtLink>
@@ -79,11 +116,19 @@ const isPin = computed(() => route.path === '/pin')
       class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur sm:hidden dark:border-slate-700 dark:bg-slate-900/95"
       aria-label="Mobile navigation"
     >
-      <div class="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 py-1.5">
+      <div class="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
         <NuxtLink
           to="/"
           class="flex min-h-12 flex-col items-center justify-center rounded-2xl text-xs font-semibold transition"
           :class="route.path === '/' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200' : 'text-slate-600 dark:text-slate-300'"
+        >
+          <span class="text-base leading-none">🏠</span>
+          <span class="mt-0.5">{{ t('ui.nav.home') }}</span>
+        </NuxtLink>
+        <NuxtLink
+          to="/calendar"
+          class="flex min-h-12 flex-col items-center justify-center rounded-2xl text-xs font-semibold transition"
+          :class="route.path === '/calendar' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200' : 'text-slate-600 dark:text-slate-300'"
         >
           <span class="text-base leading-none">📅</span>
           <span class="mt-0.5">{{ t('ui.nav.calendar') }}</span>
@@ -116,8 +161,29 @@ const isPin = computed(() => route.path === '/pin')
     </nav>
 
     <CornerAssistant v-if="!isPin" />
-    <LazyTaskBookModal v-if="activeTaskId !== null" />
-    <HandChangeSheet v-if="!isPin" />
+
+    <!-- Unified modal layout (05-layouts.md, 07-pages.md): works over any page -->
+    <div
+      v-if="modalSpec && !isPin"
+      class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-xs sm:items-center"
+      @click.self="closeModal()"
+    >
+      <div
+        class="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-4 pt-12 shadow-2xl dark:bg-slate-900"
+        role="dialog"
+        aria-modal="true"
+      >
+        <button
+          class="btn btn-soft absolute top-3 right-3 !min-h-9 !px-3 text-xs"
+          type="button"
+          :aria-label="t('ui.dismiss')"
+          @click="closeModal()"
+        >
+          ✕
+        </button>
+        <component :is="MODAL_COMPONENTS[modalSpec.name]" v-bind="modalSpec.props" />
+      </div>
+    </div>
 
     <Transition name="toast">
       <div

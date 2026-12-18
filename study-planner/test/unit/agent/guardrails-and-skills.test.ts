@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { StudentProfile } from '../../../shared/types/planner'
 import { buildContextText } from '../../../server/agent/context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from '../../../server/agent/guardrails'
-import { runAgent } from '../../../server/agent/loop'
+import { runLevi as runAgent } from '../../../server/agent/levi'
 import { APP_ONTOLOGY, buildOntologyText } from '../../../server/agent/ontology'
 import { AGENT_SKILLS } from '../../../server/agent/skills'
 import { buildSystemPrompt } from '../../../server/agent/prompts/system'
@@ -29,11 +29,11 @@ describe('new read tools (exam scope, progress, notes)', () => {
       exam({ id: 2, subject: 'Maths', title: 'Fractions', examDate: '2026-12-22' })
     ],
     items: [
-      item({ id: 10, scheduledDate: '2026-12-12', subject: 'Biology', category: 'exam_prep', examId: 1, topicOrSection: 'Cell structure', status: 'done', notes: 'Nucleus controls cell' }),
-      item({ id: 11, scheduledDate: '2026-12-13', subject: 'Biology', category: 'exam_prep', examId: 1, topicOrSection: 'Organelles', status: 'pending' }),
-      item({ id: 12, scheduledDate: '2026-12-14', subject: 'Biology', category: 'exam_prep', examId: 1, topicOrSection: 'Mitosis', status: 'pending', notes: 'PMAT phases' }),
-      item({ id: 13, scheduledDate: '2026-12-13', subject: 'Maths', category: 'homework', topicOrSection: 'Ex 12', status: 'done' }),
-      item({ id: 14, scheduledDate: '2026-12-14', subject: 'Maths', category: 'homework', topicOrSection: 'Ex 13', status: 'spillover' })
+      item({ id: 10, scheduledDate: '2026-12-12', subject: 'Biology', kind: 'exam_prep', examId: 1, topicOrSection: 'Cell structure', status: 'done', notes: 'Nucleus controls cell' }),
+      item({ id: 11, scheduledDate: '2026-12-13', subject: 'Biology', kind: 'exam_prep', examId: 1, topicOrSection: 'Organelles', status: 'pending' }),
+      item({ id: 12, scheduledDate: '2026-12-14', subject: 'Biology', kind: 'exam_prep', examId: 1, topicOrSection: 'Mitosis', status: 'pending', notes: 'PMAT phases' }),
+      item({ id: 13, scheduledDate: '2026-12-13', subject: 'Maths', kind: 'homework', topicOrSection: 'Ex 12', status: 'done' }),
+      item({ id: 14, scheduledDate: '2026-12-14', subject: 'Maths', kind: 'homework', topicOrSection: 'Ex 13', status: 'spillover' })
     ]
   })
 
@@ -71,28 +71,45 @@ describe('new read tools (exam scope, progress, notes)', () => {
     expect(out.by_subject.find((x: any) => x.subject === 'Maths')).toMatchObject({ done: 1, parked: 1 })
   })
 
-  it('get_item_notes reads a single item or searches across notes', () => {
-    const single: any = run('get_item_notes', { item_id: 10 }, s).result
+  it('get_topic_notes reads a single item or searches across notes', () => {
+    const single: any = run('get_topic_notes', { task_id: 10 }, s).result
     expect(single.ok).toBe(true)
     expect(single.notes).toBe('Nucleus controls cell')
 
-    const search: any = run('get_item_notes', { subject: 'Biology', query: 'PMAT' }, s).result
+    const search: any = run('get_topic_notes', { subject: 'Biology', query: 'PMAT' }, s).result
     expect(search.ok).toBe(true)
     expect(search.count).toBe(1)
     expect(search.items[0].id).toBe(12)
 
-    expect(run('get_item_notes', { item_id: 999 }, s).result).toMatchObject({ ok: false, error: 'not_found' })
+    expect(run('get_topic_notes', { task_id: 999 }, s).result).toMatchObject({ ok: false, error: 'not_found' })
+  })
+
+  it('get_topic_notes reads lasting topics.study_note via task_id and search', () => {
+    const withTopics = snap({
+      items: [item({ id: 20, topicId: 5, subject: 'Chemistry', topicOrSection: 'Acids', notes: '' })],
+      topics: [
+        { id: 5, subject: 'Chemistry', name: 'Acids', studyNote: 'pH below 7 is acidic' },
+        { id: 6, subject: 'Chemistry', name: 'Bases', studyNote: 'pH above 7 is basic' }
+      ]
+    })
+    const byTask: any = run('get_topic_notes', { task_id: 20 }, withTopics).result
+    expect(byTask).toMatchObject({ ok: true, notes: 'pH below 7 is acidic' })
+
+    const byQuery: any = run('get_topic_notes', { subject: 'Chemistry', query: 'pH' }, withTopics).result
+    expect(byQuery.ok).toBe(true)
+    expect(byQuery.count).toBe(2)
+    expect(byQuery.items.map((x: any) => x.topic)).toEqual(['Acids', 'Bases'])
   })
 })
 
 describe('ontology and skills', () => {
   it('ontology exposes core entities, categories, and prompt text', () => {
     expect(Object.keys(APP_ONTOLOGY.entities)).toContain('Exam')
-    expect(Object.keys(APP_ONTOLOGY.categories)).toEqual(['homework', 'next_day_prep', 'exam_prep'])
+    expect(Object.keys(APP_ONTOLOGY.kinds)).toEqual(['homework', 'vocab', 'exam_prep', 'revision'])
     const text = buildOntologyText()
     expect(text).toContain('Application ontology')
     expect(text).toContain('CalendarDayOverride')
-    expect(text).toContain('streak-safe rest day')
+    expect(text).toContain('rest days and empty days protect the streak')
   })
 
   it('lists every skill in the static system prompt', () => {

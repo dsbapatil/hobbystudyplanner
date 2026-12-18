@@ -1,46 +1,55 @@
 import type {
   DayType,
   IsoDate,
-  ItemCategory,
-  ItemStatus,
   ProposedChange,
-  ReshuffleOption,
   ScheduleSnapshot,
   StudentProfile,
   StudyItem,
-  SurfaceEvent,
-  SurfaceState
+  StudySession,
+  TaskKind,
+  HomeEvent,
+  HomeState
 } from '#shared/types/planner'
 import { summarizeChange } from '#shared/utils/change-summary'
-import { dateRange } from '#shared/utils/dates'
-import type { AgendaOption, AgendaWarning } from '#shared/utils/engine'
-import { checkExamPlanRules, checkReshuffleRules, pickSilentOption, type BatchCheck } from '#shared/utils/hand-edit'
-import { maxSlotsFor } from '#shared/utils/rules'
-import { applySurfacePatch, resolveSurface } from '#shared/utils/surface'
+import { addDays, dateRange } from '#shared/utils/dates'
+import type { AgendaOption, ProposeResult } from '#shared/utils/engine'
+import type { ComponentSpec, Screen } from '#shared/ui/components'
+import { pickSilentOption } from '#shared/utils/hand-edit'
+import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
 import { clampItemMinutes } from '#shared/utils/workload'
 import { ApiError, useApi, type CopilotReply, type InitData } from './useApi'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
-export type BookScope = 'day' | 'exam' | 'subject'
 
-/** The card shown for a change the student made by hand, when there is something to decide. */
-export interface HandCard {
-  id: number
+/** A proposal held in UI memory (never stored in the DB, 04-components.md). */
+export interface ActiveProposal {
+  id: string
+  status: ProposeResult['status']
   options: AgendaOption[]
   error: string
+  reason?: string
+  hint?: string
+  title?: string
 }
 
-type HandChoice = { option: AgendaOption; override: boolean } | null
+type ProposalChoice = { option: AgendaOption } | { dates: IsoDate[] } | null
 type DistributiveOmit<T, K extends keyof any> = T extends unknown ? Omit<T, K> : never
 type ChangeBody = DistributiveOmit<ProposedChange, 'summary'>
 
-/** Resolves the card on screen. Module level: only used in the browser, and a function cannot live in useState. */
-let resolveHandCard: ((choice: HandChoice) => void) | null = null
+/** Resolves the open proposal modal. Module level: browser-only, functions cannot live in useState. */
+let resolveProposal: ((choice: ProposalChoice) => void) | null = null
+
+export interface ChatProposalState {
+  options: AgendaOption[]
+  error: string
+  busy: boolean
+}
+let chatProposalHandlers: { apply: (option: AgendaOption) => void; dismiss: () => void } | null = null
 
 /**
- * The single place that holds the schedule and the surface, and the only place that changes the layout.
+ * The single place that holds the schedule and the home screen state, and the only place that changes the screen.
  * Pattern for every mutation: call the API -> reload the snapshot -> dispatch the matching event
- * to the shared resolver -> apply its patch. Components never set `mode` or widgets themselves.
+ * to the shared rules (`resolveHome`). Components never set the banner or focus date themselves.
  */
 export function usePlanner() {
   const api = useApi()
@@ -50,7 +59,8 @@ export function usePlanner() {
   const { errorText } = useUiText()
 
   const snapshot = useState<ScheduleSnapshot | null>('planner.snapshot', () => null)
-  const surface = useState<SurfaceState | null>('planner.surface', () => null)
+  const home = useState<HomeState | null>('planner.home', () => null)
+  const activeScreen = useState<Screen | null>('planner.screen', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<StudentProfile | null>('planner.profile', () => null)
   const today = useState<string>('planner.today', () => '')
@@ -67,13 +77,28 @@ export function usePlanner() {
   const checkinInFlight = useState<boolean>('planner.checkinInFlight', () => false)
   /** Bumped by resetChat(); in-flight replies compare it and drop themselves when stale. */
   const chatEpoch = useState<number>('planner.chatEpoch', () => 0)
-  const activeTaskId = useState<number | null>('planner.activeTaskId', () => null)
-  const activeBookScope = useState<BookScope>('planner.activeBookScope', () => 'subject')
   const madeProgressIds = useState<number[]>('planner.madeProgressIds', () => [])
   const progressLoaded = useState<boolean>('planner.progressLoaded', () => false)
-  const handCard = useState<HandCard | null>('planner.handCard', () => null)
+  const activeProposal = useState<ActiveProposal | null>('planner.activeProposal', () => null)
+  const chatProposal = useState<ChatProposalState | null>('planner.chatProposal', () => null)
   /** A hand-made change is being checked, decided on or saved. New ones are refused, so a double tap cannot add twice. */
   const handBusy = useState<boolean>('planner.handBusy', () => false)
+
+  function setChatProposal(
+    state: ChatProposalState | null,
+    handlers?: { apply: (option: AgendaOption) => void; dismiss: () => void }
+  ) {
+    chatProposal.value = state
+    chatProposalHandlers = state ? (handlers ?? chatProposalHandlers) : null
+  }
+
+  function applyChatProposal(option: AgendaOption) {
+    chatProposalHandlers?.apply(option)
+  }
+
+  function dismissChatProposal() {
+    chatProposalHandlers?.dismiss()
+  }
 
   if (import.meta.client && !checkinDismissedDate.value) {
     try {
@@ -122,7 +147,7 @@ export function usePlanner() {
     if (!madeProgressIds.value.includes(item.id)) {
       saveMadeProgress([...madeProgressIds.value, item.id])
     }
-    dispatch({ source: 'app', type: 'item_progress', itemId: item.id })
+    dispatch({ type: 'progress_made' })
   }
 
   function dismissCheckin(date: IsoDate) {
@@ -209,14 +234,8 @@ export function usePlanner() {
       } catch {
         // ignore storage errors
       }
-      // Surface patch only; never navigate the student unprompted.
-      dispatch({
-        source: 'agent',
-        type: 'agent_intent',
-        replyText: reply.replyText,
-        targetMode: reply.targetMode,
-        payload: reply.payload
-      })
+      // Only sets the assistant text; never navigate the student unprompted.
+      dispatch({ type: 'agent_reply', replyText: reply.replyText })
       return true
     } catch {
       return false
@@ -237,13 +256,24 @@ export function usePlanner() {
     setChatSession(null)
   }
 
-  function openTaskBook(id: number, scope?: BookScope) {
-    activeTaskId.value = id
-    if (scope) activeBookScope.value = scope
+  function openModal(spec: ComponentSpec) {
+    // 05-layouts.md: a modal never opens on top of another modal.
+    activeScreen.value = { layout: 'modal', components: [spec], source: 'human' }
   }
 
-  function closeTaskBook() {
-    activeTaskId.value = null
+  function openTaskBook(id: number) {
+    openModal({ name: 'TaskBookCard', props: { taskId: id } })
+  }
+
+  function openTopicBook(topicId: number) {
+    openModal({ name: 'TaskBookCard', props: { topicId } })
+  }
+
+  function closeModal() {
+    if (activeScreen.value?.layout === 'modal') {
+      activeScreen.value = null
+      if (resolveProposal) answerProposal(null)
+    }
   }
 
   function notify(text: string) {
@@ -255,60 +285,39 @@ export function usePlanner() {
   }
 
   /** The only way the layout changes: event -> resolver -> patch. */
-  function dispatch(event: SurfaceEvent) {
-    if (!snapshot.value || !surface.value) return
-    surface.value = applySurfacePatch(surface.value, resolveSurface(event, surface.value, snapshot.value))
+  function setScreen(screen: Screen | null) {
+    activeScreen.value = screen
   }
 
-  /** Applies an agent reply: updates surface state, refreshes default slots if remembered, opens a task notebook, or navigates to the requested screen. */
+  function resetScreen() {
+    activeScreen.value = null
+  }
+
+  function dispatch(event: HomeEvent) {
+    if (!snapshot.value || !home.value) return
+    if (event.type === 'reset' || event.type === 'date_selected') activeScreen.value = null
+    home.value = resolveHome(event, home.value, snapshot.value)
+  }
+
+  /** Applies an agent reply: shows its screen, sets the assistant text, and moves to the home page when it points at a day. */
   async function applyAgentReply(reply: CopilotReply) {
-    if (!snapshot.value || !surface.value) await init()
-    if (reply.defaultSlotsUpdated) await reload()
+    if (!snapshot.value || !home.value) await init()
+    if (reply.settingsUpdated) await reload()
     if (reply.remembered?.length) {
       notify(t('ui.assistant.remembered', { count: reply.remembered.length }))
     }
+    if (reply.screen) activeScreen.value = reply.screen
     const ui = reply.uiAction
-    dispatch({
-      source: 'agent',
-      type: 'agent_intent',
-      replyText: reply.replyText,
-      targetMode: reply.targetMode,
-      payload: reply.payload,
-      focusDate: ui?.focusDate,
-      openExamWizard: ui?.openExamWizard
-    })
-
-    if (ui?.openTaskId != null && snapshot.value?.items.some((i) => i.id === ui.openTaskId)) {
-      openTaskBook(ui.openTaskId, 'subject')
-      return
-    }
-
-    const route = router.currentRoute.value
-    if (ui?.view === 'exams') {
-      if (route.path !== '/exams') await router.push('/exams')
-    } else if (ui?.view === 'notes') {
-      await router.push({ path: '/notes', query: ui.subject ? { subject: ui.subject } : undefined })
-    } else if (ui?.view === 'calendar' || reply.targetMode || ui?.focusDate || ui?.openExamWizard || ui?.examId != null) {
-      if (ui?.subject || ui?.examId != null) {
-        dispatch({
-          source: 'human',
-          type: 'scope_changed',
-          scope: {
-            ...(ui.subject ? { subject: ui.subject } : {}),
-            ...(ui.examId != null ? { examId: ui.examId } : {})
-          }
-        })
-      }
-      if (route.path !== '/') await router.push('/')
-    }
+    dispatch({ type: 'agent_reply', replyText: reply.replyText, focusDate: ui?.focusDate })
+    if (ui && router.currentRoute.value.path !== '/') await router.push('/')
   }
 
-  function applyData(d: InitData, withSurface: boolean) {
+  function applyData(d: InitData, opened: boolean) {
     snapshot.value = d.snapshot
     streak.value = d.streak
     profile.value = d.profile
     today.value = d.snapshot.today
-    if (withSurface) surface.value = d.surface
+    if (opened) home.value = resolveHome({ type: 'opened' }, initialHome(d.snapshot.today), d.snapshot)
   }
 
   async function switchLocale(code: 'en' | 'nl') {
@@ -343,21 +352,20 @@ export function usePlanner() {
     await router.push('/pin')
   }
 
-  /** Re-reads the schedule, keeping the current surface. */
+  /** Re-reads the schedule, keeping the current home state. */
   async function reload() {
     const d = await api.init()
     applyData(d, false)
   }
 
   /** Runs a mutation; on failure shows a translated toast. Returns null on failure. */
-  async function run<T>(fn: () => Promise<T>, date?: IsoDate): Promise<T | null> {
+  async function run<T>(fn: () => Promise<T>, _date?: IsoDate): Promise<T | null> {
     try {
       return await fn()
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'network'
       if (code === 'pin_required') return null
-      const max = date && snapshot.value ? maxSlotsFor(date, snapshot.value.overrides, snapshot.value.defaultSlots) : 3
-      notify(errorText(code, { max, subject: '' }))
+      notify(errorText(code, { subject: '' }))
       return null
     }
   }
@@ -369,19 +377,24 @@ export function usePlanner() {
     return { ...body, summary } as ProposedChange
   }
 
-  function ask(options: AgendaOption[], error = ''): Promise<HandChoice> {
-    resolveHandCard?.(null)
+  function ask(proposal: Omit<ActiveProposal, 'id'>): Promise<ProposalChoice> {
+    resolveProposal?.(null)
+    const id = `p-${Date.now()}`
     return new Promise((resolve) => {
-      resolveHandCard = resolve
-      handCard.value = { id: Date.now(), options, error }
+      resolveProposal = resolve
+      activeProposal.value = { id, ...proposal }
+      openModal({ name: 'AgendaOptions', props: { proposalId: id } })
     })
   }
 
-  /** Called by the card: the picked option, or null for Cancel. */
-  function answerHandCard(choice: HandChoice) {
-    const resolve = resolveHandCard
-    resolveHandCard = null
-    handCard.value = null
+  /** Called by AgendaOptions: the picked option, requested dates (NEEDS_DATES), or null for Cancel. */
+  function answerProposal(choice: ProposalChoice) {
+    const resolve = resolveProposal
+    resolveProposal = null
+    activeProposal.value = null
+    if (activeScreen.value?.layout === 'modal' && activeScreen.value.components[0]?.name === 'AgendaOptions') {
+      activeScreen.value = null
+    }
     resolve?.(choice)
   }
 
@@ -405,28 +418,48 @@ export function usePlanner() {
 
   /**
    * Saves changes through /api/agenda/propose -> /api/agenda/schedule. Saved straight away when there is nothing to
-   * decide; otherwise the student picks on the card. False = nothing was saved (cancelled, refused or failed).
+   * decide; otherwise AgendaOptions opens in the modal layout. False = nothing was saved.
    */
-  function saveChanges(changes: ProposedChange[], date?: IsoDate): Promise<boolean> {
+  function saveChanges(changes: ProposedChange[], date?: IsoDate, title?: string): Promise<boolean> {
     return exclusive(false, async () => {
       let error = ''
       for (;;) {
         const res = await run(() => api.agendaPropose(changes), date)
         if (!res) return false
-        if (res.assessment.status === 'invalid' || !res.options.length) {
+        if (res.status === 'BLOCKED' || (res.status !== 'NEEDS_DATES' && !res.options.length)) {
           notify(errorText(res.assessment.error ?? 'generic', { subject: '' }))
           return false
         }
+        if (res.status === 'NEEDS_DATES') {
+          const choice = await ask({
+            status: 'NEEDS_DATES',
+            options: [],
+            error,
+            title
+          })
+          if (!choice || !('dates' in choice) || !choice.dates.length) return false
+          // Re-run with the chosen date applied to the first add_item/update_item if applicable.
+          const picked = choice.dates[0]!
+          changes = changes.map((c) =>
+            c.op === 'add_item'
+              ? { ...c, item: { ...c.item, date: picked } }
+              : c.op === 'update_item'
+                ? { ...c, patch: { ...c.patch, scheduledDate: picked } }
+                : c
+          )
+          continue
+        }
         // After `agenda_changed` the student always gets to look again.
         const silent = error ? null : pickSilentOption(changes, res)
-        const choice: HandChoice = silent ? { option: silent, override: false } : await ask(res.options, error)
-        if (!choice) return false
-        const { option, override } = choice
+        const choice: ProposalChoice = silent
+          ? { option: silent }
+          : await ask({ status: res.status, options: res.options, error, title })
+        if (!choice || !('option' in choice)) return false
+        const { option } = choice
         try {
           await api.agendaSchedule({
             changes: option.changes,
-            fingerprint: res.fingerprint,
-            ...(override ? { override: true, overrideIndexes: option.overrideIndexes } : {})
+            fingerprint: res.fingerprint
           })
           break
         } catch (e) {
@@ -445,45 +478,6 @@ export function usePlanner() {
     })
   }
 
-  /** Only the rows the warning is about; all of them when only the server saw a problem. */
-  function flagged<R>(rows: readonly R[], check: BatchCheck, id: (row: R) => number): readonly R[] {
-    return check.itemIds.length ? rows.filter((r) => check.itemIds.includes(id(r))) : rows
-  }
-
-  /**
-   * For the two writes with their own route (catch-up, new exam plan): asks first when they break one of the
-   * student's `never` rules. The server checks again and refuses without `override`.
-   */
-  function saveWithRules<T>(check: (s: ScheduleSnapshot) => BatchCheck, lines: (s: ScheduleSnapshot) => ProposedChange[], write: (override: boolean) => Promise<T>): Promise<T | null> {
-    return exclusive<T | null>(null, async () => {
-      let serverWarnings: AgendaWarning[] = []
-      for (;;) {
-        const s = snapshot.value
-        if (!s) return null
-        let warnings = check(s).warnings
-        if (!warnings.length) warnings = serverWarnings
-        let override = false
-        if (warnings.length) {
-          const choice = await ask([{ id: 'a', recommended: false, changes: lines(s), warnings, needsOverride: true, overrideIndexes: [] }])
-          if (!choice) return null
-          override = true
-        }
-        try {
-          return await write(override)
-        } catch (e) {
-          const code = e instanceof ApiError ? e.code : 'network'
-          if (code === 'needs_override' && !override) {
-            await refresh()
-            serverWarnings = [{ code: 'student_rule', text: { key: 'error.student_rule' } }]
-            continue
-          }
-          if (code !== 'pin_required') notify(errorText(code, { subject: '' }))
-          return null
-        }
-      }
-    })
-  }
-
   // ----- Mutations -----
 
   /** Tick / untick. Returns what happened so the widget can celebrate. */
@@ -493,10 +487,10 @@ export function usePlanner() {
     if (res.item.status === 'done') clearMadeProgress(item.id)
     await reload()
     if (res.dayCompleted) {
-      dispatch({ source: 'app', type: 'day_completed', date: res.item.scheduledDate })
+      dispatch({ type: 'day_completed' })
       return 'day_completed'
     }
-    dispatch({ source: 'app', type: 'item_done', itemId: item.id })
+    dispatch({ type: 'task_changed' })
     return res.item.status === 'done' ? 'done' : 'undone'
   }
 
@@ -504,42 +498,44 @@ export function usePlanner() {
     const res = await run(() => api.patchItem(item.id, { status: 'spillover' }))
     if (!res) return false
     await reload()
-    dispatch({ source: 'app', type: 'item_moved', itemId: item.id })
+    dispatch({ type: 'task_changed' })
     return true
   }
 
-  /** Moves an item to a date (calendar drag, or rescheduling a parked item). */
+  /** Moves an item to a date (calendar drag, or rescheduling a parked item): direct granular edit, hard rules only (02-services.md). */
   async function moveItem(item: StudyItem, date: IsoDate): Promise<boolean> {
     if (item.status === 'pending' && date === item.scheduledDate) return true
     const patch = { scheduledDate: date, ...(item.status !== 'pending' ? { status: 'pending' as const } : {}) }
-    if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], date))) return false
-    dispatch({ source: 'app', type: 'item_moved', itemId: item.id })
+    const res = await run(() => api.patchItem(item.id, patch), date)
+    if (!res) return false
+    await reload()
+    dispatch({ type: 'task_changed' })
     return true
   }
 
-  type NewItem = { scheduledDate: IsoDate; subject: string; category: ItemCategory; topicOrSection: string; examId?: number | null; notes?: string; estMinutes?: number }
+  type NewItem = { scheduledDate: IsoDate; subject: string; kind: TaskKind; language?: string | null; topicOrSection: string; examId?: number | null; description?: string; notes?: string; estMinutes?: number }
 
   /** All new items are one request: they are saved together or not at all. */
   async function addItemsBatch(entries: NewItem[]): Promise<number> {
     if (!entries.length) return 0
-    const before = new Set(snapshot.value?.items.map((i) => i.id))
     const changes = entries.map((b) =>
       change({
         op: 'add_item',
         item: {
           date: b.scheduledDate,
           subject: b.subject,
-          category: b.category,
+          kind: b.kind,
+          ...(b.language ? { language: b.language } : {}),
           topicOrSection: b.topicOrSection,
           examId: b.examId ?? null,
+          ...(b.description ? { description: b.description } : {}),
           ...(b.notes ? { notes: b.notes } : {}),
           ...(b.estMinutes != null ? { estMinutes: clampItemMinutes(b.estMinutes) } : {})
         }
       })
     )
     if (!(await saveChanges(changes, entries[0]!.scheduledDate))) return 0
-    const added = (snapshot.value?.items ?? []).filter((i) => !before.has(i.id)).map((i) => i.id)
-    dispatch({ source: 'app', type: 'item_added', itemId: added.length ? Math.max(...added) : 0 })
+    dispatch({ type: 'task_changed' })
     return entries.length
   }
 
@@ -552,13 +548,23 @@ export function usePlanner() {
     patch: {
       topicOrSection?: string
       scheduledDate?: IsoDate
+      description?: string
       subject?: string
-      category?: ItemCategory
+      kind?: TaskKind
+      language?: string | null
       examId?: number | null
     }
   ): Promise<boolean> {
+    // Granular text/date edits go straight to AgendaService.updateTask (hard rules only).
+    if (patch.subject === undefined && patch.kind === undefined && patch.language === undefined && patch.examId === undefined) {
+      const res = await run(() => api.patchItem(item.id, patch), patch.scheduledDate ?? item.scheduledDate)
+      if (!res) return false
+      await reload()
+      if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) dispatch({ type: 'task_changed' })
+      return true
+    }
     if (!(await saveChanges([change({ op: 'update_item', itemId: item.id, patch })], patch.scheduledDate ?? item.scheduledDate))) return false
-    if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) dispatch({ source: 'app', type: 'item_moved', itemId: item.id })
+    if (patch.scheduledDate && patch.scheduledDate !== item.scheduledDate) dispatch({ type: 'task_changed' })
     return true
   }
 
@@ -570,15 +576,39 @@ export function usePlanner() {
     return true
   }
 
-  async function removeItem(item: StudyItem): Promise<boolean> {
-    if (!(await saveChanges([change({ op: 'delete_item', itemId: item.id })]))) return false
-    clearMadeProgress(item.id)
-    dispatch({ source: 'app', type: 'item_deleted', itemId: item.id })
+  async function updateTopic(topicId: number, patch: { name?: string; studyNote?: string }): Promise<boolean> {
+    const res = await run(() => api.patchTopic(topicId, patch))
+    if (!res) return false
+    await reload()
+    if (patch.studyNote !== undefined) notify(t('ui.notes.saved'))
     return true
   }
 
-  function setDay(startDate: IsoDate, endDate: IsoDate, patch: { dayType?: DayType; maxSlots?: number }): Promise<boolean> {
+  async function deleteTopic(topicId: number): Promise<boolean> {
+    const res = await run(() => api.deleteTopic(topicId))
+    if (!res) return false
+    await reload()
+    dispatch({ type: 'task_changed' })
+    return true
+  }
+
+  async function removeItem(item: StudyItem): Promise<boolean> {
+    if (!(await saveChanges([change({ op: 'delete_item', itemId: item.id })]))) return false
+    clearMadeProgress(item.id)
+    dispatch({ type: 'task_changed' })
+    return true
+  }
+
+  function setDay(startDate: IsoDate, endDate: IsoDate, patch: { dayType?: DayType; session?: StudySession; remark?: string }): Promise<boolean> {
     return saveChanges([change({ op: 'set_day', startDate, endDate, ...patch })])
+  }
+
+  function addCommitment(commitment: { name: string; minutes: number; weekday: number | null; date: IsoDate | null }): Promise<boolean> {
+    return saveChanges([change({ op: 'add_commitment', commitment })])
+  }
+
+  function deleteCommitment(commitmentId: number): Promise<boolean> {
+    return saveChanges([change({ op: 'delete_commitment', commitmentId })])
   }
 
   async function setDayType(date: IsoDate, dayType: DayType): Promise<boolean> {
@@ -587,58 +617,52 @@ export function usePlanner() {
 
   async function setDayTypeRange(startDate: IsoDate, endDate: IsoDate, dayType: DayType): Promise<boolean> {
     if (!(await setDay(startDate, endDate, { dayType }))) return false
-    dispatch({ source: 'human', type: 'day_type_toggled', date: startDate })
+    dispatch({ type: 'day_type_changed', date: startDate })
     notify(t('ui.vacation.saved', { count: dateRange(startDate, endDate).length }))
     return true
   }
 
-  async function setDayCapacity(date: IsoDate, maxSlots: number): Promise<boolean> {
-    return setDayCapacityRange(date, date, maxSlots)
-  }
-
-  async function setDayCapacityRange(startDate: IsoDate, endDate: IsoDate, maxSlots: number, dayType?: DayType): Promise<boolean> {
-    if (!(await setDay(startDate, endDate, { maxSlots, ...(dayType !== undefined ? { dayType } : {}) }))) return false
-    dispatch({ source: 'human', type: 'day_capacity_changed', date: startDate, maxSlots })
+  /** Moves exam prep that is overdue (or sits on its exam day) to `date`; the engine repairs the days that get too full. */
+  async function moveOverdueTo(date: IsoDate): Promise<boolean> {
+    const targets = snapshot.value ? overdueExamPrep(snapshot.value) : []
+    if (!targets.length) return true
+    if (!(await saveChanges(targets.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: date } }))))) return false
+    dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
 
-  async function applyReshuffle(option: ReshuffleOption): Promise<boolean> {
-    const res = await saveWithRules(
-      (s) => checkReshuffleRules(option.moves, s),
-      (s) => flagged(option.moves, checkReshuffleRules(option.moves, s), (m) => m.itemId).map((m) => change({ op: 'update_item', itemId: m.itemId, patch: m.newStatus === 'spillover' ? { status: 'spillover' } : m.newDate ? { scheduledDate: m.newDate } : { status: m.newStatus } })),
-      (override) => api.applyReshuffle(option.moves, override)
-    )
-    if (!res) return false
-    await refresh()
-    dispatch({ source: 'app', type: 'reshuffle_applied' })
+  /** The "catch up" button: puts overdue exam prep on today. */
+  function catchUp(): Promise<boolean> {
+    return moveOverdueTo(today.value)
+  }
+
+  /** "I didn't finish": today's unfinished exam prep goes to tomorrow. Homework stays where it is. */
+  async function didntFinish(): Promise<boolean> {
+    const s = snapshot.value
+    if (!s) return false
+    const left = s.items.filter((i) => i.scheduledDate === s.today && i.status === 'pending' && i.kind === 'exam_prep')
+    if (!left.length) {
+      notify(t('banner.nothingToMove'))
+      return false
+    }
+    const tomorrow = addDays(s.today, 1)
+    if (!(await saveChanges(left.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: tomorrow } }))))) return false
+    dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
 
-  /** Saves a draft as an exam. Returns the topics that no longer fit (dropped by the server), or null on failure. */
-  async function saveExam(draft: Parameters<typeof api.confirmExam>[0]): Promise<string[] | null> {
-    const res = await saveWithRules(
-      (s) => checkExamPlanRules(draft, s),
-      (s) => {
-        const check = checkExamPlanRules(draft, s)
-        return [
-          ...flagged(check.kept.map((k, n) => ({ ...k, id: -(n + 1) })), check, (k) => k.id).map((k) => change({ op: 'add_item', item: { date: k.scheduledDate, subject: draft.subject, category: 'exam_prep', topicOrSection: k.topicOrSection, examId: null } })),
-          ...flagged(check.moves, check, (m) => m.id).map((m) => change({ op: 'update_item', itemId: m.id, patch: { scheduledDate: m.date } }))
-        ]
-      },
-      (override) => api.confirmExam({ ...draft, ...(override ? { override: true } : {}) })
-    )
-    if (!res) return null
-    await refresh()
-    dispatch({ source: 'app', type: 'exam_saved' })
-    if (res.droppedTopics.length > 0) notify(t('ui.draft.dropped', { count: res.droppedTopics.length }))
-    return res.droppedTopics
+  /** Creates a new exam and plans its topics through EngineService.propose -> AgendaOptions modal (02-services.md, 07-pages.md). */
+  async function addExam(exam: { subject: string; title: string; examDate: IsoDate; color?: string; topics: string[] }): Promise<boolean> {
+    if (!(await saveChanges([change({ op: 'add_exam', exam })], exam.examDate, `${exam.subject} — ${exam.title}`))) return false
+    dispatch({ type: 'plan_saved', what: 'exam' })
+    return true
   }
 
   async function updateExam(id: number, b: { title?: string; subject?: string; examDate?: IsoDate; color?: string }): Promise<boolean> {
     const patch = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))
     if (!Object.keys(patch).length) return true
     if (!(await saveChanges([change({ op: 'update_exam', examId: id, patch })]))) return false
-    dispatch({ source: 'app', type: 'reshuffle_applied' })
+    dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
 
@@ -649,7 +673,9 @@ export function usePlanner() {
       schoolYear: cur?.schoolYear ?? '',
       locale: cur?.locale ?? 'en',
       subjects,
-      notes: cur?.notes ?? ''
+      vocabLanguages: cur?.vocabLanguages ?? [],
+      notes: cur?.notes ?? '',
+      ...(cur?.settings ? { settings: cur.settings } : {})
     }
     const res = await run(() => api.putProfile(nextProfile))
     if (!res) return false
@@ -663,6 +689,11 @@ export function usePlanner() {
     if (!res) return null
     profile.value = res.profile
     await switchLocale(res.profile.locale)
+    try {
+      await reload()
+    } catch {
+      // profile saved already; refreshing snapshot and default tasks is best effort
+    }
     return res.profile
   }
 
@@ -695,7 +726,7 @@ export function usePlanner() {
     } catch {
       // saved already; refreshing is best effort
     }
-    dispatch({ source: 'app', type: 'reshuffle_applied' })
+    dispatch({ type: 'plan_saved', what: 'plan' })
     notify(t('ui.assistant.changesApplied', { count: res.applied }))
     return res
   }
@@ -704,7 +735,7 @@ export function usePlanner() {
   async function removeRule(rule: { id: number; remark: string }): Promise<boolean> {
     const proposal = await run(() => api.agendaPropose([{ op: 'remove_rule', summary: rule.remark, ruleId: rule.id }]))
     if (!proposal) return false
-    const option = proposal.options.find((o) => !o.needsOverride)
+    const option = proposal.options[0]
     if (!option) {
       notify(errorText(proposal.assessment.error ?? 'generic'))
       return false
@@ -721,7 +752,7 @@ export function usePlanner() {
     const res = await run(() => api.deleteExam(id))
     if (!res) return false
     await reload()
-    dispatch({ source: 'app', type: 'reshuffle_applied' })
+    dispatch({ type: 'plan_saved', what: 'plan' })
     return true
   }
 
@@ -736,7 +767,14 @@ export function usePlanner() {
 
   return {
     snapshot,
-    surface,
+    home,
+    catchUp,
+    didntFinish,
+    activeScreen,
+    setScreen,
+    resetScreen,
+    openModal,
+    closeModal,
     streak,
     profile,
     today,
@@ -755,10 +793,8 @@ export function usePlanner() {
     resetChat,
     checkinReply,
     requestCheckin,
-    activeTaskId,
-    activeBookScope,
     openTaskBook,
-    closeTaskBook,
+    openTopicBook,
     madeProgressIds,
     hasMadeProgress,
     markMadeProgress,
@@ -778,20 +814,26 @@ export function usePlanner() {
     addItemsBatch,
     updateItem,
     updateItemNotes,
+    updateTopic,
+    deleteTopic,
     removeItem,
+    setDay,
+    addCommitment,
+    deleteCommitment,
     setDayType,
     setDayTypeRange,
-    setDayCapacity,
-    setDayCapacityRange,
-    applyReshuffle,
-    saveExam,
+    addExam,
     updateExam,
     updateSubjects,
     saveProfile,
     renameSubject,
+    chatProposal,
+    setChatProposal,
+    applyChatProposal,
+    dismissChatProposal,
     scheduleAgenda,
-    handCard,
-    answerHandCard,
+    activeProposal,
+    answerProposal,
     removeRule,
     removeExam
   }

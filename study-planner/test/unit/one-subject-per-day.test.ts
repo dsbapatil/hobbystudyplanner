@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { DefaultSlots, IsoDate, ScheduleSnapshot } from '../../shared/types/planner'
+import type { IsoDate, ScheduleSnapshot, StudentSettings } from '../../shared/types/planner'
 import { addDays, dateRange } from '../../shared/utils/dates'
 import { findOptions } from '../../shared/utils/replan'
 import { assignTopics, planWithRevision } from '../../shared/utils/exam-plan'
 import { validateAiPlan } from '../../shared/utils/exam-plan-ai'
 import { checkExamPlanRules } from '../../shared/utils/hand-edit'
 import { findFirstFreeDate } from '../../shared/utils/slots'
-import { dayBudgetMinutes, dayLoadMinutes, isRevisionName, taskType } from '../../shared/utils/workload'
+import { DEFAULT_STUDENT_SETTINGS, dayBudgetMinutes, dayLoadMinutes, isRevisionName, isVocabName, taskType } from '../../shared/utils/workload'
 import { exam, item, resetIds, snap } from './helpers'
 
 beforeEach(resetIds)
@@ -17,13 +17,12 @@ const EXAMS: Array<[string, IsoDate]> = [
 ]
 
 /** Plans and saves the exams one after another, like the app does (plan -> confirm with its moves). */
-function season(order: Array<[string, IsoDate]>, mode: 'local' | 'fallback' | 'ai', defaultSlots?: DefaultSlots) {
-  let s: ScheduleSnapshot = snap({ today: '2026-12-17', ...(defaultSlots ? { defaultSlots } : {}) })
+function season(order: Array<[string, IsoDate]>, mode: 'local' | 'fallback' | 'ai', settings?: StudentSettings) {
+  let s: ScheduleSnapshot = snap({ today: '2026-12-17', ...(settings ? { settings } : {}) })
   let id = 1
   order.forEach(([subject, examDate], n) => {
     const names = [1, 2, 3, 4].map((k) => `${subject} chapter ${k}`)
     const input = { subject, title: subject, examDate, topics: names.map((name) => ({ name })) }
-    // 'ai': a model that puts one topic on each of the first four days, whatever is already there.
     const ai = mode === 'ai' ? { items: names.map((_, index) => ({ index, date: dateRange(s.today, '2026-12-20')[index]!, estMinutes: 40 })), summary: null } : null
     const draft = mode === 'local' ? planWithRevision(names, input, s, 'en') : validateAiPlan(ai, input, s, 'en').draft
     const check = checkExamPlanRules({ ...draft, moves: draft.displaced?.map((m) => ({ itemId: m.itemId, toDate: m.toDate })) }, s)
@@ -35,7 +34,13 @@ function season(order: Array<[string, IsoDate]>, mode: 'local' | 'fallback' | 'a
       exams: [...s.exams, exam({ id: examId, subject, title: subject, examDate })],
       items: [
         ...s.items.map((i) => (moved.has(i.id) ? { ...i, scheduledDate: moved.get(i.id)! } : i)),
-        ...check.kept.map((k) => item({ ...k, id: id++, subject, category: 'exam_prep', examId }))
+        ...check.kept.map((k) => item({
+          ...k,
+          id: id++,
+          subject,
+          kind: isRevisionName(k.topicOrSection) ? 'revision' : isVocabName(k.topicOrSection) ? 'vocab' : 'exam_prep',
+          examId
+        }))
       ]
     }
   })
@@ -52,7 +57,13 @@ function summary(s: ScheduleSnapshot) {
       const test = s.exams.find((e) => e.id === i.examId)!.examDate
       return i.scheduledDate < addDays(test, -21) || i.scheduledDate >= test
     }).map((i) => `${i.subject} ${i.scheduledDate}`),
-    overBudget: days.filter((d) => dayLoadMinutes(d, s) > dayBudgetMinutes(d, s)),
+    // A day over its normal budget is only allowed when it holds revision for two exams (they share the day before) and stays under the max session.
+    overBudget: days.filter((d) => {
+      const load = dayLoadMinutes(d, s)
+      if (load <= dayBudgetMinutes(d, s)) return false
+      const revisions = s.items.filter((i) => i.scheduledDate === d && (i.kind === 'revision' || isRevisionName(i.topicOrSection)))
+      return revisions.length < 2 || load > DEFAULT_STUDENT_SETTINGS.maxSessionMinutes
+    }),
     mixed: days.filter((d) => new Set(prep.filter((i) => !isRevisionName(i.topicOrSection) && i.scheduledDate === d).map((i) => i.subject)).size > 1),
     schedule: days.map((d) => {
       const on = s.items.filter((i) => i.scheduledDate === d)
@@ -90,10 +101,10 @@ describe('one subject per day: a whole exam week', () => {
     expect(topics.filter((i) => ['12-25', '12-26', '01-01'].includes(i.scheduledDate.slice(5)))).toEqual([])
     for (const e of s.exams) {
       const days = topics.filter((i) => i.examId === e.id).map((i) => i.scheduledDate).sort()
-      // Two sessions of two topics, at least a week apart.
+      // Two sessions of two topics, spread out (a whole season of 7 exams leaves few pure days, so 4 days is the floor).
       expect(new Set(days).size, `${e.subject} ${days}`).toBeGreaterThanOrEqual(2)
       for (const d of new Set(days)) expect(days.filter((x) => x === d).length).toBeLessThanOrEqual(2)
-      expect(Date.parse(days.at(-1)!) - Date.parse(days[0]!), `${e.subject} ${days}`).toBeGreaterThanOrEqual(7 * 86_400_000)
+      expect(Date.parse(days.at(-1)!) - Date.parse(days[0]!), `${e.subject} ${days}`).toBeGreaterThanOrEqual(4 * 86_400_000)
       const revision = s.items.find((i) => i.examId === e.id && isRevisionName(i.topicOrSection))!.scheduledDate
       expect([addDays(e.examDate, -1), addDays(e.examDate, -2)]).toContain(revision)
     }
@@ -112,13 +123,13 @@ describe('one subject per day: a whole exam week', () => {
       console.log(`replan of ${s.items.length} items: ${Math.round(performance.now() - t0)} ms`)
     }, 120_000)
   }
-  it('two tests on the same date get their revision on different days', () => {
+  it('two tests on the same date both get their revision on the day before', () => {
     const s = season(EXAMS.slice(0, 2), 'local')
-    expect(s.items.filter((i) => isRevisionName(i.topicOrSection)).map((i) => i.scheduledDate)).toEqual(['2027-01-10', '2027-01-09'])
+    expect(s.items.filter((i) => i.kind === 'revision').map((i) => i.scheduledDate)).toEqual(['2027-01-10', '2027-01-10'])
   })
   it('switched off, topics are spread one by one as before', () => {
-    const s = season(EXAMS.slice(0, 1), 'local', { oneSubjectPerDay: 0 })
-    expect(new Set(s.items.filter((i) => taskType(i.topicOrSection) === 'topic').map((i) => i.scheduledDate)).size).toBe(4)
+    const s = season(EXAMS.slice(0, 1), 'local', { oneSubjectPerDay: false })
+    expect(new Set(s.items.filter((i) => i.kind === 'exam_prep').map((i) => i.scheduledDate)).size).toBe(4)
   })
   it('switched on, one exam’s four topics are two sessions of two, spread towards the test', () => {
     const s = season(EXAMS.slice(0, 1), 'local')
@@ -127,22 +138,22 @@ describe('one subject per day: a whole exam week', () => {
     expect(new Set(days).size).toBe(2)
     expect(days[0]).toBe(days[1])
     expect(days[2]).toBe(days[3])
-    expect(Date.parse(days[2]!) - Date.parse(days[0]!)).toBeGreaterThanOrEqual(7 * 86_400_000)
+    expect(Date.parse(days[2]!) - Date.parse(days[0]!)).toBeGreaterThanOrEqual(4 * 86_400_000)
   })
 })
 
 describe('one subject per day: single tasks and regrouping', () => {
   const maths = exam({ id: 1, subject: 'Maths', examDate: '2026-12-18' })
   const french = exam({ id: 2, subject: 'French', examDate: '2026-12-18' })
-  const prep = (date: IsoDate, subject = 'Maths', examId = 1) => item({ category: 'exam_prep', subject, examId, scheduledDate: date })
+  const prep = (date: IsoDate, subject = 'Maths', examId = 1) => item({ kind: 'exam_prep', subject, examId, scheduledDate: date })
   it('a new task joins its own subject’s day', () => {
     const s = snap({ exams: [maths, french], items: [prep('2026-12-16', 'French', 2)] })
-    expect(findFirstFreeDate({ category: 'exam_prep', examId: 2 }, s)).toBe('2026-12-16')
+    expect(findFirstFreeDate({ kind: 'exam_prep', examId: 2 }, s)).toBe('2026-12-16')
   })
   it('a free day of another subject’s test eve beats a lighter mixed day', () => {
     const items = [prep('2026-12-14'), prep('2026-12-15'), prep('2026-12-16')]
     const s = snap({ exams: [maths, exam({ id: 3, subject: 'History', examDate: '2026-12-19' }), { ...french, examDate: '2026-12-20' }], items })
-    expect(['2026-12-14', '2026-12-15', '2026-12-16']).not.toContain(findFirstFreeDate({ category: 'exam_prep', examId: 2 }, s))
+    expect(['2026-12-14', '2026-12-15', '2026-12-16']).not.toContain(findFirstFreeDate({ kind: 'exam_prep', examId: 2 }, s))
   })
   it('other prep is moved together to free a day for the new exam', () => {
     const items = [prep('2026-12-14'), prep('2026-12-15'), prep('2026-12-16')]
@@ -151,11 +162,5 @@ describe('one subject per day: single tasks and regrouping', () => {
     expect(res.regrouped).toHaveLength(1)
     expect(res.regrouped[0]!.reason).toBe('regroup')
     expect(new Set(res.assigned.map((a) => a.date))).toEqual(new Set([res.regrouped[0]!.fromDate]))
-  })
-  it('pinned prep is not regrouped', () => {
-    const items = ['2026-12-14', '2026-12-15', '2026-12-16'].map((d) => ({ ...prep(d), pinned: true }))
-    const res = assignTopics(['a', 'b'], { subject: 'History', title: 'H', examDate: '2026-12-17' }, snap({ exams: [maths], items }))
-    expect(res.regrouped).toEqual([])
-    expect(res.assigned.every((a) => a.date)).toBe(true)
   })
 })

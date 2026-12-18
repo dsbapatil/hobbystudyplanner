@@ -3,7 +3,30 @@ import 'katex/dist/katex.min.css'
 import katex from 'katex'
 import { Marked } from 'marked'
 
-const props = defineProps<{ content: string }>()
+const props = defineProps<{ topicId?: number; taskId?: number; content?: string }>()
+const { snapshot } = usePlanner()
+
+const resolvedContent = computed(() => {
+  if (props.content !== undefined) return props.content
+  const s = snapshot.value
+  if (!s) return ''
+  if (props.topicId != null) {
+    const tp = s.topics?.find((x) => x.id === props.topicId)
+    if (tp?.studyNote) return tp.studyNote
+    const linked = s.items.find((i) => i.topicId === props.topicId && i.notes.trim())
+    return linked?.notes ?? ''
+  }
+  if (props.taskId != null) {
+    const it = s.items.find((i) => i.id === props.taskId)
+    if (!it) return ''
+    if (it.topicId != null) {
+      const tp = s.topics?.find((x) => x.id === it.topicId)
+      if (tp?.studyNote) return tp.studyNote
+    }
+    return it.notes ?? ''
+  }
+  return ''
+})
 
 const container = ref<HTMLElement | null>(null)
 const renderedHtml = ref('')
@@ -81,7 +104,7 @@ async function renderDiagrams(diagrams: string[]) {
 }
 
 watch(
-  () => props.content,
+  resolvedContent,
   (val) => {
     const { html, diagrams } = buildHtml(val ?? '')
     renderedHtml.value = html

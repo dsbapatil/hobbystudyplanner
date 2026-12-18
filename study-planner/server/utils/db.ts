@@ -1,11 +1,8 @@
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
-import { WEEKDAY_KEYS } from '#shared/types/planner'
 import type {
   CalendarDayOverride,
   DayType,
-  DefaultSlots,
   Exam,
-  ItemCategory,
   ItemStatus,
   IsoDate,
   Locale,
@@ -13,8 +10,13 @@ import type {
   ScheduleSnapshot,
   StudentMemory,
   StudentProfile,
-  StudyItem
+  StudentSettings,
+  StudyItem,
+  StudySession,
+  TaskKind,
+  Topic
 } from '#shared/types/planner'
+import { defaultTasks } from '#shared/utils/default-tasks'
 import { DEFAULT_ITEM_MINUTES } from '#shared/utils/workload'
 
 export type Sql = NeonQueryFunction<false, false>
@@ -33,7 +35,15 @@ type Row = Record<string, any>
 export const mapDay = (r: Row): CalendarDayOverride => ({
   date: r.date as IsoDate,
   dayType: r.day_type as DayType,
-  maxSlots: Number(r.max_slots)
+  session: (r.session ?? 'normal') as StudySession,
+  ...(r.remark ? { remark: r.remark } : {})
+})
+
+export const mapTopic = (r: Row): Topic => ({
+  id: Number(r.id),
+  subject: r.subject,
+  name: r.name,
+  studyNote: r.study_note ?? ''
 })
 
 export const mapExam = (r: Row): Exam => ({
@@ -48,28 +58,40 @@ export const mapItem = (r: Row): StudyItem => ({
   id: Number(r.id),
   scheduledDate: r.scheduled_date as IsoDate,
   subject: r.subject,
-  category: r.category as ItemCategory,
+  kind: r.kind as TaskKind,
+  language: r.language ?? null,
   topicOrSection: r.topic_or_section,
+  topicId: r.topic_id == null ? null : Number(r.topic_id),
   status: r.status as ItemStatus,
   examId: r.exam_id == null ? null : Number(r.exam_id),
+  description: r.description ?? '',
   notes: r.notes ?? '',
-  estMinutes: r.est_minutes == null ? DEFAULT_ITEM_MINUTES : Number(r.est_minutes),
-  pinned: r.pinned === true
+  estMinutes: r.est_minutes == null ? DEFAULT_ITEM_MINUTES : Number(r.est_minutes)
 })
 
-export function parseDefaultSlots(raw: unknown): DefaultSlots | undefined {
+const MINUTE_SETTING_KEYS = [
+  'homeworkMinutes',
+  'vocabMinutes',
+  'topicMinutes',
+  'revisionMinutes',
+  'schoolSessionMinutes',
+  'weekendSessionMinutes',
+  'extendedSessionMinutes',
+  'revisionDayMinutes',
+  'maxSessionMinutes'
+] as const
+
+export function parseSettings(raw: unknown): StudentSettings | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const src = raw as Record<string, unknown>
-  const out: DefaultSlots = {}
-  for (const key of ['school', 'weekend', 'vacation', ...WEEKDAY_KEYS] as const) {
+  const out: StudentSettings = {}
+  for (const key of MINUTE_SETTING_KEYS) {
     const val = src[key]
-    if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 20) {
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 15 && val <= 240) {
       out[key] = val
     }
   }
-  const revision = src.revisionMinutes
-  if (typeof revision === 'number' && Number.isInteger(revision) && revision >= 30 && revision <= 240) out.revisionMinutes = revision
-  if (src.oneSubjectPerDay === 0 || src.oneSubjectPerDay === 1) out.oneSubjectPerDay = src.oneSubjectPerDay
+  if (typeof src.oneSubjectPerDay === 'boolean') out.oneSubjectPerDay = src.oneSubjectPerDay
   return Object.keys(out).length > 0 ? out : undefined
 }
 
@@ -80,39 +102,64 @@ export const mapMemory = (r: Row): StudentMemory => ({
 })
 
 export const mapProfile = (r: Row, memories: StudentMemory[] = []): StudentProfile => {
-  const defaultSlots = parseDefaultSlots(r.default_slots)
+  const settings = parseSettings(r.settings)
   return {
     name: r.name,
     schoolYear: r.school_year ?? '',
     locale: r.locale as Locale,
     subjects: r.subjects ?? [],
+    vocabLanguages: r.vocab_languages ?? [],
     notes: r.notes ?? '',
-    ...(defaultSlots ? { defaultSlots } : {}),
+    ...(settings ? { settings } : {}),
     memories
   }
 }
 
 export async function loadSnapshot(profileId: number, today: IsoDate): Promise<ScheduleSnapshot> {
   const sql = useDb()
-  const [days, exams, items, profileRows, commitments, rules] = await Promise.all([
-    sql`SELECT date::text AS date, day_type, max_slots FROM calendar_days WHERE profile_id = ${profileId} ORDER BY date`,
+  const [days, exams, topics, items, profileRows, commitments, rules] = await Promise.all([
+    sql`SELECT date::text AS date, day_type, session, remark FROM calendar_days WHERE profile_id = ${profileId} ORDER BY date`,
     sql`SELECT id, subject, title, exam_date::text AS exam_date, color FROM exams WHERE profile_id = ${profileId} ORDER BY exam_date, id`,
-    sql`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned
+    sql`SELECT id, subject, name, study_note FROM topics WHERE profile_id = ${profileId} ORDER BY subject, name`,
+    sql`SELECT id, scheduled_date::text AS scheduled_date, subject, kind, language, topic_or_section, topic_id, status, exam_id, description, notes, est_minutes
         FROM study_items WHERE profile_id = ${profileId} ORDER BY scheduled_date, id`,
-    sql`SELECT default_slots FROM student_profile WHERE id = ${profileId}`,
+    sql`SELECT settings, vocab_languages FROM student_profile WHERE id = ${profileId}`,
     sql`SELECT id, name, minutes, weekday, date::text AS date FROM commitments WHERE profile_id = ${profileId} AND (date IS NULL OR date >= ${today}::date) ORDER BY id`,
     sql`SELECT id, action, condition, remark FROM agenda_rules WHERE profile_id = ${profileId} ORDER BY id`
   ])
-  const defaultSlots = parseDefaultSlots(profileRows[0]?.default_slots)
+  const settings = parseSettings(profileRows[0]?.settings)
+  const vocabLanguages: string[] = profileRows[0]?.vocab_languages ?? []
   return {
     today,
     overrides: days.map(mapDay),
     exams: exams.map(mapExam),
+    topics: topics.map(mapTopic),
     items: items.map(mapItem),
+    vocabLanguages,
     commitments: commitments.map((r) => ({ id: Number(r.id), name: r.name, minutes: Number(r.minutes), weekday: r.weekday == null ? null : Number(r.weekday), date: (r.date as IsoDate | null) ?? null })),
     rules: rules.map((r) => ({ id: Number(r.id), action: r.action as 'never' | 'avoid' | 'prefer', condition: r.condition, remark: r.remark ?? '' })),
-    ...(defaultSlots ? { defaultSlots } : {})
+    ...(settings ? { settings } : {})
   }
+}
+
+/** Inserts any missing default homework and vocab tasks from today through the horizon (idempotent). */
+export async function ensureDefaultTasks(profileId: number, snapshot: ScheduleSnapshot): Promise<number> {
+  const missing = defaultTasks(snapshot)
+  if (missing.length === 0) return 0
+  const sql = useDb()
+  // Lock per profile and skip dates that already have one, so two concurrent loads cannot insert duplicates.
+  await sql.transaction((txn) => [
+    txn`SELECT pg_advisory_xact_lock(${profileId})`,
+    ...missing.map(
+      (t) =>
+        txn`INSERT INTO study_items (profile_id, scheduled_date, subject, kind, language, topic_or_section, status, exam_id, description, notes, est_minutes)
+            SELECT ${profileId}, ${t.date}::date, ${t.subject}, ${t.kind}, ${t.language}, ${t.topicOrSection}, 'pending', NULL, '', '', ${t.estMinutes}
+            WHERE NOT EXISTS (
+              SELECT 1 FROM study_items WHERE profile_id = ${profileId} AND scheduled_date = ${t.date}::date AND kind = ${t.kind}
+            )`
+    )
+  ])
+  return missing.length
 }
 
 export async function loadMemories(profileId: number): Promise<StudentMemory[]> {
@@ -123,7 +170,7 @@ export async function loadMemories(profileId: number): Promise<StudentMemory[]> 
 export async function loadProfile(profileId: number): Promise<StudentProfile | null> {
   const sql = useDb()
   const [rows, memories] = await Promise.all([
-    sql`SELECT name, school_year, locale, subjects, notes, default_slots FROM student_profile WHERE id = ${profileId}`,
+    sql`SELECT name, school_year, locale, subjects, vocab_languages, notes, settings FROM student_profile WHERE id = ${profileId}`,
     loadMemories(profileId)
   ])
   return rows[0] ? mapProfile(rows[0], memories) : null
@@ -137,13 +184,13 @@ export async function deleteMemory(profileId: number, id: number): Promise<boole
 export async function persistMemoryOps(
   profileId: number,
   ops: Array<
-    | { kind: 'save'; category: MemoryCategory; content: string; replacesId?: number; defaultSlots?: DefaultSlots }
+    | { kind: 'save'; category: MemoryCategory; content: string; replacesId?: number; settings?: StudentSettings }
     | { kind: 'forget'; id: number }
   >
-): Promise<{ defaultSlotsUpdated: boolean }> {
-  if (ops.length === 0) return { defaultSlotsUpdated: false }
+): Promise<{ settingsUpdated: boolean }> {
+  if (ops.length === 0) return { settingsUpdated: false }
   const sql = useDb()
-  let defaultSlotsUpdated = false
+  let settingsUpdated = false
   for (const op of ops) {
     if (op.kind === 'forget') {
       await sql`DELETE FROM student_memories WHERE id = ${op.id} AND profile_id = ${profileId}`
@@ -158,7 +205,6 @@ export async function persistMemoryOps(
         await sql`INSERT INTO student_memories (profile_id, category, content) VALUES (${profileId}, ${op.category}, ${op.content})`
       }
     } else {
-      // Avoid exact case-insensitive duplicates.
       const existing = await sql`SELECT id FROM student_memories WHERE profile_id = ${profileId} AND lower(content) = lower(${op.content}) LIMIT 1`
       if (existing.length > 0) {
         await sql`UPDATE student_memories SET category = ${op.category}, content = ${op.content}, updated_at = NOW() WHERE id = ${existing[0]!.id} AND profile_id = ${profileId}`
@@ -166,20 +212,14 @@ export async function persistMemoryOps(
         await sql`INSERT INTO student_memories (profile_id, category, content) VALUES (${profileId}, ${op.category}, ${op.content})`
       }
     }
-    if (op.defaultSlots && Object.keys(op.defaultSlots).length > 0) {
+    if (op.settings && Object.keys(op.settings).length > 0) {
       await sql`
         UPDATE student_profile
-        SET default_slots = COALESCE(default_slots, '{}'::jsonb) || ${JSON.stringify(op.defaultSlots)}::jsonb
+        SET settings = COALESCE(settings, '{}'::jsonb) || ${JSON.stringify(op.settings)}::jsonb
         WHERE id = ${profileId}`
-      defaultSlotsUpdated = true
+      settingsUpdated = true
     }
   }
-  return { defaultSlotsUpdated }
+  return { settingsUpdated }
 }
 
-/** Re-reads one item (dates cast to text). */
-export async function loadItem(profileId: number, id: number): Promise<StudyItem | null> {
-  const rows = await useDb()`SELECT id, scheduled_date::text AS scheduled_date, subject, category, topic_or_section, status, exam_id, notes, est_minutes, pinned
-    FROM study_items WHERE id = ${id} AND profile_id = ${profileId}`
-  return rows[0] ? mapItem(rows[0]) : null
-}

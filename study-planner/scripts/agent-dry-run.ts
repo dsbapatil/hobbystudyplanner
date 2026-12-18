@@ -5,7 +5,7 @@
  *   npm run agent:dry-run -- --live --fixture calm --profile sam_en --message "How is my progress?"
  */
 import { checkInputGuardrails } from '../server/agent/guardrails'
-import { runAgent } from '../server/agent/loop'
+import { runLevi as runAgent } from '../server/agent/levi'
 import { selectRelevantSkills } from '../server/agent/skills'
 import { executeTool } from '../server/agent/tools'
 import { loadFixture, loadProfile } from '../server/agent/evals/fixtures'
@@ -49,7 +49,7 @@ async function main() {
 
   const progress = executeTool('get_progress', {}, ctx).result
   const exams = executeTool('get_exams', {}, ctx).result
-  const overdue = (executeTool('get_schedule', {}, ctx).result as { overdue?: unknown }).overdue
+  const overdue = (executeTool('get_agenda', {}, ctx).result as { overdue?: unknown }).overdue
   const firstExamId = snapshot.exams.find((e) => e.examDate >= snapshot.today)?.id
   const examScope = firstExamId != null ? executeTool('get_exams', { exam_id: firstExamId }, ctx).result : null
 

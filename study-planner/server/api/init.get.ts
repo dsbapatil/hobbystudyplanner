@@ -1,24 +1,26 @@
 import { z } from 'zod'
 import { autoParkMoves } from '#shared/utils/reshuffle'
 import { computeStreak } from '#shared/utils/streak'
-import { applySurfacePatch, initialSurface, resolveSurface } from '#shared/utils/surface'
+import { AgendaService } from '../services'
+import { ensureDefaultTasks } from '../utils/db'
 
 export default defineApiHandler(async (event) => {
   const profileId = requireProfileId(event)
   const { today } = parseQuery(event, z.object({ today: isoDateSchema }))
-  const sql = useDb()
   const [loaded, profile] = await Promise.all([loadSnapshot(profileId, today), loadProfile(profileId)])
   let snapshot = loaded
 
-  // Overdue homework / next-day prep is parked and persisted (owner decision 3).
+  // Top up default homework & vocab tasks through the horizon (idempotent).
+  const createdDefaults = await ensureDefaultTasks(profileId, snapshot)
+  if (createdDefaults > 0) snapshot = await loadSnapshot(profileId, today)
+
+  // Overdue homework and vocab are parked automatically as spillover.
   const parkIds = autoParkMoves(snapshot).map((m) => m.itemId)
   if (parkIds.length > 0) {
-    await sql`UPDATE study_items SET status = 'spillover' WHERE profile_id = ${profileId} AND id = ANY(${parkIds}::int[]) AND status = 'pending'`
+    await AgendaService.parkTasks(profileId, parkIds)
     const parked = new Set(parkIds)
     snapshot = { ...snapshot, items: snapshot.items.map((i) => (parked.has(i.id) ? { ...i, status: 'spillover' as const } : i)) }
   }
 
-  const start = initialSurface(today)
-  const surface = applySurfacePatch(start, resolveSurface({ source: 'app', type: 'app_opened' }, start, snapshot))
-  return ok({ snapshot, surface, streak: computeStreak(snapshot.items, today, snapshot.overrides, snapshot.defaultSlots), profile })
+  return ok({ snapshot, streak: computeStreak(snapshot.items, today, snapshot.overrides), profile })
 })

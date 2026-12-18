@@ -15,7 +15,7 @@ export function item(p: Partial<StudyItem> = {}): StudyItem {
     id: nextId++,
     scheduledDate: TODAY,
     subject: 'Maths',
-    category: 'homework',
+    kind: 'homework',
     topicOrSection: 'Ex 1',
     status: 'pending',
     examId: null,
@@ -23,6 +23,10 @@ export function item(p: Partial<StudyItem> = {}): StudyItem {
     estMinutes: 40,
     ...p
   }
+}
+
+export function dayOverride(p: Partial<CalendarDayOverride> & { date: string }): CalendarDayOverride {
+  return { dayType: 'school', session: 'normal', ...p }
 }
 
 export function exam(p: Partial<Exam> = {}): Exam {

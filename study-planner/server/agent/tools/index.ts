@@ -1,19 +1,19 @@
 import type { z } from 'zod'
 import type { ToolContext, ToolOutcome } from '../types'
 import { type AgentTool, formatZodIssues, toParametersJsonSchema } from './define'
-import { getExams, getItemNotes, getProgress, getSchedule } from './read'
-import { proposeExamPlan, proposeChanges } from './propose'
+import { getAgenda, getExams, getProgress, getSetup, getTopicNotes } from './read'
+import { proposeChanges } from './propose'
 import { loadSkill } from './skills'
 import { saveMemory, forgetMemory } from './memory'
 import { reportIssue } from './report-issue'
-import { findOptions } from './replan'
 import { schedule } from './schedule'
+import { showScreen } from './screen'
 
+/** Exact 12 tools defined in docs/design/06-agent-tools.md. */
 export const TOOLS: AgentTool[] = [
-  getSchedule, getExams, getProgress, getItemNotes,
-  findOptions, proposeExamPlan, proposeChanges, schedule,
-  saveMemory, forgetMemory, reportIssue,
-  loadSkill
+  getAgenda, getExams, getProgress, getTopicNotes, getSetup, loadSkill,
+  proposeChanges, schedule, showScreen,
+  saveMemory, forgetMemory, reportIssue
 ] as unknown as AgentTool[]
 
 export const TOOL_REGISTRY: Record<string, AgentTool> = Object.fromEntries(TOOLS.map((t) => [t.name, t]))

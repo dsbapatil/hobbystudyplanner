@@ -6,12 +6,10 @@
  *   npx jiti server/agent/evals/run.ts --list          # list cases, no API calls
  *   npx jiti server/agent/evals/run.ts --out evals.json
  *   npx jiti server/agent/evals/run.ts --repeat 3      # run every case 3 times and report pass rates
- *   npx jiti server/agent/evals/run.ts --classic       # run the old loop (loop.ts) instead of production's levi.ts
  *
  * Needs GEMINI_API_KEY (loaded from ./.env when present). Costs about one to four Gemini calls per case.
  */
 import { writeFileSync } from 'node:fs'
-import { runAgent } from '../loop'
 import { runLevi } from '../levi'
 import { AGENT_MODEL } from '../config'
 import { PROMPT_VERSION } from '../prompts/system'
@@ -42,10 +40,10 @@ async function main() {
     console.error('GEMINI_API_KEY is not set')
     process.exit(2)
   }
-  const run = flag('--classic') ? runAgent : runLevi
+  const run = runLevi
   const repeat = Math.max(1, Math.trunc(Number(valueOf('--repeat') ?? 1)) || 1)
   const out = valueOf('--out')
-  console.log(`loop=${flag('--classic') ? 'classic' : 'levi'} repeat=${repeat} model=${AGENT_MODEL} prompt=${PROMPT_VERSION} cases=${cases.length}\n`)
+  console.log(`loop=levi repeat=${repeat} model=${AGENT_MODEL} prompt=${PROMPT_VERSION} cases=${cases.length}\n`)
 
   const rows: unknown[] = []
   let failed = 0

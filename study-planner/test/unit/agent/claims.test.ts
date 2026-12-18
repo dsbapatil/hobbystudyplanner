@@ -48,8 +48,8 @@ function mock(turns: ModelTurn[]) {
   }
   return { client, requests }
 }
-const today = snap({ exams: [exam({ id: 1, examDate: '2026-12-22' })], items: [item({ id: 5, category: 'exam_prep', examId: 1, scheduledDate: '2026-12-15' })] })
-const move = tool('propose_changes', { changes: [{ op: 'update_item', item_id: 5, date: '2026-12-17' }] })
+const today = snap({ exams: [exam({ id: 1, examDate: '2026-12-22' })], items: [item({ id: 5, kind: 'exam_prep', examId: 1, scheduledDate: '2026-12-15' })] })
+const move = tool('propose', { changes: [{ op: 'update_item', item_id: 5, date: '2026-12-17' }] })
 
 describe('runLevi never tells the student it is already done', () => {
   const run = (turns: ModelTurn[]) => runLevi({ message: 'move it to thursday', snapshot: today, profile, client: mock(turns).client })
@@ -73,7 +73,7 @@ describe('runLevi never tells the student it is already done', () => {
 })
 
 describe('deleting needs the student to have asked', () => {
-  const call = (op: object, studentSaid?: string) => executeTool('propose_changes', { changes: [op] }, { snapshot: today, profile, ...(studentSaid !== undefined ? { studentSaid } : {}) })
+  const call = (op: object, studentSaid?: string) => executeTool('propose', { changes: [op] }, { snapshot: today, profile, ...(studentSaid !== undefined ? { studentSaid } : {}) })
   const del = { op: 'delete_item', item_id: 5 }
 
   it.each(['This plan is stupid, make me a new one', "I'm behind, help", 'Dit plan is stom, maak een nieuwe', 'move it to friday'])('refused: %s', (said) => {
@@ -86,7 +86,7 @@ describe('deleting needs the student to have asked', () => {
   })
 
   it('is wired to the student message', async () => {
-    const r = await runLevi({ message: 'this plan is stupid', snapshot: today, profile, client: mock([tool('propose_changes', { changes: [del] }), text('What would you like different?')]).client })
+    const r = await runLevi({ message: 'this plan is stupid', snapshot: today, profile, client: mock([tool('propose', { changes: [del] }), text('What would you like different?')]).client })
     expect(r.proposedChanges).toBeUndefined()
   })
 })

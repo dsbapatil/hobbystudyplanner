@@ -2,8 +2,8 @@ import type { IsoDate, ItemMove, ScheduleSnapshot, StudyItem } from '../types/pl
 import { buildContext, matchRules } from './agenda-rules'
 import { addDays, dateRange } from './dates'
 import { companyFor, dayPenalty, itemPenalty, occupant, type Occupant } from './day-score'
-import { checkPlacement, examById, isReservedForOtherExam } from './rules'
-import { dayBudgetMinutes, isRevisionItem, isVocabName, oneSubjectPerDay } from './workload'
+import { checkPlacement, examById, isNoStudyDay, isReservedForOtherExam } from './rules'
+import { dayBudgetMinutes, isRevisionItem, isVocabItem, oneSubjectPerDay } from './workload'
 
 /**
  * Replanning engine. Given what the student wants ("no maths today", "keep Saturday free"), it works out
@@ -114,10 +114,10 @@ interface Problem {
   fixedMinutes: Map<IsoDate, number>
 }
 
-function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[]): Problem {
+function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[], holdIds: ReadonlySet<number>): Problem {
   const items = snapshot.items
     .filter((i) => {
-      if (i.category !== 'exam_prep' || i.status !== 'pending' || i.pinned) return false
+      if (i.kind !== 'exam_prep' || i.status !== 'pending' || i.id <= 0 || holdIds.has(i.id)) return false
       const exam = examById(i.examId, snapshot.exams)
       return !!exam && exam.examDate > snapshot.today
     })
@@ -140,13 +140,12 @@ function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[]): Problem {
     }
   }
 
-  // Rules are evaluated once per item and day, against the agenda without the items being planned.
   const rules = snapshot.rules ?? []
   const fixed = rules.length ? { ...snapshot, items: snapshot.items.filter((i) => !movable.has(i.id)) } : snapshot
   const ruleRank = new Map<string, number>()
   const allowedByRules = (item: StudyItem, d: IsoDate) => {
     if (!rules.length) return true
-    const task = { id: item.id, subject: item.subject, topic: item.topicOrSection, category: item.category, minutes: item.estMinutes, date: item.scheduledDate, examId: item.examId }
+    const task = { id: item.id, subject: item.subject, topic: item.topicOrSection, kind: item.kind, minutes: item.estMinutes, date: item.scheduledDate, examId: item.examId }
     const match = matchRules(buildContext(task, d, fixed), rules)
     if (match.never.length) return false
     const rank = match.avoid.length ? 1 : match.prefer.length ? -1 : 0
@@ -162,7 +161,8 @@ function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[]): Problem {
       item.id,
       dateRange(snapshot.today, last).filter(
         (d) =>
-          checkPlacement({ category: 'exam_prep', examId: item.examId, itemId: item.id }, d, snapshot).ok &&
+          !isNoStudyDay(d, snapshot) &&
+          checkPlacement({ kind: 'exam_prep', examId: item.examId, itemId: item.id }, d, snapshot).ok &&
           !blocks.some((b) => b.dates.includes(d) && (!b.subject || same(b.subject, item.subject))) &&
           allowedByRules(item, d)
       )
@@ -175,7 +175,7 @@ function buildProblem(snapshot: ScheduleSnapshot, blocks: Block[]): Problem {
     return b
   }
   const revision = new Set(items.filter(isRevisionItem).map((i) => i.id))
-  const vocab = new Set(items.filter((i) => isVocabName(i.topicOrSection)).map((i) => i.id))
+  const vocab = new Set(items.filter(isVocabItem).map((i) => i.id))
   const reserved = new Set<string>()
   for (const item of items) {
     for (const d of allowed.get(item.id)!) if (isReservedForOtherExam(d, item.examId, snapshot)) reserved.add(`${d}|${item.id}`)
@@ -213,7 +213,7 @@ function measure(p: Problem, plan: Plan): Measured {
   const subjects = new Map<IsoDate, Set<string>>()
   let subjectMixing = 0
   for (const [date, list] of on) {
-    const set = new Set(list.filter((o) => o.type !== 'vocab').map((o) => o.subject))
+    const set = new Set(list.filter((o) => o.kind === 'exam_prep').map((o) => o.subject))
     subjects.set(date, set)
     subjectMixing += Math.max(0, set.size - 1)
   }
@@ -244,7 +244,7 @@ function measure(p: Problem, plan: Plan): Measured {
   return { metrics: { heaviestDay, overloadedDays, subjectMixing, outOfOrder, onOtherRevisionDay }, minutes, on, subjects }
 }
 
-const taskOf = (i: StudyItem) => ({ id: i.id, subject: i.subject, topic: i.topicOrSection, category: i.category })
+const taskOf = (i: StudyItem) => ({ id: i.id, subject: i.subject, topic: i.topicOrSection, kind: i.kind })
 
 function cost(p: Problem, plan: Plan, w: Weights): number {
   const { metrics, minutes, on, subjects } = measure(p, plan)
@@ -361,8 +361,8 @@ function search(p: Problem, start: Plan, w: Weights): Plan {
   return best
 }
 
-export function findOptions(snapshot: ScheduleSnapshot, blocks: Block[] = []): ReplanResult {
-  const p = buildProblem(snapshot, blocks)
+export function findOptions(snapshot: ScheduleSnapshot, blocks: Block[] = [], holdIds: ReadonlySet<number> = new Set()): ReplanResult {
+  const p = buildProblem(snapshot, blocks, holdIds)
   const current: Plan = new Map(p.items.map((i) => [i.id, i.scheduledDate]))
   const baseline = measure(p, current).metrics
   const start = startingPlan(p)

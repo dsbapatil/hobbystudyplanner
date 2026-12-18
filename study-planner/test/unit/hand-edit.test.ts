@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ItemMove, ProposedChange, ScheduleSnapshot } from '../../shared/types/planner'
+import type { ProposedChange, ScheduleSnapshot } from '../../shared/types/planner'
 import { planChanges } from '../../shared/utils/changes'
 import { propose } from '../../shared/utils/engine'
-import { checkExamPlanRules, checkReshuffleRules, pickSilentOption } from '../../shared/utils/hand-edit'
+import { checkExamPlanRules, pickSilentOption } from '../../shared/utils/hand-edit'
 import { exam, hasKey, item, resetIds, snap, TODAY } from './helpers'
 
 const ex = exam({ examDate: '2026-12-21' })
-const prep = (date: string, p: Parameters<typeof item>[0] = {}) => item({ category: 'exam_prep', examId: 1, scheduledDate: date, ...p })
+const prep = (date: string, p: Parameters<typeof item>[0] = {}) => item({ kind: 'exam_prep', examId: 1, scheduledDate: date, ...p })
 const never = (condition: string) => [{ id: 1, action: 'never' as const, condition, remark: 'No Fridays' }]
 const move = (itemId: number, date: string): ProposedChange => ({ op: 'update_item', summary: 's', itemId, patch: { scheduledDate: date } })
 const run = (changes: ProposedChange[], s: ScheduleSnapshot) => propose(changes, s, {}, { locale: 'en' })
@@ -22,7 +22,7 @@ describe('pickSilentOption: save without asking, or show the card', () => {
   })
   it('an ordinary add and a delete are saved straight away', () => {
     const s = snap({ exams: [ex], items: [prep(TODAY)] })
-    expect(silent([{ op: 'add_item', summary: 's', item: { date: TODAY, subject: 'French', category: 'homework', topicOrSection: 'Words', examId: null } }], s)).not.toBeNull()
+    expect(silent([{ op: 'add_item', summary: 's', item: { date: TODAY, subject: 'French', kind: 'homework', topicOrSection: 'Words', examId: null } }], s)).not.toBeNull()
     expect(silent([{ op: 'delete_item', summary: 's', itemId: 1 }], s)).not.toBeNull()
   })
   it('does not care about summaries or key order', () => {
@@ -31,12 +31,12 @@ describe('pickSilentOption: save without asking, or show the card', () => {
     result.options[0]!.changes = [{ patch: { scheduledDate: '2026-12-16' }, itemId: 1, summary: 'other', op: 'update_item' }]
     expect(pickSilentOption(requested, result)).not.toBeNull()
   })
-  it('a student never rule asks, with an override option', () => {
+  it('a student never rule asks, offering an alternative allowed day', () => {
     const s = snap({ exams: [ex], items: [prep(TODAY)], rules: friday })
     const changes = [move(1, FRI)]
     const result = run(changes, s)
     expect(pickSilentOption(changes, result)).toBeNull()
-    expect(result.options.some((o) => o.needsOverride)).toBe(true)
+    expect(result.options.length).toBeGreaterThan(0)
   })
   it('a planning rule (on the test day) asks', () => {
     expect(silent([move(1, '2026-12-21')], snap({ exams: [ex], items: [prep(TODAY)] }))).toBeNull()
@@ -64,13 +64,6 @@ describe('pickSilentOption: save without asking, or show the card', () => {
   it('an impossible request has nothing to save', () => {
     expect(silent([move(999, TODAY)], snap())).toBeNull()
   })
-  it('a holiday that sets next-day prep aside asks, and says so', () => {
-    const s = snap({ items: [item({ category: 'next_day_prep', scheduledDate: '2026-12-16' })] })
-    const changes: ProposedChange[] = [{ op: 'set_day', summary: 's', startDate: '2026-12-16', endDate: '2026-12-16', dayType: 'vacation' }]
-    const result = run(changes, s)
-    expect(result.options[0]!.warnings.some((w) => hasKey(w.text, 'agenda.warning.prep_parked'))).toBe(true)
-    expect(pickSilentOption(changes, result)).toBeNull()
-  })
   it('a holiday on an empty day is saved straight away', () => {
     expect(silent([{ op: 'set_day', summary: 's', startDate: '2026-12-16', endDate: '2026-12-16', dayType: 'vacation' }], snap())).not.toBeNull()
   })
@@ -96,22 +89,6 @@ describe('taking a task off the Later list (items PATCH)', () => {
   it('ticking done is not affected by rules', () => {
     const s = snap({ exams: [ex], items: [prep(FRI)], rules: friday })
     expect(planChanges([{ op: 'update_item', summary: '', itemId: 1, patch: { status: 'done' } }], s, { checkRules: true }).ok).toBe(true)
-  })
-})
-
-describe('checkReshuffleRules', () => {
-  const s = () => snap({ exams: [ex], items: [prep(TODAY), prep(TODAY)], rules: friday })
-  it('flags the moves that land on a never day', () => {
-    const moves: ItemMove[] = [{ itemId: 1, newDate: FRI, newStatus: 'pending' }, { itemId: 2, newDate: '2026-12-16', newStatus: 'pending' }]
-    const res = checkReshuffleRules(moves, s())
-    expect(res.itemIds).toEqual([1])
-    expect(res.warnings).toEqual([{ code: 'student_rule', text: { text: 'No Fridays' } }])
-  })
-  it('parking is always fine', () => {
-    expect(checkReshuffleRules([{ itemId: 1, newStatus: 'spillover' }], s()).itemIds).toEqual([])
-  })
-  it('no rules, no conflicts', () => {
-    expect(checkReshuffleRules([{ itemId: 1, newDate: FRI, newStatus: 'pending' }], { ...s(), rules: [] }).warnings).toEqual([])
   })
 })
 

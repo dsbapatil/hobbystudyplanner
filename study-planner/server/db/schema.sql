@@ -9,14 +9,16 @@ CREATE TABLE IF NOT EXISTS student_profile (
   school_year VARCHAR(32) NOT NULL DEFAULT '',
   locale VARCHAR(2) NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'nl')),
   subjects TEXT[] NOT NULL DEFAULT '{}',
+  vocab_languages TEXT[] NOT NULL DEFAULT '{}',
   notes TEXT NOT NULL DEFAULT '',
-  default_slots JSONB NOT NULL DEFAULT '{}'::jsonb,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
   pin_hash TEXT,
   failed_attempts INT NOT NULL DEFAULT 0,
   locked_until TIMESTAMP
 );
 
-ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS default_slots JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS vocab_languages TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS pin_hash TEXT;
 ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS failed_attempts INT NOT NULL DEFAULT 0;
 ALTER TABLE student_profile ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP;
@@ -30,9 +32,19 @@ ALTER TABLE student_profile ALTER COLUMN id SET DEFAULT nextval('student_profile
 CREATE TABLE IF NOT EXISTS calendar_days (
   profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
   date DATE NOT NULL,
-  day_type VARCHAR(16) NOT NULL CHECK (day_type IN ('school', 'weekend', 'vacation')),
-  max_slots INT NOT NULL DEFAULT 3 CHECK (max_slots BETWEEN 0 AND 20)
+  day_type VARCHAR(16) NOT NULL CHECK (day_type IN ('school', 'weekend', 'vacation', 'rest')),
+  session VARCHAR(16) NOT NULL DEFAULT 'normal' CHECK (session IN ('normal', 'extended', 'max')),
+  remark VARCHAR(120) NOT NULL DEFAULT '',
+  PRIMARY KEY (profile_id, date)
 );
+
+ALTER TABLE calendar_days ADD COLUMN IF NOT EXISTS session VARCHAR(16) NOT NULL DEFAULT 'normal';
+ALTER TABLE calendar_days ADD COLUMN IF NOT EXISTS remark VARCHAR(120) NOT NULL DEFAULT '';
+ALTER TABLE calendar_days DROP CONSTRAINT IF EXISTS calendar_days_day_type_check;
+ALTER TABLE calendar_days ADD CONSTRAINT calendar_days_day_type_check CHECK (day_type IN ('school', 'weekend', 'vacation', 'rest'));
+ALTER TABLE calendar_days DROP CONSTRAINT IF EXISTS calendar_days_session_check;
+ALTER TABLE calendar_days ADD CONSTRAINT calendar_days_session_check CHECK (session IN ('normal', 'extended', 'max'));
+ALTER TABLE calendar_days DROP COLUMN IF EXISTS max_slots;
 
 CREATE TABLE IF NOT EXISTS exams (
   id SERIAL PRIMARY KEY,
@@ -43,18 +55,20 @@ CREATE TABLE IF NOT EXISTS exams (
   color VARCHAR(16) NOT NULL
 );
 
--- exam_id is ON DELETE SET NULL: the exam route deletes the unfinished items itself and keeps
--- finished ones (history/streak) with exam_id NULL.
+-- exam_id is ON DELETE SET NULL: deleting an exam removes unfinished tasks and keeps finished ones as history.
 CREATE TABLE IF NOT EXISTS study_items (
   id SERIAL PRIMARY KEY,
   profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
   scheduled_date DATE NOT NULL,
   subject VARCHAR(64) NOT NULL,
-  category VARCHAR(20) NOT NULL CHECK (category IN ('homework', 'next_day_prep', 'exam_prep')),
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('homework', 'vocab', 'exam_prep', 'revision')),
+  language VARCHAR(64),
   topic_or_section VARCHAR(200) NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done', 'spillover')),
   exam_id INT REFERENCES exams(id) ON DELETE SET NULL,
+  description TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
+  est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 15 AND 240),
   created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
@@ -66,9 +80,16 @@ CREATE TABLE IF NOT EXISTS student_memories (
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'exam_prep';
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS language VARCHAR(64);
+ALTER TABLE study_items ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
--- Estimated study minutes per item (workload-aware exam planning). Range 15..240.
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS est_minutes INT NOT NULL DEFAULT 40 CHECK (est_minutes BETWEEN 15 AND 240);
+ALTER TABLE study_items DROP CONSTRAINT IF EXISTS study_items_kind_check;
+ALTER TABLE study_items ADD CONSTRAINT study_items_kind_check CHECK (kind IN ('homework', 'vocab', 'exam_prep', 'revision'));
+ALTER TABLE study_items DROP COLUMN IF EXISTS pinned;
+ALTER TABLE study_items DROP COLUMN IF EXISTS category;
+ALTER TABLE student_profile DROP COLUMN IF EXISTS default_slots;
 
 -- Legacy data (pre multi-profile) belongs to profile 1. The default only exists while adding the column.
 ALTER TABLE calendar_days ADD COLUMN IF NOT EXISTS profile_id INT NOT NULL DEFAULT 1 REFERENCES student_profile(id) ON DELETE CASCADE;
@@ -213,9 +234,6 @@ CREATE TABLE IF NOT EXISTS agenda_rules (
 CREATE INDEX IF NOT EXISTS idx_agenda_rules_profile ON agenda_rules (profile_id);
 
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS topic_id INT REFERENCES topics(id) ON DELETE SET NULL;
-ALTER TABLE study_items ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
-ALTER TABLE study_items ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE calendar_days ADD COLUMN IF NOT EXISTS remark VARCHAR(120) NOT NULL DEFAULT '';
 
 -- Backfill (idempotent). Keep in step with syncTopicQueries in server/utils/mutations.ts.
 INSERT INTO topics (profile_id, subject, name)

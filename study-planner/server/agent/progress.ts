@@ -14,14 +14,14 @@ export const PROGRESS_KEYS = {
 } as const
 
 const TOOL_KEYS: Record<string, string> = {
-  get_schedule: PROGRESS_KEYS.schedule,
+  get_agenda: PROGRESS_KEYS.schedule,
   get_progress: PROGRESS_KEYS.schedule,
-  get_item_notes: PROGRESS_KEYS.schedule,
+  get_topic_notes: PROGRESS_KEYS.schedule,
+  get_setup: PROGRESS_KEYS.schedule,
   get_exams: PROGRESS_KEYS.exams,
-  propose_exam_plan: PROGRESS_KEYS.plan,
-  find_options: PROGRESS_KEYS.plan,
-  propose_changes: PROGRESS_KEYS.plan,
+  propose: PROGRESS_KEYS.plan,
   schedule: PROGRESS_KEYS.plan,
+  show_screen: PROGRESS_KEYS.thinking,
   save_memory: PROGRESS_KEYS.memory,
   forget_memory: PROGRESS_KEYS.memory,
   report_issue: PROGRESS_KEYS.thinking,

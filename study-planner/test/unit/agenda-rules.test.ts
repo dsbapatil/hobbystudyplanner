@@ -15,7 +15,7 @@ beforeEach(resetIds)
 const task = (p: Partial<RuleTask> = {}): RuleTask => ({
   subject: 'Maths',
   topic: 'Fractions',
-  category: 'exam_prep',
+  kind: 'exam_prep',
   minutes: 40,
   date: TODAY,
   examId: 1,
@@ -55,7 +55,7 @@ describe('validateCondition', () => {
     ['day.minutes and day.subjects > 1', /must be true\/false/],
     ['day.weekday == "friday"', /unknown day.weekday value "friday".*fri/],
     ['"holiday" != day.type', /unknown day.type value/],
-    ['task.category == "exam"', /unknown task.category value/],
+    ['task.kind == "exam"', /unknown task.kind value/],
     ['task.color == "red"', /unknown variable "task.color"/],
     ['task.subject == Maths', /unknown variable "Maths"/],
     ['day.minutes = 3', /use ==/],
@@ -189,16 +189,16 @@ describe('buildContext', () => {
   })
 
   it('reports rest days as rest, whatever the stored day type', () => {
-    const rest = snap({ overrides: [{ date: TODAY, dayType: 'vacation', maxSlots: 0 }] })
+    const rest = snap({ overrides: [{ date: TODAY, dayType: 'rest', session: 'normal' }] })
     expect(ctx({}, TODAY, rest).day.type).toBe('rest')
-    expect(ctx({}, TODAY, snap({ defaultSlots: { mon: 0 } })).day.type).toBe('rest')
-    expect(ctx({}, TODAY, snap({ overrides: [{ date: TODAY, dayType: 'vacation', maxSlots: 2 }] })).day.type).toBe('vacation')
+    expect(ctx({}, TODAY, snap({ overrides: [{ date: TODAY, dayType: 'vacation', session: 'normal' }] })).day.type).toBe('vacation')
   })
 
-  it('exposes revision topics as "Revision" in en and nl', () => {
-    expect(ctx({ topic: 'Herhaling alles' }).task.topic).toBe('Revision')
-    expect(ctx({ topic: 'Full revision' }).task.topic).toBe('Revision')
+  it('exposes revision tasks as "Revision" and day.session', () => {
+    expect(ctx({ kind: 'revision', topic: 'Herhaling alles' }).task.topic).toBe('Revision')
+    expect(ctx({ kind: 'revision', topic: 'Full revision' }).task.topic).toBe('Revision')
     expect(ctx().task.topic).toBe('Fractions')
+    expect(ctx({}, TODAY, snap({ overrides: [{ date: TODAY, dayType: 'school', session: 'extended' }] })).day.session).toBe('extended')
   })
 })
 
@@ -215,41 +215,36 @@ describe('evaluateRules', () => {
     expect(keys({ examId: null }, '2026-12-22').never).not.toContain('prep_before_exam')
   })
 
-  it('built-in: homework stays on its date', () => {
-    expect(keys({ category: 'homework', examId: null }, '2026-12-15').never).toContain('homework_fixed')
-    expect(keys({ category: 'homework', examId: null }, TODAY).never).toEqual([])
-  })
-
-  it('built-in: rest days block everything but homework', () => {
-    const rest = snap({ exams: [exam()], overrides: [{ date: TODAY, dayType: 'school', maxSlots: 0 }] })
+  it('built-in: rest days block everything including homework', () => {
+    const rest = snap({ exams: [exam()], overrides: [{ date: TODAY, dayType: 'rest', session: 'normal' }] })
     expect(keys({}, TODAY, rest).never).toContain('rest_day')
-    expect(keys({ category: 'next_day_prep', examId: null }, TODAY, rest).never).toContain('rest_day')
-    expect(keys({ category: 'homework', examId: null }, TODAY, rest).never).not.toContain('rest_day')
+    expect(keys({ kind: 'vocab', examId: null }, TODAY, rest).never).toContain('rest_day')
+    expect(keys({ kind: 'homework', examId: null }, TODAY, rest).never).toContain('rest_day')
   })
 
-  it('default: 120 minutes on a school day, including the task', () => {
-    const busy = snap({ exams: [exam()], items: [item({ estMinutes: 90 })] })
+  it('default: 130 minutes on a normal school day, including the task', () => {
+    const busy = snap({ exams: [exam()], items: [item({ estMinutes: 100 })] })
     expect(keys({ minutes: 30 }, TODAY, busy).never).toEqual([])
     expect(keys({ minutes: 35 }, TODAY, busy).never).toEqual(['max_minutes_school'])
   })
 
-  it('default: 160 minutes on other days', () => {
+  it('default: 170 minutes on normal weekend/vacation days', () => {
     const sat = '2026-12-19'
-    const busy = snap({ exams: [exam()], items: [item({ estMinutes: 130, scheduledDate: sat })] })
+    const busy = snap({ exams: [exam()], items: [item({ estMinutes: 140, scheduledDate: sat })] })
     expect(keys({ minutes: 30 }, sat, busy).never).toEqual([])
     expect(keys({ minutes: 35 }, sat, busy).never).toEqual(['max_minutes_free'])
   })
 
   it("default: avoid exam prep next to another subject's exam prep", () => {
-    const physics = (category: 'exam_prep' | 'homework') => snap({ exams: [exam()], items: [item({ subject: 'Physics', category, estMinutes: 15 })] })
+    const physics = (kind: 'exam_prep' | 'homework') => snap({ exams: [exam()], items: [item({ subject: 'Physics', kind, estMinutes: 15 })] })
     expect(keys({}, TODAY, physics('exam_prep')).avoid).toEqual(['same_subject_prep'])
     expect(keys({}, TODAY, physics('homework')).avoid).toEqual([])
-    expect(keys({ category: 'homework', examId: null }, TODAY, physics('exam_prep')).avoid).toEqual([])
+    expect(keys({ kind: 'homework', examId: null }, TODAY, physics('exam_prep')).avoid).toEqual([])
   })
 
   it('default: prefer revision the day before the exam', () => {
-    expect(keys({ topic: 'Herhalen' }, '2026-12-20').prefer).toEqual(['revision_day_before'])
-    expect(keys({ topic: 'Revision' }, '2026-12-19').prefer).toEqual([])
+    expect(keys({ kind: 'revision', topic: 'Herhalen' }, '2026-12-20').prefer).toEqual(['revision_day_before'])
+    expect(keys({ kind: 'revision', topic: 'Revision' }, '2026-12-19').prefer).toEqual([])
     expect(keys({}, '2026-12-20').prefer).toEqual([])
   })
 

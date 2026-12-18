@@ -7,14 +7,14 @@ import { item, snap, TODAY } from './helpers'
 // TODAY = Mon 2026-12-14. Exam 2026-12-18 (Fri) -> eligible 14,15,16,17.
 const EXAM = { subject: 'Biology', title: 'Test', examDate: '2026-12-18' }
 const heavy = (date: string, n = 2, est = 60) =>
-  Array.from({ length: n }, () => item({ scheduledDate: date, category: 'exam_prep', examId: 99, estMinutes: est }))
+  Array.from({ length: n }, () => item({ scheduledDate: date, kind: 'exam_prep', examId: 99, estMinutes: est }))
 
 describe('workload helpers', () => {
   it('clamps topic minutes to 30..120 in steps of 5', () => {
     expect(clampTopicMinutes(10)).toBe(30)
     expect(clampTopicMinutes(47)).toBe(45)
     expect(clampTopicMinutes(500)).toBe(120)
-    expect(clampTopicMinutes(NaN)).toBe(45)
+    expect(clampTopicMinutes(NaN)).toBe(40)
     expect(clampItemMinutes(5)).toBe(15)
     expect(clampItemMinutes(999)).toBe(240)
     expect(clampItemMinutes(undefined)).toBe(40)
@@ -22,10 +22,10 @@ describe('workload helpers', () => {
   it('computes load and budget', () => {
     const s = snap({
       items: [item({ scheduledDate: TODAY, estMinutes: 50 }), item({ scheduledDate: TODAY, estMinutes: 30, status: 'spillover' }), item({ scheduledDate: TODAY, estMinutes: 20, status: 'done' })],
-      overrides: [{ date: '2026-12-15', dayType: 'school', maxSlots: 0 }]
+      overrides: [{ date: '2026-12-15', dayType: 'rest', session: 'normal' }]
     })
     expect(dayLoadMinutes(TODAY, s)).toBe(50)
-    expect(dayBudgetMinutes(TODAY, s)).toBe(120)
+    expect(dayBudgetMinutes(TODAY, s)).toBe(130)
     expect(dayBudgetMinutes('2026-12-15', s)).toBe(0)
   })
 })
@@ -44,7 +44,7 @@ describe('distributeTopics (workload-aware)', () => {
     expect(d.items[0]!.scheduledDate).toBe('2026-12-14')
   })
   it('spreads over the period and keeps dates chronological', () => {
-    const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, snap({ defaultSlots: { oneSubjectPerDay: 0 } }))
+    const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, snap({ settings: { oneSubjectPerDay: false } }))
     expect(d.items.map((i) => i.scheduledDate)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'])
     expect(d.items.map((i) => i.topicOrSection)).toEqual(['A', 'B', 'C', 'D'])
   })
@@ -54,7 +54,7 @@ describe('distributeTopics (workload-aware)', () => {
     expect(d.items[0]).toMatchObject({ scheduledDate: '2026-12-15', estMinutes: 90 })
   })
   it('avoids rest days while another day is allowed', () => {
-    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'school', maxSlots: 0 }] })
+    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'rest', session: 'normal' }] })
     const d = distributeTopics(['A', 'B', 'C', 'D'], EXAM, s)
     expect(d.items.every((i) => i.scheduledDate !== '2026-12-14')).toBe(true)
   })
@@ -71,7 +71,7 @@ describe('AI plan', () => {
     const s = snap({ items: heavy('2026-12-15', 3), exams: [{ id: 5, subject: 'Maths', title: 'M', examDate: '2026-12-19', color: '' }] })
     const ctx = buildPlanContext(input, s)
     expect(ctx.days.map((d) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'])
-    expect(ctx.days[1]).toMatchObject({ available: true, rest: false, revisionDay: false, loadMinutes: 180, budgetMinutes: 120, weekday: 'Tue' })
+    expect(ctx.days[1]).toMatchObject({ available: true, rest: false, revisionDay: false, loadMinutes: 180, budgetMinutes: 130, weekday: 'Tue' })
     expect(ctx.days[4]!.available).toBe(false)
     expect(ctx.otherExams).toEqual([{ subject: 'Maths', date: '2026-12-19' }])
     expect(ctx.topics[1]).toMatchObject({ studentMinutes: 90 })
@@ -101,7 +101,7 @@ describe('AI plan', () => {
   })
 
   it('repairs AI dates after the exam or invalid, and replaces a rest day', () => {
-    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'school', maxSlots: 0 }] })
+    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'rest', session: 'normal' }] })
     const r = validateAiPlan(
       { items: [{ index: 0, date: '2026-12-14' }, { index: 1, date: '2026-12-19' }, { index: 2, date: 'garbage' }], summary: 'x' },
       input,

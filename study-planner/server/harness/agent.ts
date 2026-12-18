@@ -168,7 +168,7 @@ function forReplay(contents: Content[]): Content[] {
     const parts = (content.parts ?? []).filter((p) => p.functionCall?.name !== UPDATE_STATE && p.functionResponse?.name !== UPDATE_STATE && !(p.thought && !p.thoughtSignature))
     if (parts.length === 0) continue
     const prev = out.at(-1)
-    if (prev?.role === content.role) prev.parts!.push(...parts)
+    if (prev && prev.role === content.role) prev.parts!.push(...parts)
     else out.push({ role: content.role, parts: [...parts] })
   }
   return out

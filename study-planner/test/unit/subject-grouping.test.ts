@@ -13,12 +13,12 @@ import { exam, item, resetIds, snap, TODAY } from './helpers'
 // Maths test on Monday the 28th, French on Wednesday the 30th.
 const maths = exam({ id: 1, subject: 'Maths', examDate: '2026-12-28' })
 const french = exam({ id: 2, subject: 'French', examDate: '2026-12-30' })
-const prep = (date: IsoDate, p: Partial<StudyItem> = {}) => item({ category: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: date, ...p })
+const prep = (date: IsoDate, p: Partial<StudyItem> = {}) => item({ kind: 'exam_prep', examId: 1, subject: 'Maths', scheduledDate: date, ...p })
 const frenchPrep = { examId: 2, subject: 'French' }
-const input = { category: 'exam_prep' as const, examId: 2 }
+const input = { kind: 'exam_prep' as const, examId: 2 }
 const draft = { subject: 'French', title: 'T', examDate: '2026-12-30' }
 const with_ = (items: StudyItem[], rest: Partial<ScheduleSnapshot> = {}) => snap({ exams: [maths, french], items, ...rest })
-const task = { subject: 'French', topic: 'Verbs', category: 'exam_prep' as const, minutes: 40, date: TODAY, examId: 2 }
+const task = { subject: 'French', topic: 'Verbs', kind: 'exam_prep' as const, minutes: 40, date: TODAY, examId: 2 }
 
 const mixesExamSubjects = (t: typeof task, date: IsoDate, s: ScheduleSnapshot) => companyFor(t, occupantsOn(date, s)).mixed
 
@@ -28,11 +28,11 @@ describe('day.exam_subjects', () => {
   it('counts distinct subjects with pending exam prep, including the task', () => {
     const s = with_([prep(TODAY), prep(TODAY, { subject: 'maths' }), prep(TODAY, { status: 'done', subject: 'Art' }), item({ subject: 'History' })])
     expect(buildContext(task, TODAY, s).day.exam_subjects).toBe(2)
-    expect(buildContext({ ...task, category: 'homework' }, TODAY, s).day.exam_subjects).toBe(1)
+    expect(buildContext({ ...task, kind: 'homework' }, TODAY, s).day.exam_subjects).toBe(1)
     expect(validateCondition('day.exam_subjects > 1')).toEqual({ ok: true })
   })
   it('short vocab practice does not make a day mixed', () => {
-    const s = with_([prep(TODAY, { topicOrSection: 'Vocab practice' })])
+    const s = with_([item({ scheduledDate: TODAY, kind: 'vocab', subject: 'Maths', topicOrSection: 'Vocab practice', estMinutes: 15 })])
     expect(mixesExamSubjects(task, TODAY, s)).toBe(false)
     expect(mixesExamSubjects(task, TODAY, with_([prep(TODAY)]))).toBe(true)
   })
@@ -46,7 +46,7 @@ describe('automatic placement', () => {
     expect(findFirstFreeDate(input, with_([prep(TODAY, frenchPrep)]))).toBe(TODAY)
   })
   it('mixes rather than overloading a day', () => {
-    const s = with_([prep(TODAY), prep('2026-12-15', { ...frenchPrep, estMinutes: 120 })], { exams: [maths, { ...french, examDate: '2026-12-16' }] })
+    const s = with_([prep(TODAY), prep('2026-12-15', { ...frenchPrep, estMinutes: 140 })], { exams: [maths, { ...french, examDate: '2026-12-16' }] })
     expect(findFirstFreeDate(input, s)).toBe(TODAY)
   })
   it("a student's prefer rule comes first", () => {
@@ -54,7 +54,7 @@ describe('automatic placement', () => {
     expect(findFirstFreeDate(input, s)).toBe(TODAY)
   })
   it('homework is not affected', () => {
-    expect(findFirstFreeDate({ category: 'homework', examId: null }, with_([prep(TODAY)]))).toBe(TODAY)
+    expect(findFirstFreeDate({ kind: 'homework', examId: null }, with_([prep(TODAY)]))).toBe(TODAY)
   })
 })
 
@@ -88,7 +88,7 @@ describe('exam plans', () => {
 describe('knock-on moves and replans', () => {
   it('a task pushed off its day goes to a day of its own subject', () => {
     const before = with_([prep(TODAY), prep('2026-12-15'), prep('2026-12-18', frenchPrep)])
-    const after = { ...before, overrides: [{ date: '2026-12-18', dayType: 'school' as const, maxSlots: 0 }] }
+    const after = { ...before, overrides: [{ date: '2026-12-18', dayType: 'rest' as const, session: 'normal' as const }] }
     expect(checkAgenda(before, after).repairs).toMatchObject([{ itemId: 3, to: '2026-12-16' }])
   })
   it('tasks that are already mixed stay where they are', () => {

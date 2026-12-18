@@ -88,12 +88,6 @@ export function messageSimilarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter)
 }
 
-/** True when `message` is nearly identical to one of the last 2 user messages in `history`. */
-export function isRepeatedRequest(message: string, history: Array<{ role: string; text: string }> | undefined, threshold = 0.8): boolean {
-  const prev = (history ?? []).filter((m) => m.role === 'user').slice(-2)
-  return prev.some((m) => messageSimilarity(message, m.text) >= threshold)
-}
-
 async function insert(i: AgentIssue, opts: LogIssueOptions): Promise<void> {
   const sql = opts.db ? opts.db() : ((await import('./db')).useDb() as unknown as SqlTag)
   const cut = (v: string | null | undefined, n: number) => (v ? v.slice(0, n) : null)

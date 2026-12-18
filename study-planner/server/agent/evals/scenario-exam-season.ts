@@ -14,13 +14,11 @@ import { writeFileSync } from 'node:fs'
 import type { Content } from '@google/genai'
 import type { AgentModelClient, ModelRequest, ModelTurn } from '../client'
 import type { AgentResult } from '../types'
-import type { CalendarDayOverride, Exam, IsoDate, ScheduleSnapshot, StudentProfile, StudyItem, SyllabusDraft } from '../../../shared/types/planner'
+import type { CalendarDayOverride, IsoDate, ScheduleSnapshot, StudentProfile, StudyItem } from '../../../shared/types/planner'
 import { addDays, dateRange, weekday } from '../../../shared/utils/dates'
 import { dayInfo, isRestDay } from '../../../shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes } from '../../../shared/utils/workload'
 import { planSchedule, propose } from '../../../shared/utils/engine'
-import { sanitizeDraft } from '../../../shared/utils/surface'
-import { colorForSubject } from '../../../shared/utils/palette'
 
 export const TODAY: IsoDate = '2026-12-14'
 export const SCHOOL_RESUMES: IsoDate = '2027-01-04'
@@ -167,6 +165,7 @@ export function buildProfile(): StudentProfile {
     schoolYear: '3 havo',
     locale: 'en',
     subjects: DOC_SUBJECTS.map((s) => s.subject),
+    vocabLanguages: [],
     notes: ''
   }
 }
@@ -174,8 +173,8 @@ export function buildProfile(): StudentProfile {
 export function buildSnapshot(): ScheduleSnapshot {
   const overrides: CalendarDayOverride[] = dateRange(TODAY, addDays(SCHOOL_RESUMES, -1)).map((date) => ({
     date,
-    dayType: 'vacation',
-    maxSlots: REST_DAYS.includes(date) ? 0 : 3
+    dayType: REST_DAYS.includes(date) ? 'rest' : 'vacation',
+    session: 'normal'
   }))
   return { today: TODAY, overrides, exams: [], items: [] }
 }
@@ -183,54 +182,19 @@ export function buildSnapshot(): ScheduleSnapshot {
 // ---------- Applying proposals to the in-memory snapshot ----------
 
 export interface ApplyOutcome {
-  kind: 'syllabus_draft' | 'changes'
+  kind: 'changes'
   detail: string
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const niceDate = (d: IsoDate) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
 
-/** Same path as POST /api/exams/confirm: re-validate the dates (sanitizeDraft), drop unscheduled topics, create exam + items. */
-export function applyDraft(snapshot: ScheduleSnapshot, draft: SyllabusDraft): { snapshot: ScheduleSnapshot; dropped: string[] } {
-  // Re-saving a plan for the same subject replaces the earlier exam (the student redoes a plan).
-  const old = snapshot.exams.find((e) => e.subject.toLowerCase() === draft.subject.toLowerCase())
-  const base: ScheduleSnapshot = old
-    ? { ...snapshot, exams: snapshot.exams.filter((e) => e.id !== old.id), items: snapshot.items.filter((i) => i.examId !== old.id) }
-    : snapshot
-  const clean = sanitizeDraft(draft, base)
-  const kept = clean.items.filter((i) => i.scheduledDate)
-  const dropped = clean.items.filter((i) => !i.scheduledDate).map((i) => i.topicOrSection)
-  const examId = Math.max(0, ...snapshot.exams.map((e) => e.id)) + 1
-  let nextId = Math.max(0, ...snapshot.items.map((i) => i.id)) + 1
-  const exam: Exam = { id: examId, subject: draft.subject, title: draft.title, examDate: draft.examDate, color: colorForSubject(draft.subject) }
-  const items: StudyItem[] = kept.map((k) => ({
-    id: nextId++,
-    scheduledDate: k.scheduledDate!,
-    subject: draft.subject,
-    category: 'exam_prep',
-    topicOrSection: k.topicOrSection,
-    status: 'pending',
-    examId,
-    notes: '',
-    estMinutes: k.estMinutes ?? 40
-  }))
-  return { snapshot: { ...base, exams: [...base.exams, exam], items: [...base.items, ...items] }, dropped }
-}
-
 /** Applies whatever proposal an agent result carries. Returns the new snapshot (unchanged when nothing applied). */
 export function applyResult(snapshot: ScheduleSnapshot, profile: StudentProfile, result: AgentResult): { snapshot: ScheduleSnapshot; outcome?: ApplyOutcome } {
-  const draft = result.reply.payload?.syllabusDraft
-  if (draft) {
-    const r = applyDraft(snapshot, draft)
-    return {
-      snapshot: r.snapshot,
-      outcome: { kind: 'syllabus_draft', detail: `${draft.subject}: ${draft.items.length - r.dropped.length} sessions saved${r.dropped.length ? `, ${r.dropped.length} unscheduled dropped` : ''}` }
-    }
-  }
   if (result.proposedChanges?.length) {
     const { assessment, options } = propose(result.proposedChanges, snapshot, result.proposeParams ?? {}, { subjects: profile.subjects, locale: profile.locale })
-    const option = options.find((o) => !o.needsOverride)
-    if (!option) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED: ${assessment.error ?? 'needs_override'}` } }
+    const option = options[0]
+    if (!option) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED: ${assessment.error ?? 'blocked'}` } }
     const res = planSchedule(option.changes, snapshot, { subjects: profile.subjects })
     if (!res.ok) return { snapshot, outcome: { kind: 'changes', detail: `REJECTED change #${res.index + 1}: ${res.error}` } }
     return { snapshot: res.plan.snapshot, outcome: { kind: 'changes', detail: `${option.changes.length} changes applied` } }
@@ -360,7 +324,7 @@ export interface ScenarioRun {
 }
 
 export async function runScenario(opts: ScenarioOptions): Promise<ScenarioRun> {
-  const { runAgent } = await import('../loop')
+  const { runLevi } = await import('../levi')
   const log = opts.log ?? (() => {})
   const maxTurns = opts.maxTurns ?? 25
   const profile = buildProfile()
@@ -372,7 +336,7 @@ export async function runScenario(opts: ScenarioOptions): Promise<ScenarioRun> {
   let message: string | null = FIRST_MESSAGE
   for (let turn = 1; turn <= maxTurns && message; turn++) {
     const started = Date.now()
-    const result = await runAgent({ message, history: history.slice(-6), snapshot, profile, client: opts.client })
+    const result = await runLevi({ message, history: history.slice(-6), snapshot, profile, client: opts.client })
     const applied = applyResult(snapshot, profile, result)
     snapshot = applied.snapshot
     const entry: TurnLog = {
@@ -453,7 +417,7 @@ export function evaluateScenario(run: ScenarioRun): Report {
     const items = itemsFor(s.subject)
     if (e && items.length === 0) problems.push(`${s.subject}: no exam_prep items`)
     for (const i of items) {
-      if (i.category !== 'exam_prep') problems.push(`${s.subject}: "${i.topicOrSection}" is ${i.category}`)
+      if (i.kind !== 'exam_prep' && i.kind !== 'revision') problems.push(`${s.subject}: "${i.topicOrSection}" is ${i.kind}`)
       if (e && i.scheduledDate >= e.examDate) problems.push(`${s.subject}: "${i.topicOrSection}" on ${i.scheduledDate} is not before ${e.examDate}`)
       if (i.scheduledDate < snapshot.today) problems.push(`${s.subject}: "${i.topicOrSection}" is in the past (${i.scheduledDate})`)
       if (isRestDay(i.scheduledDate, snapshot.overrides)) problems.push(`${s.subject}: "${i.topicOrSection}" on rest day ${i.scheduledDate}`)
@@ -493,7 +457,8 @@ export function evaluateScenario(run: ScenarioRun): Report {
     detail: `${covered}/${totalTopics} (${percent}%)${missing.length ? `; missing: ${missing.map((m) => `${m.subject}: ${m.topic}`).slice(0, 8).join(' | ')}${missing.length > 8 ? ' ...' : ''}` : ''}`
   })
 
-  // 4. priority: Spanish + History (13 Jan) earlier than Geography (21 Jan)
+  // 4. priority: Spanish + History (13 Jan) get a denser plan than Geography (21 Jan).
+  // (The mean date is no measure: a subject with many sessions is spread over the whole window.)
   const early = ['Spanish', 'History'].flatMap(itemsFor)
   const late = itemsFor('Geography')
   const meanEarly = mean(early.map((i) => dayNum(i.scheduledDate)))
@@ -501,10 +466,10 @@ export function evaluateScenario(run: ScenarioRun): Report {
   const daysUsed = (xs: StudyItem[]) => new Set(xs.map((i) => i.scheduledDate)).size
   const densityEarly = early.length / Math.max(1, dayNum('2027-01-13') - dayNum(TODAY))
   const densityLate = late.length / Math.max(1, dayNum('2027-01-21') - dayNum(TODAY))
-  const prioPass = early.length > 0 && late.length > 0 && meanEarly < meanLate
+  const prioPass = early.length > 0 && late.length > 0 && densityEarly > densityLate
   checks.push({
     id: 'priority',
-    name: 'Spanish+History (13 Jan) are scheduled earlier than Geography (21 Jan)',
+    name: 'Spanish+History (13 Jan) get more sessions per day-to-exam than Geography (21 Jan)',
     pass: prioPass,
     detail:
       early.length && late.length
@@ -527,7 +492,7 @@ export function evaluateScenario(run: ScenarioRun): Report {
   const afterSchool = snapshot.items.filter((i) => i.scheduledDate >= SCHOOL_RESUMES)
   const onDance = afterSchool.filter((i) => [2, 4].includes(weekday(i.scheduledDate)))
   const danceDays = [...new Set(onDance.map((i) => i.scheduledDate))].sort()
-  const heavyDance = danceDays.filter((d) => dayInfo(d, snapshot).used > 1)
+  const heavyDance = danceDays.filter((d) => dayInfo(d, snapshot).loadMinutes > 40)
   checks.push({
     id: 'dance',
     name: 'Info: sessions on Tue/Thu after 4 Jan (doc wants lighter days, about 1 session)',
@@ -558,7 +523,7 @@ export function evaluateScenario(run: ScenarioRun): Report {
 
 const MONTH_NUM: Record<string, string> = { January: '01' }
 
-/** Scripted fake Levi: asks questions, loads a skill in turn 1, and calls propose_exam_plan when given topics. */
+/** Scripted fake Levi: asks questions, loads a skill in turn 1, and proposes add_exam when given topics. */
 export function createMockClient(): AgentModelClient & { requests: ModelRequest[] } {
   const requests: ModelRequest[] = []
   let queuedFinal: { replyText: string; intent: string } | null = null
@@ -568,13 +533,13 @@ export function createMockClient(): AgentModelClient & { requests: ModelRequest[
     content: { role: 'model', parts: [{ functionCall: { name, args: args as Record<string, unknown> } }] }
   })
   const finalTurn = (o: { replyText: string; intent: string }): ModelTurn => {
-    const text = JSON.stringify(o)
+    const text = o.replyText
     return { text, functionCalls: [], content: { role: 'model', parts: [{ text }] } }
   }
   const lastUserText = (contents: Content[]) => {
     for (let i = contents.length - 1; i >= 0; i--) {
       const c = contents[i]!
-      const text = c.parts?.find((p) => typeof p.text === 'string')?.text
+      const text = [...(c.parts ?? [])].reverse().find((p) => typeof p.text === 'string')?.text
       if (c.role === 'user' && text) return text
     }
     return ''
@@ -601,8 +566,8 @@ export function createMockClient(): AgentModelClient & { requests: ModelRequest[
       if (topics) {
         const [, subject, day, month, year, list] = topics
         const date = `${year}-${MONTH_NUM[month!] ?? '01'}-${day!.padStart(2, '0')}`
-        queuedFinal = { replyText: `Here is a draft plan for ${subject}. Press save to keep it.`, intent: 'plan_exam' }
-        return call('propose_exam_plan', { subject, title: `${subject} exam`, exam_date: date, topics: list!.split(';').map((s) => s.trim()) })
+        queuedFinal = { replyText: `Here is a draft plan for ${subject}. Press Apply to keep it.`, intent: 'edit_plan' }
+        return call('propose', { changes: [{ op: 'add_exam', subject, title: `${subject} exam`, exam_date: date, topics: list!.split(';').map((s) => s.trim()) }] })
       }
       return finalTurn({ replyText: 'Which subject shall we plan first? Send me its topics.', intent: 'chat_only' })
     }

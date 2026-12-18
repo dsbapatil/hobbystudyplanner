@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isRepeatedRequest, logAgentIssue, messageSimilarity, redactText, scrubIssueSummary } from '../../server/utils/agent-issues'
+import { logAgentIssue, messageSimilarity, redactText, scrubIssueSummary } from '../../server/utils/agent-issues'
 import { executeTool } from '../../server/agent/tools'
 import { snap } from './helpers'
 
@@ -27,12 +27,8 @@ describe('report_issue tool', () => {
 })
 
 describe('similarity and logging', () => {
-  it('detects repeats among the last 2 user messages', () => {
+  it('measures message similarity', () => {
     expect(messageSimilarity('Plan my maths test!', 'plan my Maths test')).toBe(1)
-    const h = [{ role: 'user', text: 'plan my maths test' }, { role: 'assistant', text: 'ok' }]
-    expect(isRepeatedRequest('Plan my history exam please', h)).toBe(false)
-    expect(isRepeatedRequest('plan my maths test.', h)).toBe(true)
-    expect(isRepeatedRequest('hello', [])).toBe(false)
   })
   it('logAgentIssue never throws and redacts names', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

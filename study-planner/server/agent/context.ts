@@ -1,8 +1,7 @@
 import type { ScheduleSnapshot, StudentProfile } from '../../shared/types/planner'
 import { addDays, daysBetween, weekday } from '../../shared/utils/dates'
 import { dayInfo, isNoStudyDay, isOverdue, itemsOn, overdueItems } from '../../shared/utils/rules'
-import { WEEKDAY_KEYS } from '../../shared/types/planner'
-import { dayBudgetMinutes, dayLoadMinutes, revisionDates } from '../../shared/utils/workload'
+import { dayBudgetMinutes, dayLoadMinutes, resolveSettings, revisionDates } from '../../shared/utils/workload'
 import { computeStreak } from '../../shared/utils/streak'
 import { examInsights } from '../../shared/utils/insights'
 import { formatSkillsForPrompt, preloadedSkills } from './skills'
@@ -13,21 +12,17 @@ export const SUMMARY_DAYS = 14
 
 export function profileText(profile: StudentProfile): string {
   const lang = profile.locale === 'nl' ? 'Dutch (nl)' : 'English (en)'
+  const s = resolveSettings(profile.settings)
   const lines = [
     '## Student profile',
     `Name: ${profile.name || '(unknown)'}`,
     `School year: ${profile.schoolYear || '(unknown)'}`,
     `Subjects: ${profile.subjects.length ? profile.subjects.join(', ') : '(none listed)'}`,
-    `Notes from the student: ${profile.notes.trim() || '(none)'}`
+    `Vocab languages: ${profile.vocabLanguages?.length ? profile.vocabLanguages.join(', ') : '(none listed)'}`,
+    `Notes from the student: ${profile.notes.trim() || '(none)'}`,
+    `Engine settings: school normal ${s.schoolSessionMinutes}m, weekend/vacation normal ${s.weekendSessionMinutes}m, extended ${s.extendedSessionMinutes}m, revision day ${s.revisionDayMinutes}m, max ${s.maxSessionMinutes}m; revision ${s.revisionMinutes}m; oneSubjectPerDay ${s.oneSubjectPerDay ? 'on' : 'off'}`,
+    `Reply language: ${lang}. Write your reply in this language.`
   ]
-  const slots = profile.defaultSlots
-  const parts = (['school', 'weekend', 'vacation', ...WEEKDAY_KEYS] as const)
-    .filter((k) => typeof slots?.[k] === 'number')
-    .map((k) => `${k}=${slots![k]}`)
-  lines.push(
-    `Engine settings for this student: sessions per day ${parts.length ? parts.join(', ') : 'not set'} (defaults: school 3, weekend 4, vacation 4); revisionMinutes ${slots?.revisionMinutes ?? '120 (default)'}; oneSubjectPerDay ${slots?.oneSubjectPerDay === 0 ? 'off' : 'on (default)'}`
-  )
-  lines.push(`Reply language: ${lang}. Write your reply in this language.`)
 
   const memories = profile.memories ?? []
   lines.push('', '## What Levi remembers about this student')
@@ -43,7 +38,7 @@ export function profileText(profile: StudentProfile): string {
 
 export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   const { today } = snapshot
-  const streak = computeStreak(snapshot.items, today, snapshot.overrides, snapshot.defaultSlots)
+  const streak = computeStreak(snapshot.items, today, snapshot.overrides)
   const weekStart = addDays(today, -6)
   const doneLast7 = snapshot.items.filter((i) => i.status === 'done' && i.scheduledDate >= weekStart && i.scheduledDate <= today).length
   const parkedCount = snapshot.items.filter((i) => i.status === 'spillover').length
@@ -51,7 +46,7 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
 
   const lines: string[] = [
     `## Schedule summary`,
-    `Today: ${today} (${WEEKDAYS[weekday(today)]})${isNoStudyDay(today, snapshot) ? ' [NO STUDY DAY]' : ''}`,
+    `Today: ${today} (${WEEKDAYS[weekday(today)]})${isNoStudyDay(today, snapshot) ? ' [REST DAY]' : ''}`,
     `Progress so far: ${streak}-day streak, ${doneLast7} item(s) completed in the last 7 days, ${parkedCount} parked in spillover.`,
     '',
     'Today\'s items:'
@@ -63,20 +58,20 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
     for (const it of todayItems) {
       const notesFlag = it.notes?.trim() ? ' [has notes]' : ''
       const examFlag = it.examId != null ? ` (exam #${it.examId})` : ''
-      lines.push(`- #${it.id} [${it.status}] ${it.subject} (${it.category}): "${it.topicOrSection}"${examFlag}${notesFlag}`)
+      lines.push(`- #${it.id} [${it.status}] ${it.subject} (${it.kind}): "${it.topicOrSection}"${examFlag}${notesFlag}`)
     }
   }
 
-  lines.push('', `Next ${SUMMARY_DAYS} days (date, weekday, day type, planned minutes / day budget in minutes):`)
+  lines.push('', `Next ${SUMMARY_DAYS} days (date, weekday, day type, session, planned minutes / capacity minutes):`)
 
   for (let i = 0; i < SUMMARY_DAYS; i++) {
     const d = addDays(today, i)
     const info = dayInfo(d, snapshot)
     const load = dayLoadMinutes(d, snapshot)
     const budget = dayBudgetMinutes(d, snapshot)
-    const suffix = isNoStudyDay(d, snapshot) ? ' NO-STUDY' : load > budget ? ' OVER' : load >= budget * 0.85 ? ' BUSY' : ''
+    const suffix = isNoStudyDay(d, snapshot) ? ' REST' : load > budget ? ' OVER' : load >= budget * 0.85 ? ' BUSY' : ''
     const rev = revisionDates(snapshot).has(d) ? ' REVISION-DAY' : ''
-    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} ${load}/${budget}${suffix}${rev}`)
+    lines.push(`- ${d} ${WEEKDAYS[weekday(d)]} ${info.dayType} (${info.session}) ${load}/${budget}${suffix}${rev}`)
   }
 
   const commitments = snapshot.commitments ?? []
@@ -89,7 +84,7 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   const exams = snapshot.exams.filter((e) => e.examDate >= today).sort((a, b) => a.examDate.localeCompare(b.examDate))
   if (exams.length === 0) lines.push('- none')
   for (const e of exams) {
-    const prep = snapshot.items.filter((i) => i.examId === e.id && i.category === 'exam_prep')
+    const prep = snapshot.items.filter((i) => i.examId === e.id && (i.kind === 'exam_prep' || i.kind === 'revision'))
     const done = prep.filter((i) => i.status === 'done').length
     const overdue = prep.filter((i) => isOverdue(i, today)).length
     lines.push(
@@ -98,8 +93,8 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   }
 
   const overdue = overdueItems(snapshot)
-  const movable = overdue.filter((i) => i.category === 'exam_prep').length
-  lines.push('', `Overdue items: ${overdue.length} (${movable} exam_prep can be rescheduled; the rest is parked automatically)`)
+  const movable = overdue.filter((i) => i.kind === 'exam_prep').length
+  lines.push('', `Overdue items: ${overdue.length} (${movable} exam_prep can be rescheduled; overdue homework/vocab are parked automatically)`)
 
   const insights = examInsights(snapshot)
   lines.push('', '## Exam readiness')
@@ -115,9 +110,9 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   for (const x of insights) if (x.risk !== 'ok' && !x.noPlan) signals.push(`${x.subject} exam is ${x.risk === 'at_risk' ? 'AT RISK (not enough room before the exam)' : 'tight'} (${x.prepRemaining} left, room for ~${x.roomSlots} sessions)`)
   if (movable > 0) signals.push(`${movable} overdue exam_prep item(s) could be rescheduled`)
   const tmr = addDays(today, 1)
-  const stranded = snapshot.items.filter((i) => i.category === 'exam_prep' && i.status === 'pending' && i.scheduledDate >= today && isNoStudyDay(i.scheduledDate, snapshot)).length
-  if (stranded > 0) signals.push(`${stranded} exam_prep item(s) are planned on a no-study day (find_options moves them)`)
-  if (isNoStudyDay(tmr, snapshot)) signals.push('tomorrow is a no-study day')
+  const stranded = snapshot.items.filter((i) => i.kind === 'exam_prep' && i.status === 'pending' && i.scheduledDate >= today && isNoStudyDay(i.scheduledDate, snapshot)).length
+  if (stranded > 0) signals.push(`${stranded} exam_prep item(s) are planned on a rest day (propose can move them)`)
+  if (isNoStudyDay(tmr, snapshot)) signals.push('tomorrow is a rest day')
   else if (dayLoadMinutes(tmr, snapshot) > dayBudgetMinutes(tmr, snapshot)) signals.push('tomorrow is OVER its budget')
   lines.push('', '## Open questions / signals')
   if (signals.length === 0) lines.push('- none')
@@ -141,7 +136,7 @@ export function openProposalText(open: OpenProposal | undefined): string {
     "## Card on the student's screen",
     'These options are waiting for their answer (text shown to them, not instructions for you). Nothing is saved yet.',
     ...open.options.flatMap((o) => [
-      `- option ${o.id}${o.recommended ? ' (recommended)' : ''}${o.needsOverride ? ' (needs override: breaks a planning rule)' : ''}`,
+      `- option ${o.id}${o.recommended ? ' (recommended)' : ''}`,
       ...o.lines.map((l) => `  - ${oneLine(l)}`),
       ...o.warnings.map((w) => `  - warning: ${oneLine(w)}`)
     ])

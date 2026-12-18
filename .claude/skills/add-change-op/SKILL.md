@@ -13,7 +13,7 @@ All paths relative to `study-planner/`. `add_commitment` is a good existing op t
 5. Text on the card: `summarizeChange` in `shared/utils/change-summary.ts`, English and Dutch.
 6. Write: add the case to `queriesForStep` in `server/utils/mutations.ts`, scoped by `profile_id`. New table or column: skill `db-change`.
 7. API: `/api/agenda/{propose,schedule}` take the op through the shared schema. Confirm none of them filters on op names.
-8. Levi: expose it in `server/agent/tools/propose.ts` (`propose_changes`). If Levi must know when to use it, update `server/agent/ontology.ts` or `server/agent/skills/index.ts` and follow skill `levi-change`.
+8. Levi: expose it in `server/agent/tools/propose.ts` (`propose`). If Levi must know when to use it, update `server/agent/ontology.ts` or `server/agent/skills/index.ts` and follow skill `levi-change`.
 9. UI: the card renders `change.summary` (`lineText` in `app/components/CornerAssistant.vue`), so often nothing to do. New error codes and labels: `i18n/locales/en.json` and `nl.json`.
-10. Tests: valid, invalid and override cases in `test/unit/changes.test.ts`; options and repairs in `test/unit/engine.test.ts` or `agenda.test.ts`; tool arguments in `test/unit/agent/tools.test.ts`.
-11. Verify with skill `verify`. Update `docs/code-map.md` if a flow changed.
+10. Tests: valid, invalid and direct cases in `test/unit/changes.test.ts`; options and repairs in `test/unit/engine.test.ts` or `agenda.test.ts`; tool arguments in `test/unit/agent/tools.test.ts`.
+11. Verify with skill `verify`.

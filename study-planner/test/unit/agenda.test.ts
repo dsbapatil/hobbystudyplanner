@@ -6,7 +6,7 @@ import { exam, item, snap } from './helpers'
 
 // TODAY is Monday 2026-12-14. School days hold 3 x 40 = 120 minutes.
 const prep = (id: number, scheduledDate: string, topicOrSection = `T${id}`, examId = 2) =>
-  item({ id, category: 'exam_prep', examId, subject: examId === 2 ? 'History' : 'Maths', scheduledDate, topicOrSection, estMinutes: 40 })
+  item({ id, kind: 'exam_prep', examId, subject: examId === 2 ? 'History' : 'Maths', scheduledDate, topicOrSection, estMinutes: 40 })
 const history = exam({ id: 2, subject: 'History', examDate: '2026-12-23' })
 const run = (before: ScheduleSnapshot, ...changes: unknown[]) => {
   const r = planChanges(changes as ProposedChange[], before)
@@ -29,15 +29,16 @@ describe('checkAgenda', () => {
   })
 
   it('test moves earlier or later: its revision goes to the day before', () => {
-    const s = snap({ exams: [history], items: [prep(5, '2026-12-15'), prep(9, '2026-12-22', 'Revise all topics')] })
+    const rev = item({ id: 9, kind: 'revision', examId: 2, subject: 'History', scheduledDate: '2026-12-22', topicOrSection: 'Revise all topics', estMinutes: 80 })
+    const s = snap({ exams: [history], items: [prep(5, '2026-12-15'), rev] })
     for (const [to, eve] of [['2026-12-18', '2026-12-17'], ['2026-12-28', '2026-12-27']]) {
       const c = run(s, { op: 'update_exam', summary: '', examId: 2, patch: { examDate: to } })
       expect(c.repairs).toContainEqual(expect.objectContaining({ itemId: 9, to: eve, reason: 'revision_follows_test' }))
     }
   })
 
-  it('test moves to tomorrow with work already today: what has no day left is reported', () => {
-    const s = snap({ defaultSlots: { mon: 0 }, exams: [history], items: [prep(7, '2026-12-19')] })
+  it('test moves to tomorrow with today a rest day: what has no day left is reported', () => {
+    const s = snap({ overrides: [{ date: '2026-12-14', dayType: 'rest', session: 'normal' }], exams: [history], items: [prep(7, '2026-12-19')] })
     const c = run(s, { op: 'update_exam', summary: '', examId: 2, patch: { examDate: '2026-12-15' } })
     expect(c.status).toBe('doesnt_fit')
     expect(c.repairs).toEqual([expect.objectContaining({ itemId: 7, to: null })])
@@ -46,7 +47,7 @@ describe('checkAgenda', () => {
 
   it('sick days: prep stranded on them moves off', () => {
     const s = snap({ exams: [history], items: [prep(5, '2026-12-15'), prep(6, '2026-12-17'), prep(7, '2026-12-19')] })
-    const c = run(s, { op: 'set_day', summary: '', startDate: '2026-12-14', endDate: '2026-12-17', maxSlots: 0 })
+    const c = run(s, { op: 'set_day', summary: '', startDate: '2026-12-14', endDate: '2026-12-17', dayType: 'rest' })
     expect(c.repairs.map((r) => [r.itemId, r.reason])).toEqual([[5, 'no_study_day'], [6, 'no_study_day']])
     expect(c.repairs.every((r) => r.to! > '2026-12-17' && r.to! < '2026-12-23')).toBe(true)
   })
@@ -60,7 +61,7 @@ describe('checkAgenda', () => {
 
   it('a session added to a full day: something else makes room, the new one stays', () => {
     const s = snap({ exams: [history], items: [prep(5, '2026-12-16'), prep(6, '2026-12-16'), prep(7, '2026-12-16')] })
-    const c = run(s, { op: 'add_item', summary: '', item: { date: '2026-12-16', subject: 'History', category: 'exam_prep', topicOrSection: 'Extra', examId: 2 } })
+    const c = run(s, { op: 'add_item', summary: '', item: { date: '2026-12-16', subject: 'History', kind: 'exam_prep', topicOrSection: 'Extra', examId: 2 } })
     expect(c.repairs).toEqual([expect.objectContaining({ itemId: 7, reason: 'day_too_full' })])
   })
 
@@ -71,9 +72,9 @@ describe('checkAgenda', () => {
   })
 
   it('is tight when a day gets too full and nothing can make room', () => {
-    const hw = (id: number) => item({ id, category: 'homework', examId: null, scheduledDate: '2026-12-16', estMinutes: 40 })
+    const hw = (id: number) => item({ id, kind: 'homework', examId: null, scheduledDate: '2026-12-16', estMinutes: 40 })
     const s = snap({ items: [hw(1), hw(2), hw(3)] })
-    const c = run(s, { op: 'add_item', summary: '', item: { date: '2026-12-16', subject: 'Maths', category: 'homework', topicOrSection: 'More', examId: null } })
+    const c = run(s, { op: 'add_item', summary: '', item: { date: '2026-12-16', subject: 'Maths', kind: 'homework', topicOrSection: 'More', examId: null } })
     expect(c).toMatchObject({ status: 'tight', fullDays: ['2026-12-16'], repairs: [] })
   })
 
@@ -84,7 +85,18 @@ describe('checkAgenda', () => {
 
   it('fewer study hours for this kid: the week is rebalanced to fit', () => {
     const s = snap({ exams: [history], items: [prep(5, '2026-12-15'), prep(6, '2026-12-15'), prep(7, '2026-12-15')] })
-    const c = run(s, { op: 'set_constraints', summary: '', constraints: { school: 2 } })
+    const c = run(s, { op: 'set_constraints', summary: '', constraints: { schoolSessionMinutes: 80 } })
     expect(c.repairs).toEqual([expect.objectContaining({ itemId: 7, reason: 'day_too_full' })])
+  })
+
+  it('rest day on a school day never moves homework backwards to the previous school day', () => {
+    const friHw = item({ id: 20, kind: 'homework', examId: null, scheduledDate: '2026-12-18', topicOrSection: 'Friday HW', estMinutes: 80 })
+    const friRes = run(snap({ items: [friHw] }), { op: 'set_day', summary: '', startDate: '2026-12-18', endDate: '2026-12-18', dayType: 'rest' })
+    expect(friRes.repairs).toEqual([expect.objectContaining({ itemId: 20, reason: 'no_study_day' })])
+    expect(friRes.repairs[0]!.to).toMatch(/^2026-12-(19|20)$/)
+
+    const wedHw = item({ id: 21, kind: 'homework', examId: null, scheduledDate: '2026-12-16', topicOrSection: 'Wed HW', estMinutes: 80 })
+    const wedRes = run(snap({ items: [wedHw] }), { op: 'set_day', summary: '', startDate: '2026-12-16', endDate: '2026-12-16', dayType: 'rest' })
+    expect(wedRes.repairs).toEqual([expect.objectContaining({ itemId: 21, to: null, reason: 'no_study_day' })])
   })
 })

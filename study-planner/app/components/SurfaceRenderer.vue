@@ -1,49 +1,59 @@
 <script setup lang="ts">
-import type { WidgetId } from '#shared/types/planner'
-import CalendarGrid from './widgets/CalendarGrid.vue'
-import NextStepCard from './widgets/NextStepCard.vue'
-import ReshufflePicker from './widgets/ReshufflePicker.vue'
-import SyllabusDraftCard from './widgets/SyllabusDraftCard.vue'
-import TodayChecklist from './widgets/TodayChecklist.vue'
+import type { ComponentName } from '#shared/ui/components'
+import { overdueExamPrep } from '#shared/utils/home'
+import AgendaOptions from './AgendaOptions.vue'
+import ExamManager from './ExamManager.vue'
+import ProfileCard from './ProfileCard.vue'
+import RichNoteView from './RichNoteView.vue'
+import SpecialDayCard from './SpecialDayCard.vue'
+import TaskBookCard from './TaskBookCard.vue'
+import Calendar from './widgets/Calendar.vue'
+import ExamProgressCard from './widgets/ExamProgressCard.vue'
+import DayChecklist from './widgets/DayChecklist.vue'
 
-// Renders whatever the resolver decided: banner, primary slot, secondary slot.
-const WIDGETS: Record<WidgetId, Component> = {
-  today_checklist: TodayChecklist,
-  next_step_card: NextStepCard,
-  reshuffle_picker: ReshufflePicker,
-  syllabus_draft: SyllabusDraftCard,
-  calendar_grid: CalendarGrid
+// The closed list of 9 reference-only components (04-components.md)
+const SCREEN_COMPONENTS: Record<ComponentName, Component> = {
+  Calendar,
+  DayChecklist,
+  ExamProgressCard,
+  ExamManager,
+  AgendaOptions,
+  TaskBookCard,
+  RichNoteView,
+  SpecialDayCard,
+  ProfileCard
 }
 
 const { t } = useI18n()
-const { surface, dispatch } = usePlanner()
+const { snapshot, home, activeScreen, resetScreen, dispatch, catchUp } = usePlanner()
 const { tt } = useUiText()
 
-const bannerText = computed(() => tt(surface.value?.bannerMessage))
-// Dismissing hides the current banner text only; a new banner shows again.
+const customScreen = computed(() =>
+  activeScreen.value && activeScreen.value.layout !== 'default' && activeScreen.value.layout !== 'modal'
+    ? activeScreen.value
+    : null
+)
+
+const bannerText = computed(() => {
+  const b = activeScreen.value?.banner
+  if (b) return 'text' in b ? b.text : tt(b)
+  return tt(home.value?.banner)
+})
+
 const dismissed = ref('')
 const showBanner = computed(() => bannerText.value !== '' && dismissed.value !== bannerText.value)
-const singleColumn = computed(() => (surface.value?.secondaryWidgets.length ?? 0) === 0)
+const canCatchUp = computed(() => !customScreen.value && !!snapshot.value && overdueExamPrep(snapshot.value).length > 0)
+const catchingUp = ref(false)
 
-function widgetProps(id: WidgetId): Record<string, unknown> {
-  const s = surface.value
-  if (!s) return {}
-  if (id === 'today_checklist') return { date: s.focusDate, subject: s.scope?.subject, examId: s.scope?.examId }
-  if (id === 'next_step_card') {
-    return {
-      date: s.focusDate,
-      subject: s.scope?.subject,
-      examId: s.scope?.examId,
-      spotlightTaskId: s.scope?.spotlightTaskId
-    }
-  }
-  if (id === 'calendar_grid') return { focusExamId: s.scope?.examId, focusSubject: s.scope?.subject }
-  return {}
+async function runCatchUp() {
+  catchingUp.value = true
+  await catchUp()
+  catchingUp.value = false
 }
 </script>
 
 <template>
-  <div v-if="surface" class="space-y-4">
+  <div v-if="home" class="space-y-4">
     <Transition name="widget">
       <div
         v-if="showBanner"
@@ -53,10 +63,19 @@ function widgetProps(id: WidgetId): Record<string, unknown> {
       >
         <p class="flex-1 text-sm font-medium sm:text-base">{{ bannerText }}</p>
         <button
-          v-if="surface.composed && surface.mode !== 'next_step'"
+          v-if="canCatchUp"
+          class="btn btn-primary !min-h-11 !px-3 text-xs"
+          type="button"
+          :disabled="catchingUp"
+          @click="runCatchUp"
+        >
+          {{ t('ui.surface.catchUp') }}
+        </button>
+        <button
+          v-else-if="customScreen"
           class="btn btn-soft !min-h-11 !px-3 text-xs"
           type="button"
-          @click="dispatch({ source: 'human', type: 'layout_reset' })"
+          @click="resetScreen(); dispatch({ type: 'reset' })"
         >
           {{ t('ui.surface.usualView') }}
         </button>
@@ -64,13 +83,35 @@ function widgetProps(id: WidgetId): Record<string, unknown> {
       </div>
     </Transition>
 
-    <div :class="singleColumn ? 'mx-auto max-w-xl' : 'grid gap-4 lg:grid-cols-2 lg:items-start'">
-      <TransitionGroup name="widget" tag="div" class="relative space-y-4">
-        <component :is="WIDGETS[id]" v-for="id in surface.primaryWidgets" :key="id" v-bind="widgetProps(id)" />
-      </TransitionGroup>
-      <TransitionGroup v-if="!singleColumn" name="widget" tag="div" class="relative space-y-4">
-        <component :is="WIDGETS[id]" v-for="id in surface.secondaryWidgets" :key="id" v-bind="widgetProps(id)" />
-      </TransitionGroup>
+    <!-- Custom Screen layouts (05-layouts.md): single, side_by_side, stacked -->
+    <template v-if="customScreen">
+      <div class="flex justify-end">
+        <button class="btn btn-soft !min-h-10 !px-3 text-xs" type="button" @click="resetScreen()">
+          {{ t('ui.surface.usualView') }}
+        </button>
+      </div>
+      <div
+        :class="
+          customScreen.layout === 'side_by_side'
+            ? 'grid gap-4 lg:grid-cols-2 lg:items-start'
+            : customScreen.layout === 'single'
+              ? 'mx-auto max-w-2xl'
+              : 'mx-auto max-w-2xl space-y-4'
+        "
+      >
+        <component
+          :is="SCREEN_COMPONENTS[spec.name]"
+          v-for="spec in customScreen.components"
+          :key="spec.name"
+          v-bind="spec.props"
+        />
+      </div>
+    </template>
+
+    <!-- Default layout: today's checklist beside the week calendar -->
+    <div v-else class="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <DayChecklist :date="home.focusDate" />
+      <Calendar view="week" />
     </div>
   </div>
 </template>

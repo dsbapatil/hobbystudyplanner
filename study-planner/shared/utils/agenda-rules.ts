@@ -1,10 +1,10 @@
 import { WEEKDAY_KEYS } from '../types/planner'
-import type { DayType, IsoDate, ItemCategory, ScheduleSnapshot, WeekdayKey } from '../types/planner'
+import type { DayType, IsoDate, ScheduleSnapshot, StudySession, TaskKind, WeekdayKey } from '../types/planner'
 import { daysBetween, weekday } from './dates'
-import { effectiveDayType, examById, isNoStudyDay } from './rules'
-import { DEFAULT_ITEM_MINUTES, isRevisionName, taskType, type TaskType } from './workload'
+import { effectiveDayType, effectiveSession, examById } from './rules'
+import { DEFAULT_ITEM_MINUTES } from './workload'
 
-// Agenda rule expressions (spec 6.1.3): `<never | avoid | prefer> : <condition>`.
+// Agenda rule expressions (03-scheduling-engine.md section 7): `<never | avoid | prefer> : <condition>`.
 // Hand-written recursive-descent parser and evaluator. No eval, no Function, no object lookups by user input.
 //
 //   or      := and ('or' and)*
@@ -36,23 +36,24 @@ export interface RuleTask {
   id?: number
   subject: string
   topic: string
-  category: ItemCategory
+  kind: TaskKind
   minutes: number
   date: IsoDate
   examId: number | null
 }
 
 export interface RuleContext {
-  task: { subject: string; topic: string; type: TaskType; category: ItemCategory; minutes: number; date: IsoDate }
+  task: { subject: string; topic: string; kind: TaskKind; minutes: number; date: IsoDate }
   day: {
     date: IsoDate
     weekday: WeekdayKey
-    type: DayType | 'rest'
+    type: DayType
+    session: StudySession
     minutes: number
     subjects: number
-    /** Distinct subjects with pending exam prep on the day, including the task when it is exam prep. Vocab practice does not count. */
+    /** Distinct subjects with pending exam prep on the day, including the task when it is exam prep. */
     exam_subjects: number
-    /** Pending vocab tasks of the task's subject on the day, including the task when it is vocab. */
+    /** Pending vocab tasks on the day, including the task when it is vocab. */
     vocab_same_subject: number
     days_from_today: number
     /** null when the task has no exam. Every comparison involving null is false (including !=). */
@@ -74,13 +75,13 @@ interface VarDef {
 const VARIABLES = new Map<string, VarDef>([
   ['task.subject', { type: 'string', get: (c) => c.task.subject }],
   ['task.topic', { type: 'string', get: (c) => c.task.topic }],
-  ['task.category', { type: 'string', get: (c) => c.task.category, values: ['homework', 'next_day_prep', 'exam_prep'] }],
-  ['task.type', { type: 'string', get: (c) => c.task.type, values: ['vocab', 'revision', 'topic'] }],
+  ['task.kind', { type: 'string', get: (c) => c.task.kind, values: ['homework', 'vocab', 'exam_prep', 'revision'] }],
   ['task.minutes', { type: 'number', get: (c) => c.task.minutes }],
   ['task.date', { type: 'string', get: (c) => c.task.date }],
   ['day.date', { type: 'string', get: (c) => c.day.date }],
   ['day.weekday', { type: 'string', get: (c) => c.day.weekday, values: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }],
   ['day.type', { type: 'string', get: (c) => c.day.type, values: ['school', 'weekend', 'vacation', 'rest'] }],
+  ['day.session', { type: 'string', get: (c) => c.day.session, values: ['normal', 'extended', 'max'] }],
   ['day.minutes', { type: 'number', get: (c) => c.day.minutes }],
   ['day.subjects', { type: 'number', get: (c) => c.day.subjects }],
   ['day.exam_subjects', { type: 'number', get: (c) => c.day.exam_subjects }],
@@ -334,34 +335,33 @@ export function evaluateCondition(src: string, ctx: RuleContext): boolean {
 /** Context for one task on one candidate date. Day totals are the pending items on `date` plus this task. */
 export function buildContext(task: RuleTask, date: IsoDate, snapshot: ScheduleSnapshot): RuleContext {
   let minutes = task.minutes
-  const subjects = new Set([task.subject.trim().toLowerCase()])
   const own = task.subject.trim().toLowerCase()
-  const type = taskType(task.topic)
-  const examSubjects = new Set(task.category === 'exam_prep' && type !== 'vocab' ? subjects : [])
-  let vocabSameSubject = type === 'vocab' ? 1 : 0
+  const subjects = new Set([own])
+  const examSubjects = new Set(task.kind === 'exam_prep' ? subjects : [])
+  let vocabSameSubject = task.kind === 'vocab' ? 1 : 0
   for (const i of snapshot.items) {
     if (i.scheduledDate !== date || i.status !== 'pending') continue
     if (task.id != null && i.id === task.id) continue
     minutes += i.estMinutes ?? DEFAULT_ITEM_MINUTES
     subjects.add(i.subject.trim().toLowerCase())
-    if (taskType(i.topicOrSection) === 'vocab') {
+    if (i.kind === 'vocab') {
       if (i.subject.trim().toLowerCase() === own) vocabSameSubject++
-    } else if (i.category === 'exam_prep') examSubjects.add(i.subject.trim().toLowerCase())
+    } else if (i.kind === 'exam_prep') examSubjects.add(i.subject.trim().toLowerCase())
   }
   const exam = examById(task.examId, snapshot.exams)
   return {
     task: {
       subject: task.subject,
-      topic: isRevisionName(task.topic) ? 'Revision' : task.topic,
-      type,
-      category: task.category,
+      topic: task.kind === 'revision' ? 'Revision' : task.topic,
+      kind: task.kind,
       minutes: task.minutes,
       date: task.date
     },
     day: {
       date,
       weekday: WEEKDAY_KEYS[weekday(date)]!,
-      type: isNoStudyDay(date, snapshot) ? 'rest' : effectiveDayType(date, snapshot.overrides),
+      type: effectiveDayType(date, snapshot.overrides),
+      session: effectiveSession(date, snapshot.overrides),
       minutes,
       subjects: subjects.size,
       exam_subjects: examSubjects.size,
@@ -374,26 +374,25 @@ export function buildContext(task: RuleTask, date: IsoDate, snapshot: ScheduleSn
 
 export const BUILTIN_RULES: readonly KeyedRule[] = [
   { key: 'no_past', action: 'never', condition: 'day.days_from_today < 0', remark: 'That day has already passed' },
-  { key: 'prep_before_exam', action: 'never', condition: 'task.category == "exam_prep" and day.days_to_exam < 1', remark: 'Exam prep has to be done before the exam day' },
-  { key: 'homework_fixed', action: 'never', condition: 'task.category == "homework" and day.date != task.date', remark: 'Homework stays on its own day' },
-  { key: 'rest_day', action: 'never', condition: 'day.type == "rest" and task.category != "homework"', remark: 'No studying on a rest day' }
+  { key: 'prep_before_exam', action: 'never', condition: '(task.kind == "exam_prep" or task.kind == "revision") and day.days_to_exam < 1', remark: 'Exam prep has to be done before the exam day' },
+  { key: 'rest_day', action: 'never', condition: 'day.type == "rest"', remark: 'No studying on a rest day' }
 ]
 
 // The two default rules that are enforced for every student, both soft. How they weigh against the rest of a day
 // choice is decided in day-score.ts.
 
 /** Keep a subject's exam prep together. */
-export const SAME_SUBJECT_RULE: KeyedRule = { key: 'same_subject_prep', action: 'avoid', condition: 'task.category == "exam_prep" and task.type != "vocab" and day.exam_subjects > 1', remark: 'Rather one subject per day when studying for tests' }
+export const SAME_SUBJECT_RULE: KeyedRule = { key: 'same_subject_prep', action: 'avoid', condition: 'task.kind == "exam_prep" and day.exam_subjects > 1', remark: 'Rather one subject per day when studying for tests' }
 
 /** Spread one language's vocab practice over the days. */
-export const VOCAB_SPREAD_RULE: KeyedRule = { key: 'vocab_spread', action: 'avoid', condition: 'task.type == "vocab" and day.vocab_same_subject > 1', remark: 'Rather one vocab practice per language per day' }
+export const VOCAB_SPREAD_RULE: KeyedRule = { key: 'vocab_spread', action: 'avoid', condition: 'task.kind == "vocab" and day.vocab_same_subject > 1', remark: 'Rather one vocab practice per day' }
 
 export const DEFAULT_RULES: readonly KeyedRule[] = [
-  { key: 'max_minutes_school', action: 'never', condition: 'day.type == "school" and day.minutes > 120', remark: 'At most 2 hours of study on a school day' },
-  { key: 'max_minutes_free', action: 'never', condition: 'day.type != "school" and day.minutes > 160', remark: 'At most 2 hours 40 minutes of study on a day off school' },
+  { key: 'max_minutes_school', action: 'never', condition: 'day.type == "school" and day.session == "normal" and day.minutes > 130', remark: 'At most 130 minutes on a normal school day' },
+  { key: 'max_minutes_free', action: 'never', condition: 'day.type != "school" and day.session == "normal" and day.minutes > 170', remark: 'At most 170 minutes on a normal weekend or vacation day' },
   SAME_SUBJECT_RULE,
   VOCAB_SPREAD_RULE,
-  { key: 'revision_day_before', action: 'prefer', condition: 'task.topic == "Revision" and day.days_to_exam == 1', remark: 'Revision works best the day before the exam' }
+  { key: 'revision_day_before', action: 'prefer', condition: 'task.kind == "revision" and day.days_to_exam == 1', remark: 'Revision goes on the day before the exam' }
 ]
 
 /**
