@@ -60,7 +60,7 @@ function daysText(d: number) {
   <section class="card space-y-5">
     <h2 class="text-lg font-extrabold">{{ t('ui.upcoming.title') }}</h2>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-3">
       <button
         v-for="d in days"
         :key="d.date"

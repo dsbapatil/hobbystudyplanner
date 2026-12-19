@@ -108,8 +108,8 @@ async function runCatchUp() {
       </div>
     </template>
 
-    <!-- Default layout: today's checklist beside what's coming up -->
-    <div v-else class="grid gap-4 lg:grid-cols-2 lg:items-start">
+    <!-- Default layout: today's checklist (65%) beside what's coming up (35%) -->
+    <div v-else class="grid gap-4 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:items-start">
       <DayChecklist :date="home.focusDate" />
       <UpcomingCard />
     </div>
