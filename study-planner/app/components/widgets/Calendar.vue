@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { EventDropArg, EventInput } from '@fullcalendar/core'
+import type { CalendarApi, EventDropArg, EventInput } from '@fullcalendar/core'
 import nlLocale from '@fullcalendar/core/locales/nl'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/vue3'
+import { languageCode } from '#shared/utils/languages'
 import { colorForSubject } from '#shared/utils/palette'
-import type { IsoDate } from '#shared/types/planner'
+import type { IsoDate, StudyItem, TaskKind } from '#shared/types/planner'
 import { effectiveDayType, isRestDay } from '#shared/utils/rules'
 
 const props = defineProps<{
@@ -14,6 +15,8 @@ const props = defineProps<{
   subject?: string
   examId?: number
   highlightTaskIds?: number[]
+  /** Calendar page only: on a wide screen, fill the height the parent gives. */
+  fill?: boolean
 }>()
 
 const { t, locale } = useI18n()
@@ -61,55 +64,105 @@ const activeSubject = computed(() => (props.subject ?? '').trim().toLowerCase())
 const hasScope = computed(() => activeExamId.value != null || activeSubject.value.length > 0)
 const highlightSet = computed(() => new Set(props.highlightTaskIds ?? []))
 
-const calendar = ref<{ getApi: () => { changeView: (v: string) => void; gotoDate: (d: string) => void } } | null>(null)
+const calendar = ref<{ getApi: () => CalendarApi } | null>(null)
+const title = ref('')
 const isSmall = ref(false)
+const isWide = ref(false)
+const fillsHeight = computed(() => props.fill === true && isWide.value)
+
+const KIND_ICONS: Record<TaskKind, string> = { homework: '✏️', vocab: '💬', exam_prep: '📖', revision: '🔁' }
+const KIND_ORDER: Record<TaskKind, number> = { exam_prep: 1, revision: 2, homework: 3, vocab: 4 }
+
+function matchesItem(i: { examId: number | null; subject: string }) {
+  if (!hasScope.value) return true
+  if (activeExamId.value != null) return i.examId === activeExamId.value
+  return i.subject.trim().toLowerCase() === activeSubject.value
+}
+
+function colorOf(i: StudyItem) {
+  return snapshot.value?.exams.find((e) => e.id === i.examId)?.color ?? colorForSubject(i.subject)
+}
+
+/** Unfinished exam prep can still go to another day; missed homework stays on its own day. */
+function canDrag(i: StudyItem) {
+  return i.kind !== 'revision' && (i.status === 'pending' || (i.status === 'spillover' && i.kind === 'exam_prep'))
+}
+
+function isoOf(d: Date): IsoDate {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Vocab is a short daily habit, not a task to plan: a small language badge next to the day number. */
+const vocabByDay = computed(() => {
+  const days = new Map<IsoDate, { id: number; code: string; label: string; done: boolean; dimmed: boolean; highlighted: boolean }[]>()
+  for (const i of snapshot.value?.items ?? []) {
+    if (i.kind !== 'vocab') continue
+    const language = i.language?.trim() || i.subject
+    const badge = {
+      id: i.id,
+      code: languageCode(language),
+      label: `${t('ui.kind.vocab')}: ${language}${i.status === 'spillover' ? `, ${t('ui.checklist.notFinished').toLowerCase()}` : ''}`,
+      done: i.status === 'done',
+      dimmed: !matchesItem(i) || i.status === 'spillover',
+      highlighted: highlightSet.value.has(i.id)
+    }
+    days.set(i.scheduledDate, [...(days.get(i.scheduledDate) ?? []), badge])
+  }
+  return days
+})
+
+/** 🏖 or 😴 in the day itself, so no colour legend is needed. */
+function dayOffMark(date: IsoDate): { icon: string; label: string } | null {
+  const s = snapshot.value
+  if (!s) return null
+  if (isRestDay(date, s.overrides)) return { icon: '😴', label: t('ui.dayType.rest') }
+  if (effectiveDayType(date, s.overrides) === 'vacation') return { icon: '🏖', label: t('ui.dayType.vacation') }
+  return null
+}
 
 const events = computed<EventInput[]>(() => {
   const s = snapshot.value
   if (!s) return []
-  const matchesItem = (i: { examId: number | null; subject: string }) => {
-    if (!hasScope.value) return true
-    if (activeExamId.value != null) return i.examId === activeExamId.value
-    return i.subject.trim().toLowerCase() === activeSubject.value
-  }
   const matchesExam = (e: { id: number; subject: string }) => {
     if (!hasScope.value) return true
     if (activeExamId.value != null) return e.id === activeExamId.value
     return e.subject.trim().toLowerCase() === activeSubject.value
   }
   const items = s.items
-    .filter((i) => i.status !== 'spillover')
+    .filter((i) => i.kind !== 'vocab')
     .map((i) => {
-      const color = s.exams.find((e) => e.id === i.examId)?.color ?? colorForSubject(i.subject)
-      const dimmed = hasScope.value && !matchesItem(i)
       return {
         id: `item-${i.id}`,
         title: `${i.subject}: ${i.topicOrSection}`,
         start: i.scheduledDate,
         allDay: true,
-        backgroundColor: color,
-        borderColor: color,
-        editable: i.kind !== 'revision' && i.status === 'pending',
+        editable: canDrag(i),
         classNames: [
-          i.status === 'done' ? 'opacity-50 line-through' : '',
-          dimmed ? 'opacity-25' : '',
-          highlightSet.value.has(i.id) ? 'ring-2 ring-indigo-500 ring-offset-1 font-bold' : '',
-          i.kind === 'revision' || i.status === 'done' ? 'not-draggable' : ''
+          !matchesItem(i) ? 'opacity-25' : '',
+          highlightSet.value.has(i.id) ? 'ring-2 ring-indigo-500 ring-offset-1' : '',
+          canDrag(i) ? '' : 'not-draggable'
         ],
-        extendedProps: { itemId: i.id }
+        extendedProps: {
+          itemId: i.id,
+          order: KIND_ORDER[i.kind] + (i.status === 'done' ? 10 : 0),
+          icon: i.status === 'done' ? '✅' : i.status === 'spillover' ? '⏳' : KIND_ICONS[i.kind],
+          subject: i.subject,
+          topic: i.topicOrSection,
+          color: colorOf(i),
+          done: i.status === 'done'
+        }
       } satisfies EventInput
     })
   const exams = s.exams.map((e) => {
     const dimmed = hasScope.value && !matchesExam(e)
     return {
       id: `exam-${e.id}`,
-      title: `📝 ${e.subject}: ${e.title}`,
+      title: `${e.subject}: ${e.title}`,
       start: e.examDate,
       allDay: true,
-      backgroundColor: e.color,
-      borderColor: '#e11d48',
       editable: false,
-      classNames: ['font-bold', 'not-draggable', dimmed ? 'opacity-25' : '']
+      classNames: ['not-draggable', dimmed ? 'opacity-25' : ''],
+      extendedProps: { order: 0, icon: '🎯', subject: e.subject, topic: e.title, color: '#e11d48', exam: true }
     } satisfies EventInput
   })
   return [...exams, ...items]
@@ -143,7 +196,7 @@ const dayCellClassNames = computed(() => {
   // Read inside dayClasses (called later by FullCalendar), so track them here.
   void [home.value?.focusDate, picking.value, firstDay.value, lastDay.value]
   void JSON.stringify(snapshot.value?.overrides)
-  return (arg: { date: Date }) => dayClasses(`${arg.date.getFullYear()}-${String(arg.date.getMonth() + 1).padStart(2, '0')}-${String(arg.date.getDate()).padStart(2, '0')}`)
+  return (arg: { date: Date }) => dayClasses(isoOf(arg.date))
 })
 
 const fcView = computed(() => {
@@ -159,12 +212,24 @@ const options = computed(() => ({
   locales: [nlLocale],
   locale: locale.value,
   firstDay: 1,
-  height: 'auto',
+  height: fillsHeight.value ? '100%' : 'auto',
+  expandRows: fillsHeight.value,
   fixedWeekCount: false,
-  headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+  headerToolbar: false as const,
+  datesSet: (arg: { view: { title: string } }) => {
+    title.value = arg.view.title
+  },
   events: events.value,
   editable: !picking.value,
-  dayMaxEvents: 3,
+  // Narrow phone columns: only the weekday and the day, and a short "+2".
+  ...(isSmall.value
+    ? { dayHeaderFormat: { weekday: 'short' as const, day: 'numeric' as const }, moreLinkContent: (arg: { num: number }) => `+${arg.num}` }
+    : {}),
+  eventOrder: 'order,title',
+  eventBackgroundColor: 'transparent',
+  eventBorderColor: 'transparent',
+  // With a fixed height, show as many tasks as fit in the day.
+  dayMaxEvents: fillsHeight.value ? true : 3,
   eventDurationEditable: false,
   dayCellClassNames: dayCellClassNames.value,
   dateClick: (info: DateClickArg) => {
@@ -180,6 +245,10 @@ const options = computed(() => ({
   eventDrop: onDrop
 }))
 
+watch(locale, async () => {
+  await nextTick()
+  title.value = calendar.value?.getApi().view.title ?? title.value
+})
 watch(fcView, (v) => calendar.value?.getApi().changeView(v))
 watch(
   () => props.from,
@@ -189,25 +258,30 @@ watch(
 )
 
 onMounted(() => {
-  const mq = window.matchMedia('(max-width: 767px)')
+  const small = window.matchMedia('(max-width: 767px)')
+  const wide = window.matchMedia('(min-width: 1024px)')
   const update = () => {
-    isSmall.value = mq.matches
+    isSmall.value = small.matches
+    isWide.value = wide.matches
   }
-  isSmall.value = mq.matches
-  mq.addEventListener('change', update)
-  onBeforeUnmount(() => mq.removeEventListener('change', update))
+  update()
+  small.addEventListener('change', update)
+  wide.addEventListener('change', update)
+  onBeforeUnmount(() => {
+    small.removeEventListener('change', update)
+    wide.removeEventListener('change', update)
+  })
 })
 </script>
 
 <template>
-  <section class="card space-y-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-        <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-amber-400/50" />{{ t('ui.dayType.vacation') }}</span>
-        <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-slate-400/35" />{{ t('ui.dayType.weekend') }}</span>
-        <span class="inline-flex items-center gap-1"><span class="size-3 rounded bg-rose-400/40" />{{ t('ui.dayType.rest') }}</span>
-      </div>
-      <button type="button" class="btn !min-h-11 !px-4 text-sm" :class="picking ? 'btn-soft' : 'btn-primary'" @click="togglePicking">
+  <section class="card flex flex-col gap-3" :class="fill ? '!p-3 sm:!p-4 lg:h-full' : ''">
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-soft !px-4 !text-2xl" :aria-label="t('ui.calendar.previous')" @click="calendar?.getApi().prev()">‹</button>
+      <button type="button" class="btn btn-soft !px-4 !text-2xl" :aria-label="t('ui.calendar.next')" @click="calendar?.getApi().next()">›</button>
+      <button type="button" class="btn btn-soft" @click="calendar?.getApi().gotoDate(today)">{{ t('ui.calendar.today') }}</button>
+      <h2 class="order-last w-full text-xl font-extrabold first-letter:uppercase sm:order-none sm:ml-2 sm:w-auto" aria-live="polite">{{ title }}</h2>
+      <button type="button" class="btn ml-auto" :class="picking ? 'btn-soft' : 'btn-primary'" @click="togglePicking">
         {{ picking ? t('ui.cancel') : t('ui.vacation.button') }}
       </button>
     </div>
@@ -233,7 +307,37 @@ onMounted(() => {
     </div>
 
     <ClientOnly>
-      <FullCalendar ref="calendar" :options="options" />
+      <div :class="fill ? 'cal-fill lg:min-h-0 lg:flex-1' : ''">
+        <FullCalendar ref="calendar" :options="options">
+          <template #dayCellContent="arg">
+            <span class="day-num">{{ arg.dayNumberText }}</span>
+            <span class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1">
+              <span
+                v-for="b in vocabByDay.get(isoOf(arg.date))"
+                :key="b.id"
+                class="vocab-badge"
+                :class="{ 'is-done': b.done, 'opacity-25': b.dimmed, 'ring-2 ring-indigo-500': b.highlighted }"
+                :title="b.label"
+              >
+                <span aria-hidden="true">{{ b.done ? '✓' : '' }}{{ b.code }}</span>
+                <span class="sr-only">{{ b.label }}</span>
+              </span>
+            </span>
+            <span v-if="dayOffMark(isoOf(arg.date))" role="img" :aria-label="dayOffMark(isoOf(arg.date))!.label" :title="dayOffMark(isoOf(arg.date))!.label">{{ dayOffMark(isoOf(arg.date))!.icon }}</span>
+          </template>
+          <template #eventContent="arg">
+            <div
+              class="task-chip"
+              :class="{ 'is-done': arg.event.extendedProps.done, 'is-exam-chip': arg.event.extendedProps.exam }"
+              :style="{ '--chip': arg.event.extendedProps.color }"
+              :title="arg.event.title"
+            >
+              <span class="task-chip-subject"><span class="task-chip-icon mr-1">{{ arg.event.extendedProps.icon }}</span>{{ arg.event.extendedProps.subject }}</span>
+              <span class="task-chip-topic">{{ arg.event.extendedProps.topic }}</span>
+            </div>
+          </template>
+        </FullCalendar>
+      </div>
       <template #fallback><div class="h-72 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-700" /></template>
     </ClientOnly>
   </section>

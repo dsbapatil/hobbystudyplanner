@@ -11,7 +11,7 @@ export type TaskKind = 'homework' | 'vocab' | 'exam_prep' | 'revision'
 /**
  * pending   = to do on its scheduled date
  * done      = finished
- * spillover = parked on the catch-up list; keeps its date for history, uses no study time
+ * spillover = not finished in time, or no day left; stays visible on its old date, uses no study time
  *
  * Kind rules (01-data-model.md / 03-scheduling-engine.md):
  * homework  = added by the student (80 min), never generated; movable from its school day up to the day before the next school day

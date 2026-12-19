@@ -60,6 +60,7 @@ describe('resolveItemPatch', () => {
     expect(resolveItemPatch(past, {}, base)).toMatchObject({ error: 'nothing_to_update' })
     const parked = item({ kind: 'exam_prep', examId: 1, scheduledDate: '2026-12-10', status: 'spillover' })
     expect(resolveItemPatch(parked, { status: 'pending' }, { ...s(), items: [parked] })).toMatchObject({ error: 'in_past' })
+    expect(resolveItemPatch(parked, { status: 'done' }, { ...s(), items: [parked] })).toMatchObject({ ok: true, next: { status: 'done' } })
   })
 
   it('changing the kind of an item on an unchanged past date is not blocked by in_past', () => {

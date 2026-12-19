@@ -81,7 +81,7 @@ describe('renaming into a student rule', () => {
   })
 })
 
-describe('taking a task off the Later list (items PATCH)', () => {
+describe('planning an unfinished task again (items PATCH)', () => {
   it('is refused when it lands on a never day', () => {
     const s = snap({ exams: [ex], items: [prep(FRI, { status: 'spillover' })], rules: friday })
     expect(planChanges([{ op: 'update_item', summary: '', itemId: 1, patch: { status: 'pending' } }], s, { checkRules: true })).toMatchObject({ ok: false, error: 'student_rule' })

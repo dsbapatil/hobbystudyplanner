@@ -11,8 +11,7 @@ async function draw() {
   renderErr.value = false
   try {
     const mermaid = (await import('mermaid')).default
-    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'strict' })
+    mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' })
     const id = `mmd-${Math.random().toString(36).slice(2, 9)}`
     const { svg } = await mermaid.render(id, props.code.trim())
     svgHtml.value = svg

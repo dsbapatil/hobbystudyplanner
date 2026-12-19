@@ -513,14 +513,6 @@ export function usePlanner() {
     return res.item.status === 'done' ? 'done' : 'undone'
   }
 
-  async function parkItem(item: StudyItem): Promise<boolean> {
-    const res = await run(() => api.patchItem(item.id, { status: 'spillover' }))
-    if (!res) return false
-    await reload()
-    dispatch({ type: 'task_changed' })
-    return true
-  }
-
   /** Moves an item to a date (calendar drag, or rescheduling a parked item): saved directly. */
   async function moveItem(item: StudyItem, date: IsoDate): Promise<boolean> {
     if (item.status === 'pending' && date === item.scheduledDate) return true
@@ -703,10 +695,10 @@ export function usePlanner() {
    */
   function moveThroughEngine(items: StudyItem[], date: IsoDate): Promise<boolean> {
     if (items.length > MAX_REQUEST_CHANGES) return saveDirect(() => api.moveTasks(items.map((i) => i.id), date))
-    return saveChanges(items.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: date } })), date, undefined, true)
+    return saveChanges(items.map((i) => change({ op: 'update_item', itemId: i.id, patch: { scheduledDate: date, ...(i.status === 'spillover' ? { status: 'pending' as const } : {}) } })), date, undefined, true)
   }
 
-  /** Moves exam prep that is overdue (or sits on its exam day) to `date`. */
+  /** Moves exam prep that still needs a day (overdue, on its exam day, or without room earlier) to `date`. */
   async function moveOverdueTo(date: IsoDate): Promise<boolean> {
     const targets = snapshot.value ? overdueExamPrep(snapshot.value) : []
     if (!targets.length) return true
@@ -879,7 +871,6 @@ export function usePlanner() {
     reload,
     switchLocale,
     toggleDone,
-    parkItem,
     moveItem,
     addItem,
     addItemsBatch,

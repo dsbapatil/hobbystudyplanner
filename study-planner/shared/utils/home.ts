@@ -25,9 +25,13 @@ function overdueBanner(snapshot: ScheduleSnapshot, count: number): UiText {
   return { key: 'banner.behindExam', params: { count, examSubject: nextExam.subject, examDate: nextExam.examDate } }
 }
 
-/** Exam prep that is overdue or sits on/after its exam: the "catch up" button works on these. */
+/** Exam prep that needs a new day: overdue, on/after its exam, or left without a day while its exam is still to come. The "catch up" button works on these. */
 export function overdueExamPrep(snapshot: ScheduleSnapshot): StudyItem[] {
-  return reshuffleTargets(snapshot).filter((i) => examById(i.examId, snapshot.exams))
+  const noDay = snapshot.items.filter((i) => {
+    const exam = i.kind === 'exam_prep' && i.status === 'spillover' ? examById(i.examId, snapshot.exams) : undefined
+    return !!exam && exam.examDate > snapshot.today
+  })
+  return [...reshuffleTargets(snapshot).filter((i) => examById(i.examId, snapshot.exams)), ...noDay]
 }
 
 /** The calm default for a date: overdue work first, then rest day, day complete, vacation, or nothing to say. */

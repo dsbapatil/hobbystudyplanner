@@ -100,7 +100,7 @@ const opSchema = z.object({
   kind: z.enum(['homework', 'vocab', 'exam_prep', 'revision']).optional().describe('add_item / update_item: task kind'),
   language: z.string().min(1).max(60).optional().describe('add_item / update_item (vocab): language name'),
   notes: z.string().max(4000).optional().describe('add_item / update_item: the full new notes text (replaces the old notes)'),
-  status: z.enum(['pending', 'done', 'spillover']).optional().describe('update_item: new status'),
+  status: z.enum(['pending', 'done']).optional().describe('update_item: new status'),
   title: z.string().min(1).max(120).optional().describe('add_exam / update_exam: exam title, e.g. "Chapter 4 test"'),
   exam_date: isoDateArg.optional().describe('add_exam (after today) / update_exam: exam date'),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('update_exam: color like #3b82f6'),

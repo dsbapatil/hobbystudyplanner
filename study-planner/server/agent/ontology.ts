@@ -39,7 +39,7 @@ export const APP_ONTOLOGY = {
   statuses: {
     pending: 'Planned to do on scheduledDate; counts toward the day\'s minutes. If scheduledDate < today, it is overdue.',
     done: 'Completed; no longer counts toward the day\'s minutes; streak history.',
-    spillover: 'Parked on the catch-up list; keeps its original date for history and uses no study time.'
+    spillover: 'Not finished in time, or no day left. Stays visible on its old date and uses no study time. There is no separate list.'
   },
   limits: {
     schoolNormalMinutes: DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes,
@@ -75,7 +75,7 @@ export function buildOntologyText(): string {
     '- vocab (10 min): one per non-rest day, rotated through vocabLanguages; movable up to and including that language\'s exam date. Overdue vocab auto-parks.',
     '- exam_prep (40 min): linked to an exam, strictly BEFORE examDate; freely reshuffled by the engine.',
     '- revision (80 min): linked to an exam, fixed to the day before the exam; no other subject\'s exam prep goes on that day.',
-    '- Status: pending (to do), done, spillover (parked on the catch-up list, uses no study time).',
+    '- Status: pending (to do), done, spillover (not finished in time or no day left; stays on its old date, uses no study time; there is no separate list).',
     '- Hard rules (never broken): nothing in the past, exam_prep/revision before exam, revision on day before exam, homework inside its window, vocab up to language exam date, max 240 min per task.',
     '- Soft rules (enforced by the engine): day session budget, nothing on rest days, student rules, one subject per day, revision day reserved, topic order, max one vocab per day. No override flag and no pinning.',
     '- Streak: consecutive non-rest days where all tasks are done; rest days and empty days protect the streak.',

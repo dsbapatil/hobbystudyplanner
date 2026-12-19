@@ -61,11 +61,11 @@
   },
   "agenda": {
     "warning": {
-      "doesnt_fit": "Er is geen dag meer voor \"{topic}\" voor de toets, dus het komt op je Later-lijst.",
+      "doesnt_fit": "Er is geen dag meer voor \"{topic}\" voor de toets.",
       "day_too_full": "{date} wordt behoorlijk vol.",
       "uses_extended": "Gebruikt een verlengde studiesessie.",
       "uses_max": "Gebruikt een maximale studiesessie (4 uur).",
-      "prep_parked": "{count} taak/taken voor de volgende schooldag gaan naar je Later-lijst."
+      "prep_parked": "{count} taak/taken voor de volgende schooldag hebben geen dag meer."
     }
   },
   "ui": {
@@ -100,6 +100,11 @@
       "extended": "Verlengd",
       "max": "Max (4u)"
     },
+    "calendar": {
+      "previous": "Eerder",
+      "next": "Later",
+      "today": "Vandaag"
+    },
     "specialDay": {
       "nothingPlanned": "Niets gepland 🎉",
       "thisDay": "Deze dag is…"
@@ -122,7 +127,6 @@
       "markRest": "Markeer als rustdagen",
       "markSchool": "Markeer als schooldagen",
       "saved": "{count} dag(en) bijgewerkt.",
-      "parked": "Bijgewerkt! {count} schooltaak/taken naar je Later-lijst verplaatst.",
       "dayType": "Soort dag",
       "keepType": "Laten zoals het is",
       "blocks": "Taken per dag (0-20)",
@@ -144,14 +148,9 @@
       "addTo": "Toevoegen aan {section}",
       "tick": "Markeer als klaar",
       "untick": "Markeer als niet klaar",
-      "park": "Later doen",
+      "notFinished": "Niet af",
       "didntFinish": "Ik ben niet alles af gekomen",
-      "laterWhen": "Wanneer wil je het doen?",
-      "pickDay": "Kies een dag",
-      "move": "Verplaats",
-      "noOtherDay": "Dit kan niet naar een andere dag.",
       "movedTo": "Verplaatst naar {date}.",
-      "movedToLater": "Verplaatst naar je Later-lijst.",
       "movedAll": "{count} taak/taken verplaatst naar {date}.",
       "homeworkStays": "Huiswerk kan niet naar een andere dag. Vink het af of verwijder het."
     },
@@ -179,11 +178,6 @@
       "lessOptions": "− Minder opties",
       "submit": "Zet in planning",
       "fillAll": "Vul alles in."
-    },
-    "catchup": {
-      "title": "Later-lijst ({count})",
-      "reschedule": "Verplaats naar {date}",
-      "noSlot": "Geen vrij blok voor de toets"
     },
     "draft": {
       "topics": "Onderwerpen (één per regel)",
@@ -275,7 +269,7 @@
         "asAsked": "Of precies zoals je vroeg",
         "apply": "Ja, doe dit",
         "anyway": "Toch doen",
-        "later": "Zet \"{topic}\" op je Later-lijst",
+        "later": "Geen dag meer voor \"{topic}\"",
         "more": "+ nog {count}",
         "allOptions": "In elke optie:",
         "details": "Laat per dag zien",
@@ -351,7 +345,7 @@
       "new": "Nieuw",
       "from": "Van {date}",
       "to": "Gaat naar {date}",
-      "later": "Naar Later-lijst",
+      "later": "Geen dag meer",
       "removed": "Weg",
       "examHere": "Toetsdag",
       "studyTime": "Leertijd",
@@ -528,9 +522,6 @@
     "item": {
       "noExam": "Geen proefwerk",
       "editDetails": "Vak, soort, proefwerk"
-    },
-    "reshuffle": {
-      "parked": "Later-lijst"
     },
     "nextStep": {
       "inProgress": "Begonnen"

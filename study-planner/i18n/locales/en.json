@@ -61,11 +61,11 @@
   },
   "agenda": {
     "warning": {
-      "doesnt_fit": "There is no day left for \"{topic}\" before the test, so it goes on your Later list.",
+      "doesnt_fit": "There is no day left for \"{topic}\" before the test.",
       "day_too_full": "{date} gets pretty full.",
       "uses_extended": "Uses an extended study session.",
       "uses_max": "Uses a maximum (4-hour) study session.",
-      "prep_parked": "{count} task(s) for the next school day go on your Later list."
+      "prep_parked": "{count} task(s) for the next school day have no day anymore."
     }
   },
   "ui": {
@@ -100,6 +100,11 @@
       "extended": "Extended",
       "max": "Max (4h)"
     },
+    "calendar": {
+      "previous": "Earlier",
+      "next": "Later",
+      "today": "Today"
+    },
     "specialDay": {
       "nothingPlanned": "Nothing planned 🎉",
       "thisDay": "This day is…"
@@ -122,7 +127,6 @@
       "markRest": "Mark as rest days",
       "markSchool": "Mark as school days",
       "saved": "Updated {count} day(s).",
-      "parked": "Updated! {count} school task(s) moved to your Later list.",
       "dayType": "Day type",
       "keepType": "Keep as is",
       "blocks": "Tasks per day (0-20)",
@@ -144,14 +148,9 @@
       "addTo": "Add to {section}",
       "tick": "Mark as done",
       "untick": "Mark as not done",
-      "park": "Do later",
+      "notFinished": "Not finished",
       "didntFinish": "I didn't finish everything",
-      "laterWhen": "When do you want to do it?",
-      "pickDay": "Pick a day",
-      "move": "Move",
-      "noOtherDay": "This can't go to another day.",
       "movedTo": "Moved to {date}.",
-      "movedToLater": "Moved to your Later list.",
       "movedAll": "Moved {count} task(s) to {date}.",
       "homeworkStays": "Homework can't move to another day. Mark it done or remove it."
     },
@@ -179,11 +178,6 @@
       "lessOptions": "− Fewer options",
       "submit": "Add to plan",
       "fillAll": "Please fill in everything."
-    },
-    "catchup": {
-      "title": "Later list ({count})",
-      "reschedule": "Move to {date}",
-      "noSlot": "No free block before the exam"
     },
     "draft": {
       "topics": "Topics (one per line)",
@@ -275,7 +269,7 @@
         "asAsked": "Or exactly like you asked",
         "apply": "Yes, do this",
         "anyway": "Do it anyway",
-        "later": "Put \"{topic}\" on your Later list",
+        "later": "No day left for \"{topic}\"",
         "more": "+ {count} more",
         "allOptions": "In every option:",
         "details": "Show day by day",
@@ -351,7 +345,7 @@
       "new": "New",
       "from": "From {date}",
       "to": "Moves to {date}",
-      "later": "To Later list",
+      "later": "No day left",
       "removed": "Removed",
       "examHere": "Test day",
       "studyTime": "Study time",
@@ -528,9 +522,6 @@
     "item": {
       "noExam": "No exam",
       "editDetails": "Subject, type, exam"
-    },
-    "reshuffle": {
-      "parked": "Later list"
     },
     "nextStep": {
       "inProgress": "Started"

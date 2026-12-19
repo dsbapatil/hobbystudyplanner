@@ -20,7 +20,6 @@ const isPast = computed(() => !!today.value && activeDate.value < today.value)
 const tasks = computed(() =>
   snapshot.value && activeDate.value
     ? visibleItemsOn(activeDate.value, snapshot.value)
-        .filter((i) => i.status !== 'spillover')
         .sort((a, b) => a.subject.localeCompare(b.subject) || a.id - b.id)
     : []
 )
@@ -67,7 +66,7 @@ async function setDay(type: 'vacation' | 'rest' | 'normal') {
         >
           <span class="min-w-0 flex-1">
             <span class="block font-semibold leading-snug break-words" :class="{ 'line-through opacity-60': item.status === 'done' }">{{ item.topicOrSection }}</span>
-            <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
+            <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}<template v-if="item.status === 'spillover'">, {{ t('ui.checklist.notFinished').toLowerCase() }}</template></span>
           </span>
           <span aria-hidden="true">📖</span>
         </button>

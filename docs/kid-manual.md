@@ -23,9 +23,7 @@ The ratings are a judgement from the screens and code, not a test with kids.
 | Finish a task | Click the circle | ✅ confetti |
 | Change a task's name or subject | **✎** → change it → **Save** (exam tasks keep their exam's subject) | ✅ |
 | Move a task to another day | **✎** → date → **Save**, or drag it in the calendar | ✅ |
-| Put a task off | **Do later** → **Tomorrow**, **Pick a day** or **Later list** | ✅ |
 | Deal with homework I can't finish | Mark it done or remove it. Homework mostly moves only from Friday into the weekend | ✅ the app says so |
-| Bring it back | Later list → **Move to (date)** | ⚠️ only one date offered |
 | Say I didn't finish | **I didn't finish everything** → check the plan (calendar shows where tasks go) → **Yes, do this**. For homework that can't move, it says to mark it done or remove it | ✅ |
 | Catch up on old exam topics | **Catch me up** in the top banner → check the plan → **Yes, do this** | ✅ the plan shows if today gets too full |
 | Delete a task | **✕** → OK | ✅ |
@@ -39,6 +37,8 @@ The ratings are a judgement from the screens and code, not a test with kids.
 | Take days off studying | Same, then **😴 No studying** | ✅ |
 | Undo that | Same, then **🏫 Back to normal** | ✅ |
 | Change one day | Click the day → **🏖 Vacation** or **😴 No studying** on the right (or **🏫 Back to normal**) | ✅ |
+| See which language I practise | The small badge next to the day number (EN, NL, FR, SP, CH). ✓ = done | ✅ |
+| Move a task | Drag it to another day. Vocab badges don't drag | ✅ |
 | See a day's tasks | Click the day → its tasks show on the right; click one to open its book | ✅ |
 
 ## Exams
@@ -87,8 +87,7 @@ The ratings are a judgement from the screens and code, not a test with kids.
 ## Still to fix
 
 1. **Hide tuning controls:** vocab order (Normal/Extended/Max is gone from the Calendar). Levi can handle these in chat.
-2. **Ask before every delete.** Removing a Later list task happens at once.
-3. **Use simpler words:**
+2. **Use simpler words:**
 
 | Now | Better |
 |---|---|

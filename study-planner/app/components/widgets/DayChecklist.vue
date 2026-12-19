@@ -4,8 +4,7 @@ import { groupBySubject } from '#shared/utils/checklist'
 import { notePreviewText } from '#shared/utils/notes'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { effectiveDayType, visibleItemsOn } from '#shared/utils/rules'
-import { canMoveTo, moveWindow, nextStudyDay } from '#shared/utils/move-day'
-import { findFirstFreeDate } from '#shared/utils/slots'
+import { moveWindow } from '#shared/utils/move-day'
 import { filterItemsByScope } from '#shared/utils/home'
 
 const props = defineProps<{
@@ -15,7 +14,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { snapshot, home, profile, today, toggleDone, parkItem, moveItem, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish, notify } = usePlanner()
+const { snapshot, home, profile, today, toggleDone, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish, notify } = usePlanner()
 const { relativeDate, formatDate } = useUiText()
 
 const focusDate = computed(() => props.date ?? home.value?.focusDate ?? '')
@@ -32,7 +31,7 @@ const scopeLabel = computed(() => {
 const dayType = computed(() => (snapshot.value ? effectiveDayType(focusDate.value, snapshot.value.overrides) : 'school'))
 
 const KINDS: TaskKind[] = ['homework', 'vocab', 'exam_prep', 'revision']
-const allDayItems = computed(() => (snapshot.value ? visibleItemsOn(focusDate.value, snapshot.value).filter((i) => i.status !== 'spillover') : []))
+const allDayItems = computed(() => (snapshot.value ? visibleItemsOn(focusDate.value, snapshot.value): []))
 const items = computed(() => filterItemsByScope(allDayItems.value, props))
 const groups = computed(() =>
   KINDS.map((c) => ({
@@ -42,7 +41,6 @@ const groups = computed(() =>
   }))
 )
 const allEmpty = computed(() => groups.value.every((g) => g.items.length === 0))
-const catchUp = computed(() => snapshot.value?.items.filter((i) => i.status === 'spillover') ?? [])
 const hasPending = computed(() => focusDate.value === today.value && allDayItems.value.some((i) => i.status === 'pending'))
 
 function colorOf(item: StudyItem) {
@@ -66,42 +64,8 @@ async function tick(item: StudyItem) {
   }
 }
 
-// ----- Catch-up -----
-function suggestion(item: StudyItem) {
-  if (!snapshot.value || item.kind === 'revision') return null
-  return findFirstFreeDate({ kind: item.kind, examId: item.examId, itemId: item.id, language: item.language, subject: item.subject }, snapshot.value)
-}
-
-// ----- Do later: next day, a picked day, or the Later list -----
-const laterId = ref<number | null>(null)
-const laterDate = ref('')
-const laterBusy = ref(false)
-
-function toggleLater(item: StudyItem) {
-  laterId.value = laterId.value === item.id ? null : item.id
-  laterDate.value = ''
-}
-
 function windowOf(item: StudyItem) {
   return snapshot.value ? moveWindow(item, snapshot.value) : null
-}
-
-/** The next study day after the task's own day (or after today), when the task may go there. */
-function nextDayFor(item: StudyItem): IsoDate | null {
-  const s = snapshot.value
-  if (!s) return null
-  const date = nextStudyDay(item.scheduledDate > s.today ? item.scheduledDate : s.today, s)
-  return canMoveTo(item, date, s) ? date : null
-}
-
-async function doLater(item: StudyItem, date: IsoDate | null) {
-  if (laterBusy.value) return
-  laterBusy.value = true
-  const ok = date ? await moveItem(item, date) : await parkItem(item)
-  laterBusy.value = false
-  if (!ok) return
-  laterId.value = null
-  notify(date ? t('ui.checklist.movedTo', { date: formatDate(date) }) : t('ui.checklist.movedToLater'))
 }
 
 // ----- Inline edit / delete -----
@@ -116,7 +80,6 @@ function startRename(item: StudyItem) {
   editTitle.value = item.topicOrSection
   editSubject.value = item.subject
   editDate.value = item.scheduledDate
-  laterId.value = null
 }
 
 function cancelRename() {
@@ -371,6 +334,7 @@ async function submitAdd() {
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-xs text-slate-500 dark:text-slate-400">{{ item.subject }}</span>
                 <span v-if="item.estMinutes" class="text-xs text-slate-400 dark:text-slate-500">~{{ item.estMinutes }} {{ t('ui.draft.min') }}</span>
+                <span v-if="item.status === 'spillover'" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">{{ t('ui.checklist.notFinished') }}</span>
                 <span
                   v-if="item.status === 'pending' && hasMadeProgress(item.id)"
                   class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"
@@ -382,7 +346,6 @@ async function submitAdd() {
                 📝 {{ notePreviewText(item.notes) }}
               </p>
             </button>
-            <button v-if="item.status === 'pending'" class="btn btn-soft !min-h-11 !px-3 text-xs" type="button" :aria-expanded="laterId === item.id" @click="toggleLater(item)">{{ t('ui.checklist.park') }}</button>
             <button
               class="btn btn-soft !min-h-11 !px-3 text-xs"
               type="button"
@@ -402,23 +365,6 @@ async function submitAdd() {
               ✕
             </button>
           </div>
-          <div v-if="laterId === item.id && editingItemId !== item.id" class="mt-2 space-y-2 rounded-2xl bg-indigo-50 p-3 dark:bg-indigo-950/40">
-            <p class="text-sm font-bold">{{ t('ui.checklist.laterWhen') }}</p>
-            <p v-if="!windowOf(item)" class="text-sm text-slate-600 dark:text-slate-300">{{ t(item.kind === 'homework' ? 'ui.checklist.homeworkStays' : 'ui.checklist.noOtherDay') }}</p>
-            <div class="flex flex-wrap items-center gap-2">
-              <button v-if="nextDayFor(item)" class="btn btn-primary !min-h-11 text-sm" type="button" :disabled="laterBusy" @click="doLater(item, nextDayFor(item))">
-                {{ relativeDate(nextDayFor(item)!) }}
-              </button>
-              <button class="btn btn-soft !min-h-11 text-sm" type="button" :disabled="laterBusy" @click="doLater(item, null)">{{ t('ui.reshuffle.parked') }}</button>
-            </div>
-            <form v-if="windowOf(item)" class="flex flex-wrap items-center gap-2" @submit.prevent="doLater(item, laterDate)">
-              <label class="flex flex-1 items-center gap-2 text-sm font-semibold">
-                <span class="shrink-0">{{ t('ui.checklist.pickDay') }}</span>
-                <input v-model="laterDate" type="date" class="input min-w-0" required :min="windowOf(item)!.min" :max="windowOf(item)!.max ?? undefined" />
-              </label>
-              <button class="btn btn-soft !min-h-11 text-sm" type="submit" :disabled="laterBusy || !laterDate">{{ t('ui.checklist.move') }}</button>
-            </form>
-          </div>
         </li>
       </TransitionGroup>
     </div>
@@ -426,22 +372,5 @@ async function submitAdd() {
     <button v-if="hasPending" class="btn btn-soft w-full" @click="didntFinish()">
       {{ t('ui.checklist.didntFinish') }}
     </button>
-
-    <div v-if="catchUp.length > 0" class="border-t border-slate-200 pt-3 dark:border-slate-700">
-      <h3 class="mb-2 text-sm font-bold">{{ t('ui.catchup.title', { count: catchUp.length }) }}</h3>
-      <ul class="space-y-2">
-        <li v-for="item in catchUp" :key="item.id" class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-2 dark:bg-slate-900/40">
-          <span class="size-3 shrink-0 rounded-full" :style="{ background: colorOf(item) }" />
-          <span class="min-w-0 flex-1 truncate text-sm">{{ item.subject }}: {{ item.topicOrSection }}</span>
-          <template v-if="item.kind !== 'revision'">
-            <button v-if="suggestion(item)" class="btn btn-primary !min-h-11 !px-3 text-xs" @click="moveItem(item, suggestion(item)!)">
-              {{ t('ui.catchup.reschedule', { date: formatDate(suggestion(item)!) }) }}
-            </button>
-            <span v-else class="text-xs text-slate-500">{{ t('ui.catchup.noSlot') }}</span>
-          </template>
-          <button class="btn btn-danger !min-h-11 !px-3 text-xs" @click="removeItem(item)">{{ t('ui.remove') }}</button>
-        </li>
-      </ul>
-    </div>
   </section>
 </template>

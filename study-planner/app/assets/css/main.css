@@ -1,7 +1,30 @@
 @import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/bricolage-grotesque";
 
-:root { color-scheme: light dark; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100; }
+/* One bright look for everyone, whatever the device is set to: `dark:` styles only apply under a .dark class, which is never set. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "DM Sans Variable", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", ui-sans-serif, system-ui, sans-serif;
+  /* The app's accent is written as indigo-*; here it becomes a clear blue. */
+  --color-indigo-50: #eff6ff;
+  --color-indigo-100: #dbeafe;
+  --color-indigo-200: #bfdbfe;
+  --color-indigo-300: #93c5fd;
+  --color-indigo-400: #60a5fa;
+  --color-indigo-500: #3b82f6;
+  --color-indigo-600: #2563eb;
+  --color-indigo-700: #1d4ed8;
+  --color-indigo-800: #1e40af;
+  --color-indigo-900: #1e3a8a;
+  --color-indigo-950: #172554;
+}
+
+:root { color-scheme: light; }
+h1, h2, h3 { font-family: var(--font-display); }
+body { @apply bg-[#f6f8fb] text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100; }
 
 .card { @apply rounded-3xl bg-white p-5 text-slate-900 shadow-sm ring-1 ring-slate-200 sm:p-6 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700; }
 /* The modal panel is already the frame: a lone card inside it drops its own frame (no box-in-a-box). */
@@ -33,26 +56,51 @@ mark.hl-blue, .hl-blue { @apply rounded bg-sky-200 px-0.5 text-inherit dark:bg-s
 
 /* FullCalendar tweaks */
 .fc {
-  --fc-border-color: rgb(148 163 184 / 0.35);
-  --fc-today-bg-color: rgb(99 102 241 / 0.12);
+  --fc-border-color: #e2e8f0;
+  --fc-today-bg-color: #eff6ff;
+  --fc-highlight-color: rgb(37 99 235 / 0.18);
   --fc-page-bg-color: transparent;
   --fc-neutral-bg-color: rgb(148 163 184 / 0.12);
-  --fc-button-bg-color: #4f46e5;
-  --fc-button-border-color: #4f46e5;
-  --fc-button-hover-bg-color: #4338ca;
-  --fc-button-hover-border-color: #4338ca;
-  --fc-button-active-bg-color: #3730a3;
-  --fc-button-active-border-color: #3730a3;
 }
-.fc .fc-event { cursor: pointer; border-radius: 6px; font-size: 0.7rem; }
-.fc .fc-event.not-draggable { cursor: default; }
-.fc .fc-daygrid-day.day-off { background: rgb(148 163 184 / 0.14); }
+.fc .fc-event { cursor: grab; border: 0; border-radius: 8px; box-shadow: none; }
+.fc .fc-event.not-draggable { cursor: pointer; }
+/* A task: subject on top, topic below, big enough to grab. Tinted, so the text stays easy to read on every colour. */
+.task-chip { @apply overflow-hidden rounded-lg px-1.5 py-1 text-xs leading-tight text-slate-900 dark:text-slate-100; border-left: 4px solid var(--chip); background: color-mix(in srgb, var(--chip) 16%, white); }
+.task-chip-subject { @apply block truncate font-bold; }
+.task-chip-topic { @apply block truncate; }
+.task-chip.is-done { @apply opacity-55; }
+.task-chip.is-done .task-chip-topic { @apply line-through; }
+.task-chip.is-exam-chip { @apply text-white; background: var(--chip); }
+.vocab-badge { @apply inline-block rounded-md border border-slate-300 bg-slate-100 px-1 text-[11px] font-bold leading-[1.125rem] text-slate-700; }
+.vocab-badge.is-done { @apply border-emerald-300 bg-emerald-100 text-emerald-800; }
+/* Dots say "you can pick this up". */
+.fc-event-draggable .task-chip { position: relative; padding-right: 0.9rem; }
+.fc-event-draggable .task-chip::after { content: "⠿"; position: absolute; right: 0.2rem; top: 50%; translate: 0 -50%; color: #64748b; font-size: 0.8rem; }
+.fc .fc-daygrid-day-number { @apply flex w-full items-center gap-1; }
+.fc .day-num { @apply text-sm font-semibold; }
+.fc .fc-day-today .day-num { @apply rounded-lg bg-indigo-600 px-1.5 text-white; }
+.fc .fc-col-header-cell { background: #f8fafc; }
+.fc .fc-col-header-cell-cushion { @apply py-2 text-sm font-semibold text-slate-600; }
+.fc .fc-daygrid-more-link { @apply px-1 text-xs font-bold; }
+/* Calendar page, this month: weeks that are over shrink, so this week and later get the room. */
+@media (min-width: 1024px) {
+  .cal-fill .fc-daygrid-body tbody:has(.fc-day-today) tr:not(:has(.fc-day-today, .fc-day-future)) { height: 3.5rem; }
+}
+@media (max-width: 767px) {
+  .task-chip, .fc-event-draggable .task-chip { @apply px-1 text-[11px]; border-left-width: 3px; }
+  .fc-event-draggable .task-chip::after { content: none; }
+  .task-chip-icon { display: none; }
+  .task-chip-topic { @apply line-clamp-2 whitespace-normal break-words; }
+  .fc .fc-col-header-cell-cushion { @apply px-0.5 text-xs; }
+}
+.fc .fc-popover { @apply z-20 overflow-hidden rounded-2xl border-slate-200 bg-white shadow-xl dark:border-slate-600 dark:bg-slate-800; }
+/* The "+2 more" popup lists tasks; the day number and badges are already in the calendar. */
+.fc .fc-more-popover-misc { display: none; }
+.fc .fc-daygrid-day.day-off { background: #f8fafc; }
 .fc .fc-daygrid-day.day-vacation { background: rgb(245 158 11 / 0.16); }
 .fc .fc-daygrid-day.is-exam { box-shadow: inset 0 0 0 2px rgb(244 63 94 / 0.7); }
-.fc .fc-daygrid-day.is-focus { background: rgb(99 102 241 / 0.18); }
-.fc .fc-daygrid-day.is-picked { background: rgb(99 102 241 / 0.45); }
-.fc .fc-toolbar-title { font-size: 1.05rem; }
-.fc .fc-button { min-height: 2.25rem; }
+.fc .fc-daygrid-day.is-focus { background: #eff6ff; box-shadow: inset 0 0 0 2px #93c5fd; }
+.fc .fc-daygrid-day.is-picked { background: rgb(37 99 235 / 0.3); }
 
 .modal-enter-active, .modal-leave-active { transition: opacity 0.2s ease; }
 .modal-enter-from, .modal-leave-to { opacity: 0; }

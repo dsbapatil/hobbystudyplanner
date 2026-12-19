@@ -113,7 +113,7 @@ export function isEmptyItemPatch(p: ItemPatch): boolean {
  * Applies a patch to a task under the hard rules.
  * - exam_prep and revision require an existing exam and take its subject.
  * - homework moves only inside its window.
- * - a changed date, kind, language or exam (or leaving spillover) re-runs the hard placement check.
+ * - a changed date, kind, language or exam (or planning a spillover task again) re-runs the hard placement check.
  */
 export function resolveItemPatch(
   item: StudyItem,
@@ -144,7 +144,7 @@ export function resolveItemPatch(
 
   const moved = date !== item.scheduledDate
   const reclassified = kind !== item.kind || examId !== item.examId || language !== (item.language ?? null)
-  if (status !== 'spillover' && (moved || reclassified || item.status === 'spillover')) {
+  if (status !== 'spillover' && (moved || reclassified || (item.status === 'spillover' && status === 'pending'))) {
     const basis = !moved && item.status !== 'spillover' && date < snapshot.today ? { ...snapshot, today: date } : snapshot
     const fail = placement({ kind, examId, itemId: item.id, language, subject, minutes: item.estMinutes }, date, basis)
     if (fail) return fail

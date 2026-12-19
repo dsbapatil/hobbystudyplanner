@@ -111,7 +111,7 @@ export const addTasks = (profileId: number, today: IsoDate, tasks: NewTaskInput[
 
 /** Moves several tasks to one day: all of them or none. */
 export const moveTasks = (profileId: number, today: IsoDate, ids: number[], date: IsoDate) =>
-  saveDirect(profileId, today, ids.map((itemId) => ({ op: 'update_item', itemId, patch: { scheduledDate: date } })))
+  saveDirect(profileId, today, ids.map((itemId) => ({ op: 'update_item', itemId, patch: { scheduledDate: date, status: 'pending' } })))
 
 /** Granular task deletion (02-services.md §4). */
 export async function removeTask(profileId: number, taskId: number): Promise<ServiceResult<{ deletedId: number }>> {

@@ -114,8 +114,7 @@ async function renderDiagrams(diagrams: string[]) {
   if (!import.meta.client || diagrams.length === 0 || !container.value) return
   await nextTick()
   const mermaid = (await import('mermaid')).default
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'strict' })
+  mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' })
 
   const slots = container.value.querySelectorAll<HTMLElement>('.mermaid-slot')
   for (const el of slots) {

@@ -8,7 +8,7 @@ import { DEFAULT_ITEM_MINUTES, dayBudgetMinutes, dayLoadMinutes, isVocabSession 
 // What a proposal does to the calendar, day by day, so a kid can see it instead of reading dates:
 // which days get something new, what moves away, what else is on those days and whether a day gets too full.
 
-/** new = added here · in = moves here · out = moves away from here · later = goes to the Later list · removed = deleted · same = already there. */
+/** new = added here · in = moves here · out = moves away from here · later = no day left · removed = deleted · same = already there. */
 export type PreviewMark = 'same' | 'new' | 'in' | 'out' | 'later' | 'removed'
 
 export interface PreviewEntry {
@@ -98,7 +98,7 @@ export function buildProposalPreview(changes: readonly ProposedChange[], snapsho
   for (const now of after.items) {
     if (now.status !== 'pending') continue
     if (beforeIds.has(now.id)) {
-      // Back from the Later list.
+      // Planned again after it had no day.
       const was = snapshot.items.find((i) => i.id === now.id)!
       if (was.status !== 'pending') pairs.push({ was: null, now })
       continue

@@ -65,7 +65,6 @@ const entries = computed<BookEntry[]>(() => {
     const date = anchorTask.value?.scheduledDate
     if (!date) return []
     return visibleItemsOn(date, s)
-      .filter((i) => i.status !== 'spillover')
       .sort((a, b) => a.subject.localeCompare(b.subject) || a.id - b.id)
       .map((i) => ({ ...taskEntry(i, i.subject), key: `task-${i.id}` }))
   }

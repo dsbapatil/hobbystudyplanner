@@ -42,6 +42,15 @@ describe('resolveHome: opened', () => {
   })
 })
 
+describe('exam prep without a day', () => {
+  it('counts as work to catch up on until its exam has passed', () => {
+    const s = overdue()
+    const left = { ...s.items[0]!, status: 'spillover' as const }
+    expect(overdueExamPrep({ ...s, items: [left] })).toEqual([left])
+    expect(overdueExamPrep({ ...s, today: '2026-12-21', items: [left] })).toEqual([])
+  })
+})
+
 describe('resolveHome: events', () => {
   it('picking a date moves the focus and judges that day', () => {
     const s = snap({ overrides: [{ date: '2026-12-16', dayType: 'rest', session: 'normal' }] })

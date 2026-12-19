@@ -11,17 +11,16 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
-      {{ t('ui.nav.calendar') }}
-    </h1>
+    <!-- The menu already says Calendar: the space goes to the days. -->
+    <h1 class="sr-only">{{ t('ui.nav.calendar') }}</h1>
     <div v-if="status === 'loading' && !snapshot" class="card text-center text-sm text-slate-500">
       {{ t('ui.loading') }}
     </div>
-    <div v-else class="grid gap-4 lg:grid-cols-12 lg:items-start">
-      <div class="lg:col-span-8">
-        <Calendar view="month" />
+    <div v-else class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <div class="min-w-0 lg:h-[calc(100dvh-6rem)] lg:min-h-[36rem]">
+        <Calendar view="month" fill />
       </div>
-      <div class="lg:col-span-4">
+      <div>
         <SpecialDayCard :date="home?.focusDate" />
       </div>
     </div>

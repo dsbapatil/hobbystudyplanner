@@ -763,7 +763,7 @@ async function confirmProposedSubjects() {
   opacity: 0.5;
 }
 .val-new-btn:focus-visible {
-  outline: 2px solid #4338ca;
+  outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
 .val-icon-btn:hover {
@@ -771,7 +771,7 @@ async function confirmProposedSubjects() {
   color: #1e1b4b;
 }
 .val-icon-btn:focus-visible {
-  outline: 2px solid #4338ca;
+  outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
 .val-bubble-val,
@@ -788,18 +788,18 @@ async function confirmProposedSubjects() {
   background: #fff;
   color: #1e293b;
   box-shadow: 0 1px 3px rgb(79 70 229 / 0.15);
-  border: 1px solid #e0e7ff;
+  border: 1px solid #dbeafe;
 }
 .val-bubble-user {
   border-radius: 1.25rem 1.25rem 0.375rem 1.25rem;
-  background: #c7d2fe;
+  background: #bfdbfe;
   color: #1e1b4b;
 }
 .val-chip {
   min-height: 2.75rem;
   border-radius: 9999px;
-  border: 2px solid #c7d2fe;
-  background: #eef2ff;
+  border: 2px solid #bfdbfe;
+  background: #eff6ff;
   padding: 0.25rem 1rem;
   font-size: 0.9375rem;
   font-weight: 600;
@@ -807,10 +807,10 @@ async function confirmProposedSubjects() {
   transition: background 0.15s, transform 0.15s;
 }
 .val-chip:hover:not(:disabled) {
-  background: #e0e7ff;
+  background: #dbeafe;
 }
 .val-chip:focus-visible {
-  outline: 2px solid #4338ca;
+  outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
 .val-chip:disabled {
@@ -821,33 +821,12 @@ async function confirmProposedSubjects() {
   flex-direction: column;
   gap: 0.75rem;
   border-radius: 1.5rem;
-  border: 2px solid #c7d2fe;
-  background: #eef2ff;
+  border: 2px solid #bfdbfe;
+  background: #eff6ff;
   padding: 1rem;
   font-size: 0.9375rem;
   line-height: 1.4rem;
   color: #1e293b;
-}
-@media (prefers-color-scheme: dark) {
-  .val-bubble-val {
-  background: #334155;
-  color: #f1f5f9;
-  border-color: #475569;
-}
-  .val-bubble-user {
-  background: #4338ca;
-  color: #fff;
-}
-  .val-chip {
-  background: #1e293b;
-  border-color: #4f46e5;
-  color: #e0e7ff;
-}
-  .val-card {
-  background: #1e1b4b;
-  border-color: #4338ca;
-  color: #f1f5f9;
-}
 }
 @media (prefers-reduced-motion: no-preference) {
   .val-launcher {
