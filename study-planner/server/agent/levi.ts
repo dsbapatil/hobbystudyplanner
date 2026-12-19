@@ -80,24 +80,7 @@ const DEFAULT_PROPOSAL_REPLY: Record<Locale, string> = {
 /** Pure read-only tools: identical calls within one turn are answered from the harness cache. */
 const CACHEABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topic_notes', 'get_setup'])
 
-/** Tools of the harness itself that are not interesting in Levi's tool log. */
-const HIDDEN_TOOLS = new Set(['update_state', 'read_tool_result'])
-
-/** The chat history the caller holds, trimmed to what Levi should see. */
-function trimHistory(history: AgentRunInput['history']) {
-  return (history ?? [])
-    .slice(-MAX_HISTORY_MESSAGES)
-    .map((m) => ({ role: m.role, text: m.text.trim().slice(0, MAX_MESSAGE_CHARS) }))
-}
-
 export async function runLevi(input: LeviInput): Promise<LeviResult> {
-  const progress = (e: AgentProgress) => {
-    try {
-      input.onProgress?.(e)
-    } catch {
-      /* progress is best-effort */
-    }
-  }
   const locale = input.profile.locale
   const base = { steps: 0, toolCalls: [] as AgentResult['toolCalls'], warnings: [] as string[], promptVersion: `${PROMPT_VERSION}+harness` }
   const fallback = (kind: 'unavailable' | 'busy' | 'confused'): LeviResult => ({
@@ -234,6 +217,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     showSkillCatalog: false, // the system prompt already lists them
     maxSteps: MAX_STEPS,
     maxCallsPerStep: MAX_CALLS_PER_STEP,
+    historyLimits: { maxMessages: MAX_HISTORY_MESSAGES, maxChars: MAX_MESSAGE_CHARS },
     // Planning matters after a skill is loaded and on the final answer.
     stepOptions: ({ isLast, skillsJustLoaded }) => (isLast || skillsJustLoaded.length ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
     // The model must not say something was done when the student has not pressed Apply.
@@ -252,9 +236,9 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     profileId: session.profileId,
     sessionId: session.id,
     // A stored session already holds the chat; the caller's history only matters without one.
-    ...(input.session ? {} : { history: trimHistory(input.history) }),
+    ...(input.session ? {} : { history: input.history }),
     debug: input.debug,
-    onEvent: progress,
+    onEvent: input.onProgress,
     // For a check-in this adds the check-in instructions to this turn only; they are not stored.
     context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories),
     ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
@@ -265,7 +249,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   })
   const sessionId = sent.sessionId
   base.steps = sent.steps
-  base.toolCalls = sent.toolCalls.filter((c) => !HIDDEN_TOOLS.has(c.name)).map((c) => ({ name: c.name, args: c.args, ok: c.ok }))
+  base.toolCalls = sent.toolCalls.map((c) => ({ name: c.name, args: c.args, ok: c.ok }))
   if (sent.status === 'busy' || sent.status === 'unavailable') {
     base.warnings.push(describeLlmError(sent.error))
     // If a valid proposal was already made, only the closing sentence is missing: show the proposal.

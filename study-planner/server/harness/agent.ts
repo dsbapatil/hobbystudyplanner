@@ -28,6 +28,8 @@ export interface AgentOptions {
   workspace?: WorkspaceOptions | false
   /** Tool calls run per model step. Further calls in the same step fail with `too_many_calls`. Default: no limit. */
   maxCallsPerStep?: number
+  /** Limits for `send({ history })`: only the newest messages are used, each cut to this many characters. */
+  historyLimits?: { maxMessages?: number; maxChars?: number }
   /** Per-step model options, for example a higher thinking level after a skill was loaded or on the final step. */
   stepOptions?: (step: StepInfo) => Pick<LlmRequest, 'thinkingLevel'>
   /**
@@ -126,7 +128,7 @@ export interface SendResult {
 
 export function createAgent({
   llm, store, instructions, tools = [], skills = [],
-  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression, workspace, maxCallsPerStep, stepOptions, reviewAnswer
+  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression, workspace, historyLimits, maxCallsPerStep, stepOptions, reviewAnswer
 }: AgentOptions) {
   const files = workspace === false ? [] : workspaceTools(workspace)
   const reserved = [UPDATE_STATE, READ_TOOL_RESULT, ...(skills.length ? [LOAD_SKILL] : []), ...(files.length ? WORKSPACE_TOOLS : [])]
@@ -187,7 +189,7 @@ export function createAgent({
     const throwaway = !input.sessionId && input.history?.length ? memoryStore() : null
     const db = throwaway ?? store
     const session = throwaway
-      ? await seedHistory(throwaway, input.history!, profileId)
+      ? await seedHistory(throwaway, input.history!, profileId, historyLimits)
       : (input.sessionId ? await db.load(input.sessionId, profileId) : null) ?? (await db.create(profileId))
     setSessionId(session.id)
 
@@ -305,7 +307,8 @@ export function createAgent({
             ? { error: `too_many_calls: at most ${maxCallsPerStep} tool calls per step` }
             : await runTool(allTools, name, call.args))
         const record: ToolCallRecord = { name, args: call.args, ok: !response.error && (response.output as { ok?: unknown } | null)?.ok !== false, response }
-        toolCalls.push(record)
+        // update_state and read_tool_result are plumbing; load_skill stays, it is a decision of the model.
+        if (name !== UPDATE_STATE && name !== READ_TOOL_RESULT) toolCalls.push(record)
         if (cacheKey && record.ok) cache.set(cacheKey, response)
         if (name === LOAD_SKILL && !response.error) {
           const id = (response.output as { loaded?: string } | null)?.loaded
@@ -335,11 +338,11 @@ export function createAgent({
 class ModelFailure extends Error {}
 
 /** Puts the caller's chat history into a fresh in-memory session. */
-async function seedHistory(store: AgentStore, history: NonNullable<SendInput['history']>, profileId: number) {
+async function seedHistory(store: AgentStore, history: NonNullable<SendInput['history']>, profileId: number, limits: AgentOptions['historyLimits'] = {}) {
   const session = await store.create(profileId)
   const turns: Array<{ user: string; replies: string[] }> = []
-  for (const m of history) {
-    const text = m.text.trim()
+  for (const m of limits.maxMessages ? history.slice(-limits.maxMessages) : history) {
+    const text = m.text.trim().slice(0, limits.maxChars ?? Infinity)
     if (!text) continue
     if (m.role === 'user') turns.push({ user: text, replies: [] })
     else turns.at(-1)?.replies.push(text)
