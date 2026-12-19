@@ -183,3 +183,23 @@ describe('pass 1: status, events, history, onToolResult', () => {
     expect(await store.list(1)).toEqual([])
   })
 })
+
+describe('pass 2: cacheable, maxCallsPerStep, stepOptions, reviewAnswer', () => {
+  it('caches reads, limits calls per step, sets per-step options and lets the answer be reviewed', async () => {
+    let runs = 0
+    const read = defineTool({ name: 'read', description: 'r', schema: z.object({}), cacheable: true, run: () => { runs++; return { ok: true } } })
+    const two = { role: 'model' as const, parts: [{ functionCall: { name: 'read', args: {} } }, { functionCall: { name: 'read', args: { again: 1 } } }] }
+    const { agent, requests } = scripted([two, say('I did it!'), say('I can do it.')], {
+      tools: [read],
+      maxCallsPerStep: 1,
+      stepOptions: ({ step }) => (step === 2 ? { thinkingLevel: 'LOW' as never } : {}),
+      reviewAnswer: ({ text }) => (text.includes('did') ? { retry: 'Say it as an offer.' } : undefined)
+    })
+    const r = await agent.send({ message: 'hi', profileId: 1 })
+    expect(runs).toBe(1) // the second call is refused before it runs
+    expect(r.toolCalls.map((c) => c.ok)).toEqual([true, false]) // the second call in the step is refused
+    expect(r.text).toBe('I can do it.')
+    expect(requests[1]!.thinkingLevel).toBe('LOW')
+    expect(requests[2]!.allowToolCalls).toBe(false)
+  })
+})

@@ -26,6 +26,23 @@ export interface AgentOptions {
   compression?: Partial<CompressionOptions>
   /** Files and scripts for the agent. On by default (./agent-workspace, ./agent-scripts); false turns it off. */
   workspace?: WorkspaceOptions | false
+  /** Tool calls run per model step. Further calls in the same step fail with `too_many_calls`. Default: no limit. */
+  maxCallsPerStep?: number
+  /** Per-step model options, for example a higher thinking level after a skill was loaded or on the final step. */
+  stepOptions?: (step: StepInfo) => Pick<LlmRequest, 'thinkingLevel'>
+  /**
+   * Looks at the model's text answer before it is saved. Return `{ retry: instruction }` to give the model one more
+   * chance (a call without tools, with the instruction added); its new text replaces the answer if it is not empty.
+   */
+  reviewAnswer?: (answer: { text: string; toolCalls: readonly ToolCallRecord[] }) => { retry: string } | void
+}
+
+export interface StepInfo {
+  /** 1-based. */
+  step: number
+  isLast: boolean
+  /** Skills the model loaded in the previous step. */
+  skillsJustLoaded: string[]
 }
 
 /** A file the user sends along with a message. Only the model call sees it; the history keeps just its name. */
@@ -109,7 +126,7 @@ export interface SendResult {
 
 export function createAgent({
   llm, store, instructions, tools = [], skills = [],
-  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression, workspace
+  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression, workspace, maxCallsPerStep, stepOptions, reviewAnswer
 }: AgentOptions) {
   const files = workspace === false ? [] : workspaceTools(workspace)
   const reserved = [UPDATE_STATE, READ_TOOL_RESULT, ...(skills.length ? [LOAD_SKILL] : []), ...(files.length ? WORKSPACE_TOOLS : [])]
@@ -199,6 +216,8 @@ export function createAgent({
       }
     }
 
+    const cache = new Map<string, Record<string, unknown>>()
+    let skillsJustLoaded: string[] = []
     for (let step = 1; step <= maxSteps; step++) {
       const isLast = step === maxSteps
       countStep()
@@ -217,11 +236,12 @@ export function createAgent({
         contents: [...history.contents, user, ...steps],
         tools: declarations,
         allowToolCalls: !isLast,
+        ...stepOptions?.({ step, isLast, skillsJustLoaded }),
         ...(input.debug ? { includeThoughts: true } : {})
       }
       await log(step, 'request', request)
       const started = Date.now()
-      const reply = await llm.generate(request).catch(async (err: unknown) => {
+      let reply = await llm.generate(request).catch(async (err: unknown) => {
         await log(step, 'error', { message: err instanceof Error ? err.message : String(err) })
         throw err
       })
@@ -233,6 +253,25 @@ export function createAgent({
       // On the last step any tool calls are ignored: whatever text there is, is the answer.
       // It can be empty; the turn is still saved and the caller decides what to show.
       if (calls.length === 0 || isLast) {
+        if (calls.length === 0 && reviewAnswer) {
+          const verdict = reviewAnswer({ text: textOf(reply), toolCalls })
+          if (verdict) {
+            try {
+              const again = await llm.generate({
+                system: instructions,
+                contents: [...request.contents, reply, { role: 'user', parts: [{ text: verdict.retry }] }],
+                tools: declarations,
+                allowToolCalls: false
+              })
+              if (textOf(again)) {
+                reply = { role: 'model', parts: [{ text: textOf(again) }] }
+                steps[steps.length - 1] = reply
+              }
+            } catch (err) {
+              if (!(err instanceof ModelFailure)) throw err // otherwise keep the first answer
+            }
+          }
+        }
         const text = textOf(reply)
         steps[steps.length - 1] = withoutCalls(reply)
         // Files are not kept in the history (they would fill the database): only a note that they were there.
@@ -255,16 +294,24 @@ export function createAgent({
 
       // One by one: tools may depend on each other or touch the same state.
       const responses: Part[] = []
-      for (const call of calls) {
+      skillsJustLoaded = []
+      for (const [n, call] of calls.entries()) {
         const name = call.name ?? ''
         if (name !== UPDATE_STATE && name !== READ_TOOL_RESULT && name !== LOAD_SKILL) emit({ kind: 'tool', tool: name })
-        const response = await runTool(allTools, name, call.args)
+        const tool = allTools.find((t) => t.name === name)
+        const cacheKey = tool?.cacheable ? `${name}:${JSON.stringify(call.args ?? {})}` : undefined
+        const response = (cacheKey && cache.get(cacheKey)) ||
+          (maxCallsPerStep !== undefined && n >= maxCallsPerStep
+            ? { error: `too_many_calls: at most ${maxCallsPerStep} tool calls per step` }
+            : await runTool(allTools, name, call.args))
         const record: ToolCallRecord = { name, args: call.args, ok: !response.error && (response.output as { ok?: unknown } | null)?.ok !== false, response }
         toolCalls.push(record)
+        if (cacheKey && record.ok) cache.set(cacheKey, response)
         if (name === LOAD_SKILL && !response.error) {
           const id = (response.output as { loaded?: string } | null)?.loaded
           if (id) {
             if (!skillsUsed.includes(id)) skillsUsed.push(id)
+            skillsJustLoaded.push(id)
             emit({ kind: 'skill', id })
           }
         }

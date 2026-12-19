@@ -6,6 +6,8 @@ export interface Tool<S extends z.ZodType = z.ZodType> {
   description: string
   schema: S
   run: (args: z.infer<S>) => unknown
+  /** A pure read: an identical call (same arguments) within one message returns the first successful result without running again. */
+  cacheable?: boolean
 }
 
 // `any` so tools with different schemas fit in one array.

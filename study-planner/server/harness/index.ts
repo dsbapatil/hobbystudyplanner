@@ -1,4 +1,4 @@
-export { createAgent, type AgentEvent, type AgentOptions, type SendInput, type SendResult, type SendStatus, type ToolCallRecord } from './agent'
+export { createAgent, type AgentEvent, type AgentOptions, type StepInfo, type SendInput, type SendResult, type SendStatus, type ToolCallRecord } from './agent'
 export {
   classifyLlmError, describeLlmError, geminiClient, isRetryableLlmError, LlmError, withRetry,
   type GeminiOptions, type LlmClient, type LlmErrorCode, type LlmHooks, type LlmReply, type LlmRequest, type RetryOptions

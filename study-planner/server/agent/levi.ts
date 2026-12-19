@@ -4,7 +4,7 @@
  */
 import type { Content } from '@google/genai'
 import type { Locale } from '../../shared/types/planner'
-import { createAgent, describeLlmError, memoryStore, type AgentStore, type LlmClient, type LlmReply, type Tool } from '../harness'
+import { createAgent, describeLlmError, memoryStore, type AgentStore, type LlmClient, type Tool } from '../harness'
 import { LOAD_SKILL } from '../harness/skills'
 import { claimsApplied, claimsDone, claimsSaving, NOTHING_CHANGED, REWRITE_AS_OFFER, REWRITE_AS_SAVING, SAVING_NOW } from './claims'
 import { createLlm } from './llm'
@@ -77,8 +77,8 @@ const DEFAULT_PROPOSAL_REPLY: Record<Locale, string> = {
   nl: 'Dit is mijn voorstel, kijk er hieronder even naar en tik op toepassen als het goed is!'
 }
 
-/** Pure read-only tools: identical calls within one turn return the cached result. */
-const MEMOIZABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topic_notes', 'get_setup'])
+/** Pure read-only tools: identical calls within one turn are answered from the harness cache. */
+const CACHEABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topic_notes', 'get_setup'])
 
 /** Tools of the harness itself that are not interesting in Levi's tool log. */
 const HIDDEN_TOOLS = new Set(['update_state', 'read_tool_result'])
@@ -89,9 +89,6 @@ function trimHistory(history: AgentRunInput['history']) {
     .slice(-MAX_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, text: m.text.trim().slice(0, MAX_MESSAGE_CHARS) }))
 }
-
-const textOf = (c: Content) => (c.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim()
-const hasCalls = (c: Content) => (c.parts ?? []).some((p) => p.functionCall)
 
 export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const progress = (e: AgentProgress) => {
@@ -139,19 +136,15 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   let applyOption: ApplyOption | undefined
   let screen: Screen | undefined
   let reportedIssue: ReportedIssue | undefined
-  let callsThisStep = 0
-  const cache = new Map<string, ReturnType<typeof executeTool>>()
 
   // load_skill comes from the harness, so loaded skills stay active for the rest of the chat.
   const tools: Tool<any>[] = TOOLS.filter((t) => t.name !== LOAD_SKILL).map((t) => ({
     name: t.name,
     description: t.description,
     schema: t.schema,
+    cacheable: CACHEABLE.has(t.name),
     run: (args) => {
-      if (++callsThisStep > MAX_CALLS_PER_STEP) return { ok: false, error: 'too_many_calls', message: 'Too many tool calls in one step' }
-      const key = MEMOIZABLE.has(t.name) ? `${t.name}:${JSON.stringify(args)}` : undefined
-      const outcome = (key && cache.get(key)) || executeTool(t.name, args, ctx)
-      if (key && outcome.ok) cache.set(key, outcome)
+      const outcome = executeTool(t.name, args, ctx)
       if (outcome.memoryOp) {
         memoryOps.push(outcome.memoryOp)
       }
@@ -171,36 +164,6 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       return outcome.result
     }
   }))
-
-  const llm: LlmClient = {
-    async generate(request, hooks) {
-      if (request.purpose === 'summary') return client.generate(request, hooks)
-      base.steps++
-      callsThisStep = 0
-      const loaded = (request.contents.at(-1)?.parts ?? [])
-        .map((p) => p.functionResponse)
-        .filter((r) => r?.name === LOAD_SKILL && !r.response?.error)
-      const planning = !request.allowToolCalls || loaded.length > 0
-      const reply: LlmReply = await client.generate(planning ? { ...request, thinkingLevel: PLANNING_THINKING_LEVEL } : request, hooks)
-      const text = textOf(reply)
-      if (!hasCalls(reply) && (applyOption ? claimsApplied(text) : claimsDone(text))) {
-        base.warnings.push('guardrail: rewriting_done_claim')
-        try {
-          const rewritten = await client.generate({
-            system: request.system,
-            contents: [...request.contents, reply, { role: 'user', parts: [{ text: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }] }],
-            tools: request.tools,
-            allowToolCalls: false
-          })
-          const fixed = extractReplyText(textOf(rewritten))
-          if (fixed) return { role: 'model', parts: [{ text: fixed }] }
-        } catch {
-          /* compose() replaces the text if it still claims something was done */
-        }
-      }
-      return reply
-    }
-  }
 
   /** Turns the model's text and whatever the tools produced into the reply the student sees. */
   const compose = (modelText: string): LeviResult => {
@@ -262,7 +225,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
 
   const session = input.session ?? { store: memoryStore(), profileId: 0, id: undefined }
   const agent = createAgent({
-    llm,
+    llm: client,
     store: session.store,
     instructions: `${buildSystemPrompt()}\n\n${MEMORY_NOTE}`,
     tools,
@@ -270,6 +233,15 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     workspace: false, // a kids' chat has no use for files or scripts
     showSkillCatalog: false, // the system prompt already lists them
     maxSteps: MAX_STEPS,
+    maxCallsPerStep: MAX_CALLS_PER_STEP,
+    // Planning matters after a skill is loaded and on the final answer.
+    stepOptions: ({ isLast, skillsJustLoaded }) => (isLast || skillsJustLoaded.length ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
+    // The model must not say something was done when the student has not pressed Apply.
+    reviewAnswer: ({ text }) => {
+      if (!(applyOption ? claimsApplied(text) : claimsDone(text))) return
+      base.warnings.push('guardrail: rewriting_done_claim')
+      return { retry: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }
+    },
     // Levi's chats are short: a tight history keeps the cost per message down.
     compression: { keepTurns: 2, maxTurns: 6, maxChars: 20_000 }
   })
@@ -292,6 +264,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     }
   })
   const sessionId = sent.sessionId
+  base.steps = sent.steps
   base.toolCalls = sent.toolCalls.filter((c) => !HIDDEN_TOOLS.has(c.name)).map((c) => ({ name: c.name, args: c.args, ok: c.ok }))
   if (sent.status === 'busy' || sent.status === 'unavailable') {
     base.warnings.push(describeLlmError(sent.error))
@@ -304,6 +277,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
 
   return {
     ...composed!,
+    steps: sent.steps,
     toolCalls: base.toolCalls,
     skillsUsed: [...skillsUsed, ...sent.skillsUsed.filter((id) => !skillsUsed.includes(id))],
     sessionId: input.session ? sessionId : undefined,
