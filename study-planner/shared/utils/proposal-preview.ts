@@ -18,6 +18,8 @@ export interface PreviewEntry {
   kind: TaskKind
   minutes: number
   color: string
+  /** `subject|title` of the exam this task belongs to ('' if none). */
+  examKey: string
   mark: PreviewMark
   /** For `in`: where it came from. For `out`: where it goes. */
   otherDate?: IsoDate
@@ -27,6 +29,7 @@ export interface PreviewExam {
   subject: string
   title: string
   color: string
+  examKey: string
   mark: 'same' | 'new' | 'in' | 'out'
 }
 
@@ -128,7 +131,8 @@ export function buildProposalPreview(changes: readonly ProposedChange[], snapsho
       topic: base.topicOrSection,
       kind: base.kind,
       minutes: base.estMinutes ?? DEFAULT_ITEM_MINUTES,
-      color: examColor(s, base.examId, base.subject)
+      color: examColor(s, base.examId, base.subject),
+      examKey: examKey(s, base.examId)
     }
     if (!was) put(now!.scheduledDate, { ...entry, mark: 'new' }, examId)
     else if (!now) {
@@ -148,7 +152,7 @@ export function buildProposalPreview(changes: readonly ProposedChange[], snapsho
   }
   for (const e of after.exams) {
     const was = snapshot.exams.find((x) => x.id === e.id)
-    const base = { subject: e.subject, title: e.title, color: e.color }
+    const base = { subject: e.subject, title: e.title, color: e.color, examKey: examKey(after, e.id) }
     if (!was) {
       putExam(e.examDate, { ...base, mark: 'new' })
       touchedExamIds.add(e.id)

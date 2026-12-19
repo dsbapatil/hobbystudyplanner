@@ -51,8 +51,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <div class="min-h-screen">
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
       <div class="mx-auto flex max-w-[92rem] items-center gap-3 px-4 py-2">
-        <NuxtLink to="/" class="text-lg font-extrabold tracking-tight text-indigo-600 dark:text-indigo-300">{{ t('ui.appName') }}</NuxtLink>
-        <span v-if="profile && route.path === '/'" class="hidden text-sm text-slate-500 sm:inline">{{ t('ui.hi', { name: profile.name }) }}</span>
+        <NuxtLink to="/" class="text-lg font-extrabold tracking-tight text-indigo-600 dark:text-indigo-300">{{ profile && route.path === '/' ? t('ui.hi', { name: profile.name }) : t('ui.appName') }}</NuxtLink>
         <div class="ml-auto flex items-center gap-2">
           <nav class="hidden items-center gap-1 sm:flex" aria-label="Views">
             <NuxtLink
@@ -150,7 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     >
       <div
         class="relative w-full overflow-y-auto rounded-3xl bg-white p-4 pt-14 shadow-2xl sm:p-6 sm:pt-14 dark:bg-slate-900"
-        :class="wideModal ? 'max-h-[96vh] min-h-[85vh] max-w-7xl' : planModal ? 'max-h-[92vh] max-w-5xl' : 'max-h-[90vh] max-w-2xl'"
+        :class="wideModal ? 'max-h-[96vh] min-h-[85vh] max-w-7xl' : planModal ? 'max-h-[94vh] max-w-7xl' : 'max-h-[90vh] max-w-2xl'"
         role="dialog"
         aria-modal="true"
       >

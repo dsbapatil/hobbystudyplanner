@@ -35,7 +35,9 @@ const effectiveBusy = computed(() => Boolean(props.busy || fromChat.value?.busy)
 const effectiveTitle = computed(() => fromStore.value?.title ?? props.title)
 const effectiveDismiss = computed(() => props.dismissLabel ?? t('ui.cancel'))
 
-const sortedOptions = computed(() => [...effectiveOptions.value].sort((a, b) => Number(b.recommended) - Number(a.recommended)))
+/** Two options at most: the best first. */
+const MAX_OPTIONS = 2
+const sortedOptions = computed(() => [...effectiveOptions.value].sort((a, b) => Number(b.recommended) - Number(a.recommended)).slice(0, MAX_OPTIONS))
 const selectedId = ref<string | null>(null)
 const pickedDate = ref<IsoDate>('')
 
@@ -47,13 +49,9 @@ watch(
   { immediate: true }
 )
 const selectedOption = computed(() => sortedOptions.value.find((o) => o.id === selectedId.value) ?? null)
-/** The day shown in the calendar; the day list of the picked option sets it too. */
-const focusDay = ref<string | null>(null)
-watch(selectedId, () => {
-  focusDay.value = null
-})
-/** The day-by-day list and calendar stay folded away: the short card and Levi's words are enough to choose. */
-const showDetails = ref(false)
+
+/** Levi's words replace the change lists (on the card shown from the store, where he explains). */
+const explained = (idx: number) => Boolean(fromStore.value && (levi.loading.value || levi.perOption.value[idx] || levi.text.value))
 
 const SHORT_LINES = 2
 /** What every option does (usually the request itself): shown once above the options, not on each card. */
@@ -73,7 +71,7 @@ const moreCount = (o: AgendaOption) => Math.max(0, ownLines(o).length - SHORT_LI
 watch(
   () => (fromStore.value ? fromStore.value.options : null),
   (options) => {
-    if (options?.length) void levi.explain(options)
+    if (options?.length) void levi.explain([...options].sort((a, b) => Number(b.recommended) - Number(a.recommended)).slice(0, MAX_OPTIONS))
     else levi.cancel()
   },
   { immediate: true }
@@ -113,23 +111,10 @@ function dismiss() {
     </template>
 
     <template v-else-if="sortedOptions.length">
-      <div v-if="levi.loading.value || levi.text.value" class="flex items-end gap-2" aria-live="polite">
-        <span class="size-11 shrink-0"><ValMascot :mood="levi.loading.value ? 'thinking' : 'happy'" /></span>
-        <p v-if="levi.loading.value" class="val-bubble-val flex items-center gap-2 !text-sm !text-slate-600 dark:!text-slate-300">
-          <span class="flex shrink-0 items-center gap-1" aria-hidden="true">
-            <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce" />
-            <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:150ms]" />
-            <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:300ms]" />
-          </span>
-          <span>{{ t('ui.assistant.plan.leviThinking') }}</span>
-        </p>
-        <p v-else class="val-bubble-val whitespace-pre-line">{{ levi.text.value }}</p>
-      </div>
-
-      <div class="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+      <div class="grid gap-4">
         <div class="flex min-w-0 flex-col gap-3">
           <p class="font-bold">{{ sortedOptions.length > 1 ? t('ui.assistant.plan.pick') : (effectiveTitle ?? t('ui.assistant.changesTitle')) }}</p>
-          <div v-if="commonLines.length" class="rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
+          <div v-if="commonLines.length && !explained(0)" class="rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-900/40">
             <p class="font-semibold">{{ t('ui.assistant.plan.allOptions') }}</p>
             <ul class="mt-1 space-y-0.5">
               <li v-for="l in commonLines.slice(0, SHORT_LINES)" :key="l">{{ l }}</li>
@@ -161,31 +146,28 @@ function dismiss() {
                 ⚠️ {{ t('ui.assistant.plan.check') }}
               </span>
             </div>
-            <ul class="space-y-0.5 text-sm">
+            <div v-if="fromStore && levi.loading.value" class="flex items-center gap-2 pb-1 text-sm text-slate-600 dark:text-slate-300" aria-live="polite">
+              <span class="size-8 shrink-0"><ValMascot mood="thinking" /></span>
+              <span class="flex gap-1" aria-hidden="true">
+                <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce" />
+                <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:150ms]" />
+                <span class="inline-block size-2 rounded-full bg-indigo-500 motion-safe:animate-bounce [animation-delay:300ms]" />
+              </span>
+            </div>
+            <div v-else-if="fromStore && (levi.perOption.value[idx] || (idx === 0 && levi.text.value && !levi.perOption.value.length))" class="flex items-start gap-2 pb-1">
+              <span class="size-8 shrink-0"><ValMascot mood="happy" /></span>
+              <p class="whitespace-pre-line text-sm">{{ levi.perOption.value[idx] || levi.text.value }}</p>
+            </div>
+            <ul v-if="!explained(idx)" class="space-y-0.5 text-sm">
               <li v-for="(l, i) in shortLines(o)" :key="i">{{ l }}</li>
               <li v-if="moreCount(o)" class="text-slate-500 dark:text-slate-400">{{ t('ui.assistant.plan.more', { count: moreCount(o) }) }}</li>
             </ul>
+            <p v-for="w in warningTexts(o)" :key="w" class="mt-1 text-sm text-amber-800 dark:text-amber-200">⚠️ {{ w }}</p>
           </component>
 
-          <template v-if="selectedOption">
-            <button class="btn btn-soft !min-h-11 w-full" type="button" :aria-expanded="showDetails" @click="showDetails = !showDetails">
-              {{ showDetails ? t('ui.assistant.plan.hideDetails') : t('ui.assistant.plan.details') }}
-            </button>
-            <div v-if="showDetails" class="space-y-2">
-              <ProposalDayList :changes="selectedOption.changes" :selected-day="focusDay" interactive @pick="focusDay = $event">
-                <ul class="list-disc space-y-1 pl-5 text-sm">
-                  <li v-for="(c, i) in shownChanges(selectedOption)" :key="i">{{ lineText(c) }}</li>
-                </ul>
-              </ProposalDayList>
-              <p v-for="w in warningTexts(selectedOption)" :key="w" class="text-sm text-amber-800 dark:text-amber-200">⚠️ {{ w }}</p>
-            </div>
-          </template>
-        </div>
-        <div v-if="selectedOption" class="min-w-0 space-y-2 self-start @3xl:sticky @3xl:top-0">
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('ui.preview.pickDay') }}</p>
-          <ProposalPreview :key="selectedOption.id" v-model:day="focusDay" :changes="selectedOption.changes" />
         </div>
       </div>
+      <ExamPlanStrips v-if="selectedOption" :key="selectedOption.id" :changes="selectedOption.changes" />
       <button v-if="selectedOption" class="btn btn-primary !min-h-11 w-full" type="button" :disabled="effectiveBusy || disabled" @click="choose(selectedOption)">
         {{ t('ui.assistant.plan.apply') }}
       </button>

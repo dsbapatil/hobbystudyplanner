@@ -4,6 +4,14 @@ import type { AgendaOption } from '#shared/utils/engine'
  * Levi explains the options card that the engine put on screen, through the normal chat agent (same session and
  * history), so the student can carry on in the chat. Only text comes back: proposals or "yes" in the reply are ignored.
  */
+/** "Option 1: … Option 2: …" → one text per option. Anything that does not split cleanly gives []. */
+function splitByOption(reply: string, count: number): string[] {
+  const parts = reply.split(/(?:^|\n)\s*[*_#\s]*(?:option|optie)\s*(\d+)\s*[*_]*\s*[:.\-–—)]?[*_]*\s*/i)
+  const out: string[] = []
+  for (let i = 1; i < parts.length; i += 2) out[Number(parts[i]) - 1] = (parts[i + 1] ?? '').replace(/[*_]{2,}/g, '').trim()
+  return Array.from({ length: count }, (_, i) => out[i] ?? '').every(Boolean) ? out.slice(0, count) : []
+}
+
 export function useLeviExplain() {
   const { t } = useI18n()
   const api = useApi()
@@ -11,12 +19,15 @@ export function useLeviExplain() {
   const { describeOptions } = useAgendaText()
 
   const text = ref('')
+  /** Levi's words per option (index = card order); empty when the reply cannot be split. */
+  const perOption = ref<string[]>([])
   const loading = ref(false)
   let seq = 0
 
   async function explain(options: AgendaOption[]) {
     const mine = ++seq
     text.value = ''
+    perOption.value = []
     if (!agentEnabled.value || !options.length) {
       loading.value = false
       return
@@ -31,6 +42,7 @@ export function useLeviExplain() {
       if (reply.sessionId) setChatSession(reply.sessionId)
       chatLog.value.push({ role: 'user', text: message }, { role: 'assistant', text: reply.replyText })
       text.value = reply.replyText
+      perOption.value = splitByOption(reply.replyText, options.length)
     } catch {
       // The card works without the explanation.
     } finally {
@@ -40,8 +52,9 @@ export function useLeviExplain() {
 
   function cancel() {
     seq++
+    perOption.value = []
     loading.value = false
   }
 
-  return { text, loading, explain, cancel }
+  return { text, perOption, loading, explain, cancel }
 }

@@ -74,7 +74,7 @@
       "needsDates": "There is no free room left for this. Pick a date to place it on:"
     },
     "appName": "Study Planner",
-    "hi": "Hi {name}!",
+    "hi": "Hey {name}! 👋😊",
     "streak": "Study streak (days)",
     "streakBadge": "{count}d streak",
     "language": "Language",
@@ -279,7 +279,7 @@
         "hideDetails": "Hide day by day",
         "check": "Something to check",
         "leviThinking": "Levi is looking at your choices…",
-        "explainAsk": "Can you explain these options to me in simple words, and tell me which one you would pick?"
+        "explainAsk": "Can you explain each option to me in simple words, and tell me which one you would pick? Answer with one short paragraph per option, each starting with \"Option 1:\", \"Option 2:\" and so on, and nothing before the first one."
       },
       "changesTitle": "Levi suggests these changes",
       "applyChanges": "Apply {count} change(s)",
@@ -357,7 +357,12 @@
       "min": "min",
       "empty": "Nothing planned.",
       "longerSession": "Longer study time ({session})",
-      "pickDay": "Tap a day to see everything on it."
+      "pickDay": "Tap a day to see everything on it.",
+      "workload": "Workload per day:",
+      "taskCount": "{count} tasks",
+      "load": { "green": "0–1 tasks", "yellow": "2 tasks", "orange": "3 tasks", "red": "4+ tasks" },
+      "earlier": "Earlier days",
+      "later2": "Later days"
     },
     "examDashboard": {
       "filterLabel": "Filter exams",

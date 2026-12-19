@@ -74,7 +74,7 @@
       "needsDates": "Er is geen vrije ruimte meer. Kies een datum om dit op te zetten:"
     },
     "appName": "Studieplanner",
-    "hi": "Hoi {name}!",
+    "hi": "Hoi {name}! 👋😊",
     "streak": "Studiestreak (dagen)",
     "streakBadge": "{count}d streak",
     "language": "Taal",
@@ -279,7 +279,7 @@
         "hideDetails": "Verberg per dag",
         "check": "Even checken",
         "leviThinking": "Levi kijkt naar je keuzes…",
-        "explainAsk": "Kun je deze opties simpel uitleggen en zeggen welke jij zou kiezen?"
+        "explainAsk": "Kun je elke optie simpel uitleggen en zeggen welke jij zou kiezen? Antwoord met één korte alinea per optie, elk beginnend met \"Optie 1:\", \"Optie 2:\" enzovoort, en niets vóór de eerste."
       },
       "changesTitle": "Levi stelt deze wijzigingen voor",
       "applyChanges": "{count} wijziging(en) toepassen",
@@ -357,7 +357,12 @@
       "min": "min",
       "empty": "Niets gepland.",
       "longerSession": "Langer leren ({session})",
-      "pickDay": "Tik op een dag om alles te zien."
+      "workload": "Drukte per dag:",
+      "taskCount": "{count} taken",
+      "load": { "green": "0–1 taken", "yellow": "2 taken", "orange": "3 taken", "red": "4+ taken" },
+      "earlier": "Eerdere dagen",
+      "later2": "Latere dagen",
+      "pickDay":"Tik op een dag om alles te zien."
     },
     "examDashboard": {
       "filterLabel": "Toetsen filteren",
