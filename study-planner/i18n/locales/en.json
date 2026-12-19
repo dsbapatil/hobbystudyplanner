@@ -103,7 +103,10 @@
     "calendar": {
       "previous": "Earlier",
       "next": "Later",
-      "today": "Today"
+      "today": "Today",
+      "view": "Show",
+      "month": "Month",
+      "week": "Week"
     },
     "specialDay": {
       "nothingPlanned": "Nothing planned 🎉",

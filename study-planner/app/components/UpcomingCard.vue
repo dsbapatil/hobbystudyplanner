@@ -35,12 +35,18 @@ const days = computed(() => {
   })
 })
 
+/** The exam's own name, unless it only repeats "Exam" or the subject. */
+function ownName(e: { subject: string; title: string }): string {
+  const title = e.title.trim()
+  return ['exam', 'toets', e.subject.trim().toLowerCase()].includes(title.toLowerCase()) ? '' : title
+}
+
 const exams = computed(() =>
   [...(snapshot.value?.exams ?? [])]
     .filter((e) => today.value && e.examDate >= today.value)
     .sort((a, b) => a.examDate.localeCompare(b.examDate))
     .slice(0, 4)
-    .map((e) => ({ ...e, days: daysBetween(today.value, e.examDate) }))
+    .map((e) => ({ ...e, name: ownName(e), days: daysBetween(today.value, e.examDate) }))
 )
 
 function daysText(d: number) {
@@ -97,7 +103,10 @@ function daysText(d: number) {
         class="flex min-h-14 items-center gap-3 rounded-2xl border-l-8 bg-slate-50 px-4 py-3 hover:bg-slate-100 dark:bg-slate-900/50 dark:hover:bg-slate-700/60"
         :style="{ borderLeftColor: e.color }"
       >
-        <span class="min-w-0 flex-1 truncate font-semibold">{{ e.title }}</span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-semibold">{{ e.subject }}</span>
+          <span v-if="e.name" class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ e.name }}</span>
+        </span>
         <span
           class="shrink-0 rounded-full px-3 py-1 text-xs font-bold"
           :class="e.days <= 3 ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200'"

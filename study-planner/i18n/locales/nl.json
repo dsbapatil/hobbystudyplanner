@@ -103,7 +103,10 @@
     "calendar": {
       "previous": "Eerder",
       "next": "Later",
-      "today": "Vandaag"
+      "today": "Vandaag",
+      "view": "Toon",
+      "month": "Maand",
+      "week": "Week"
     },
     "specialDay": {
       "nothingPlanned": "Niets gepland 🎉",

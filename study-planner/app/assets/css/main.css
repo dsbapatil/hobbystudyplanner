@@ -86,6 +86,12 @@ mark.hl-blue, .hl-blue { @apply rounded bg-sky-200 px-0.5 text-inherit dark:bg-s
 @media (min-width: 1024px) {
   .cal-fill .fc-daygrid-body tbody:has(.fc-day-today) tr:not(:has(.fc-day-today, .fc-day-future)) { height: 3.5rem; }
 }
+/* A week has room for the whole topic. */
+.fc-dayGridWeek-view .task-chip-topic { @apply whitespace-normal break-words; }
+/* Gaps between tasks. Padding, not margin: FullCalendar counts it when it works out what fits. */
+.fc .fc-daygrid-event { padding-bottom: 2px; }
+.fc .fc-dayGridWeek-view .fc-daygrid-event { padding-bottom: 10px; }
+.fc-dayGridWeek-view .task-chip { @apply py-2 leading-snug; }
 @media (max-width: 767px) {
   .task-chip, .fc-event-draggable .task-chip { @apply px-1 text-[11px]; border-left-width: 3px; }
   .fc-event-draggable .task-chip::after { content: none; }

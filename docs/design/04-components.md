@@ -21,7 +21,7 @@ interface ComponentSpec { name: ComponentName; props: <that component's props> }
 
 | Component | Props | Reads | Actions |
 |---|---|---|---|
-| `Calendar` | `view` (`week` / `month`), `from?`, `subject?`, `examId?`, `highlightTaskIds?` | Agenda, Calendar (days) | select a day, drag a task to another day (`updateTask date`), open a task's notes. Vocab is a language badge next to the day number, not a draggable task |
+| `Calendar` | `view` (`week` / `month`), `from?`, `subject?`, `examId?`, `highlightTaskIds?` | Agenda, Calendar (days) | select a day, drag a task to another day (`updateTask date`), open a task's notes. Vocab is a language badge next to the day number, not a draggable task. Homework is not in the grid, only in the day's task list. The Calendar page has a Month / Week switch (Month first) |
 | `DayChecklist` | `date`, `subject?`, `examId?` | Agenda | mark done, edit (name, subject, date), "I didn't finish everything" (the engine moves the rest), open notes |
 | `ExamProgressCard` | `examId` | Exam, Agenda | open plan, open notes |
 | `ExamManager` | none | Exam, Agenda | add, edit, delete an exam, edit its topics |

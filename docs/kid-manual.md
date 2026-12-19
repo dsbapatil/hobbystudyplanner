@@ -37,6 +37,8 @@ The ratings are a judgement from the screens and code, not a test with kids.
 | Take days off studying | Same, then **😴 No studying** | ✅ |
 | Undo that | Same, then **🏫 Back to normal** | ✅ |
 | Change one day | Click the day → **🏖 Vacation** or **😴 No studying** on the right (or **🏫 Back to normal**) | ✅ |
+| See one week | **Week** at the top (back with **Month**) | ✅ |
+| See my homework | Click the day: homework is in the list on the right, not in the calendar | ✅ |
 | See which language I practise | The small badge next to the day number (EN, NL, FR, SP, CH). ✓ = done | ✅ |
 | Move a task | Drag it to another day. Vocab badges don't drag | ✅ |
 | See a day's tasks | Click the day → its tasks show on the right; click one to open its book | ✅ |

@@ -128,8 +128,9 @@ const events = computed<EventInput[]>(() => {
     if (activeExamId.value != null) return e.id === activeExamId.value
     return e.subject.trim().toLowerCase() === activeSubject.value
   }
+  // Homework stays in the day's task list, not in the calendar (unless a screen points at it).
   const items = s.items
-    .filter((i) => i.kind !== 'vocab')
+    .filter((i) => i.kind !== 'vocab' && (i.kind !== 'homework' || highlightSet.value.has(i.id)))
     .map((i) => {
       return {
         id: `item-${i.id}`,
@@ -199,7 +200,11 @@ const dayCellClassNames = computed(() => {
   return (arg: { date: Date }) => dayClasses(isoOf(arg.date))
 })
 
+/** Calendar page only: the student switches between month and week. */
+const pickedView = ref<'month' | 'week'>('month')
+
 const fcView = computed(() => {
+  if (props.fill) return isSmall.value || pickedView.value === 'week' ? 'dayGridWeek' : 'dayGridMonth'
   if (props.view === 'week') return 'dayGridWeek'
   if (props.view === 'month') return isSmall.value ? 'dayGridWeek' : 'dayGridMonth'
   return isSmall.value ? 'dayGridWeek' : 'dayGridMonth'
@@ -221,9 +226,9 @@ const options = computed(() => ({
   },
   events: events.value,
   editable: !picking.value,
-  // Narrow phone columns: only the weekday and the day, and a short "+2".
+  ...(fcView.value === 'dayGridWeek' ? { dayHeaderFormat: { weekday: 'short' as const, day: 'numeric' as const } } : {}),
   ...(isSmall.value
-    ? { dayHeaderFormat: { weekday: 'short' as const, day: 'numeric' as const }, moreLinkContent: (arg: { num: number }) => `+${arg.num}` }
+    ? { moreLinkContent: (arg: { num: number }) => `+${arg.num}` }
     : {}),
   eventOrder: 'order,title',
   eventBackgroundColor: 'transparent',
@@ -249,7 +254,15 @@ watch(locale, async () => {
   await nextTick()
   title.value = calendar.value?.getApi().view.title ?? title.value
 })
-watch(fcView, (v) => calendar.value?.getApi().changeView(v))
+watch(fcView, (v) => {
+  const api = calendar.value?.getApi()
+  if (!api) return
+  // From a month to one of its weeks: the week of the picked day or of today when this month has it, else the first week.
+  const { currentStart, currentEnd } = api.view
+  const inView = [home.value?.focusDate, today.value].find((d) => d && d >= isoOf(currentStart) && d < isoOf(currentEnd))
+  if (v === 'dayGridWeek' && inView) api.changeView(v, inView)
+  else api.changeView(v)
+})
 watch(
   () => props.from,
   (d) => {
@@ -277,11 +290,24 @@ onMounted(() => {
 <template>
   <section class="card flex flex-col gap-3" :class="fill ? '!p-3 sm:!p-4 lg:h-full' : ''">
     <div class="flex flex-wrap items-center gap-2">
-      <button type="button" class="btn btn-soft !px-4 !text-2xl" :aria-label="t('ui.calendar.previous')" @click="calendar?.getApi().prev()">‹</button>
-      <button type="button" class="btn btn-soft !px-4 !text-2xl" :aria-label="t('ui.calendar.next')" @click="calendar?.getApi().next()">›</button>
-      <button type="button" class="btn btn-soft" @click="calendar?.getApi().gotoDate(today)">{{ t('ui.calendar.today') }}</button>
-      <h2 class="order-last w-full text-xl font-extrabold first-letter:uppercase sm:order-none sm:ml-2 sm:w-auto" aria-live="polite">{{ title }}</h2>
-      <button type="button" class="btn ml-auto" :class="picking ? 'btn-soft' : 'btn-primary'" @click="togglePicking">
+      <button type="button" class="btn btn-soft !px-3 !text-2xl xl:!px-4" :aria-label="t('ui.calendar.previous')" @click="calendar?.getApi().prev()">‹</button>
+      <button type="button" class="btn btn-soft !px-3 !text-2xl xl:!px-4" :aria-label="t('ui.calendar.next')" @click="calendar?.getApi().next()">›</button>
+      <button type="button" class="btn btn-soft !px-3 xl:!px-4" @click="calendar?.getApi().gotoDate(today)">{{ t('ui.calendar.today') }}</button>
+      <h2 class="order-last w-full text-lg font-extrabold first-letter:uppercase sm:order-none sm:ml-1 sm:w-auto xl:ml-2 xl:text-xl" aria-live="polite">{{ title }}</h2>
+      <div v-if="fill && !isSmall" class="ml-auto flex rounded-2xl bg-slate-100 p-1 dark:bg-slate-700" role="group" :aria-label="t('ui.calendar.view')">
+        <button
+          v-for="v in (['month', 'week'] as const)"
+          :key="v"
+          type="button"
+          class="min-h-9 rounded-xl px-3 text-sm font-semibold xl:px-4"
+          :class="pickedView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+          :aria-pressed="pickedView === v"
+          @click="pickedView = v"
+        >
+          {{ t(`ui.calendar.${v}`) }}
+        </button>
+      </div>
+      <button type="button" class="btn !px-3 xl:!px-4" :class="[picking ? 'btn-soft' : 'btn-primary', fill && !isSmall ? '' : 'ml-auto']" @click="togglePicking">
         {{ picking ? t('ui.cancel') : t('ui.vacation.button') }}
       </button>
     </div>
