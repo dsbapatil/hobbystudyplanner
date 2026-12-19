@@ -461,6 +461,7 @@
       "label": "Pincode",
       "submit": "Ontgrendel",
       "whoTitle": "Wie gaat er vandaag leren?",
+      "admin": "Beheer",
       "newProfile": "Ik ben nieuw",
       "hello": "Hoi {name}!",
       "enterPrompt": "Typ je geheime code van 4 cijfers",

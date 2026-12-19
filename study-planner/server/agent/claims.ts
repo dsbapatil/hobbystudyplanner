@@ -24,6 +24,12 @@ export function claimsSaving(text: string): boolean {
   return /\b(?:i['’]?m\s+)?saving\s+(?:that|it|this)\b|\bik sla\s+(?:het|dit|dat|hem|'m)\s+(?:nu\s+)?op\b/i.test(text)
 }
 
+/** Points at a card or its Apply button. Only true when there is a card: one made this turn, or one still open. */
+export function promisesCard(text: string): boolean {
+  return /\b(?:check|see|look at|review|on|bekijk|kijk|zie|op)\b[^.!?]{0,30}\b(?:card|kaart(?:je)?)\b/i.test(text)
+    || /\b(?:press|tap|hit|click|druk|tik|klik)\b[^.!?]{0,20}\b(?:apply|toepassen)\b/i.test(text)
+}
+
 /** After a yes the app saves right after the reply, so "it is done" is too early. */
 export function claimsApplied(text: string): boolean {
   return claimsDone(text) || /(?:^|[.!?]\s+)(?:done|all set|klaar|geregeld|gelukt)\b|\ball (?:done|set)\b|\bis geregeld\b/i.test(text)
@@ -39,6 +45,15 @@ export const REWRITE_AS_SAVING =
 
 export const REWRITE_AS_OFFER =
   'Your message says something was already done. Nothing has happened yet: the student still has to tap the button. Write the message again as an offer ("I can move...", "How about..." / "Ik kan...", "Zal ik..."). Same language, same length. Reply with the message only.'
+
+export const REWRITE_WITHOUT_CARD =
+  'Your message points at a card or an Apply button, but there is no card: no proposal was made. Write the message again without them. If something is missing, ask for it in one short question; if it could not be planned, say why in plain words. Same language. Reply with the message only.'
+
+/** Shown when there is no card and the model keeps pointing at one. */
+export const NO_CARD: Record<Locale, string> = {
+  en: "I couldn't make a plan for that yet. Can you tell me once more what you'd like?",
+  nl: 'Ik kon daar nog geen plan voor maken. Kun je nog een keer zeggen wat je wilt?'
+}
 
 /** Shown when there is no proposal and the model insists it changed something. */
 export const NOTHING_CHANGED: Record<Locale, string> = {

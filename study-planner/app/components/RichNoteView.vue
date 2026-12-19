@@ -143,5 +143,5 @@ watch(
 </script>
 
 <template>
-  <div ref="container" class="prose-note" v-html="renderedHtml" />
+  <div ref="container" v-bind="uiWidget('RichNoteView', { taskId, topicId })" class="prose-note" v-html="renderedHtml" />
 </template>

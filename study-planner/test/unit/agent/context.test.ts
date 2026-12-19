@@ -83,7 +83,7 @@ describe('context and prompt', () => {
     const p = buildSystemPrompt()
     expect(p).toContain(`school normal = ${DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes} min`)
     expect(p).not.toContain('NaN')
-    expect(p).toContain('No override flag and no pinning')
+    expect(p).toContain('No pinning')
     expect(p).toContain('strictly BEFORE examDate')
     expect(p).toContain('Reply directly in plain text')
     expect(PROMPT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/)

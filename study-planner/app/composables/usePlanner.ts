@@ -17,6 +17,7 @@ import type { ComponentSpec, Screen } from '#shared/ui/components'
 import { pickSilentOption } from '#shared/utils/hand-edit'
 import { defaultDayType } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
+import { pageOf, type OpenTarget } from '#shared/utils/open-target'
 import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
 import { unfinishedToday } from '#shared/utils/move-day'
 import { MAX_CHANGES as MAX_REQUEST_CHANGES } from '#shared/utils/changes'
@@ -65,6 +66,8 @@ export function usePlanner() {
   const snapshot = useState<ScheduleSnapshot | null>('planner.snapshot', () => null)
   const home = useState<HomeState | null>('planner.home', () => null)
   const activeScreen = useState<Screen | null>('planner.screen', () => null)
+  /** What the page that opens next should start on. The page takes it once, so nothing lingers. */
+  const openTarget = useState<OpenTarget | null>('planner.openTarget', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<StudentProfile | null>('planner.profile', () => null)
   const agentEnabled = useState<boolean>('planner.agentEnabled', () => Boolean(useRuntimeConfig().public.agentEnabled))
@@ -276,6 +279,26 @@ export function usePlanner() {
     openModal({ name: 'TaskBookCard', props: { topicId } })
   }
 
+  /** Opens an existing place in the app: its page on the right exam, subject or dates, or the notebook pop-up. */
+  async function openPlace(target: OpenTarget) {
+    if (target.open === 'task') return openTaskBook(target.taskId, 'day')
+    if (target.open === 'topic') return openTopicBook(target.topicId)
+    closeModal()
+    if (target.open === 'day' || target.open === 'calendar') dispatch({ type: 'date_selected', date: target.date })
+    const page = pageOf(target)!
+    openTarget.value = target
+    if (router.currentRoute.value.path !== page) await router.push(page)
+  }
+
+  /** For the page itself: hands over its target once, now and whenever a new one comes while the page is open. */
+  function onOpenTarget<K extends OpenTarget['open']>(kind: K, use: (target: Extract<OpenTarget, { open: K }>) => void) {
+    watch(openTarget, (target) => {
+      if (target?.open !== kind) return
+      openTarget.value = null
+      use(target as Extract<OpenTarget, { open: K }>)
+    }, { immediate: true })
+  }
+
   function closeModal() {
     if (activeScreen.value?.layout === 'modal') {
       activeScreen.value = null
@@ -291,11 +314,6 @@ export function usePlanner() {
     }, 4500)
   }
 
-  /** The only way the layout changes: event -> resolver -> patch. */
-  function setScreen(screen: Screen | null) {
-    activeScreen.value = screen
-  }
-
   function resetScreen() {
     activeScreen.value = null
   }
@@ -306,15 +324,17 @@ export function usePlanner() {
     home.value = resolveHome(event, home.value, snapshot.value)
   }
 
-  /** Applies an agent reply: shows its screen, sets the assistant text, and moves to the home page when it points at a day. */
+  /** Applies an agent reply: opens the place Levi picked, sets the assistant text, and moves to the home page when it points at a day. */
   async function applyAgentReply(reply: CopilotReply) {
     if (!snapshot.value || !home.value) await init()
     if (reply.settingsUpdated) await reload()
     if (reply.remembered?.length) {
       notify(t('ui.assistant.remembered', { count: reply.remembered.length }))
     }
-    if (reply.screen) activeScreen.value = reply.screen
-    const ui = reply.uiAction
+    // A place the student asked to see goes before the day of a proposed task.
+    const ui = reply.screen ? undefined : reply.uiAction
+    const place = reply.screen ?? (ui?.focusDate ? { open: 'day' as const, date: ui.focusDate } : null)
+    if (place) await openPlace(place)
     dispatch({ type: 'agent_reply', replyText: reply.replyText, focusDate: ui?.focusDate })
     if (ui && router.currentRoute.value.path !== '/') await router.push('/')
   }
@@ -834,9 +854,10 @@ export function usePlanner() {
     catchUp,
     didntFinish,
     activeScreen,
-    setScreen,
     resetScreen,
     openModal,
+    openPlace,
+    onOpenTarget,
     closeModal,
     streak,
     profile,

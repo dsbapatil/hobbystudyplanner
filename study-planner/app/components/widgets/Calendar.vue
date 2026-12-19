@@ -4,6 +4,7 @@ import nlLocale from '@fullcalendar/core/locales/nl'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin, { type DateClickArg } from '@fullcalendar/interaction'
 import FullCalendar from '@fullcalendar/vue3'
+import { addDays } from '#shared/utils/dates'
 import { languageCode } from '#shared/utils/languages'
 import { colorForSubject } from '#shared/utils/palette'
 import type { IsoDate, StudyItem, TaskKind } from '#shared/types/planner'
@@ -20,7 +21,7 @@ const props = defineProps<{
 }>()
 
 const { t, locale } = useI18n()
-const { snapshot, home, today, moveItem, openTaskBook, dispatch, setDayTypeRange } = usePlanner()
+const { snapshot, home, today, moveItem, openTaskBook, dispatch, setDayTypeRange, onOpenTarget } = usePlanner()
 const { formatDate } = useUiText()
 
 // Vacation days: tap the button, tap the first and the last day, pick what kind of days they are.
@@ -66,6 +67,8 @@ const highlightSet = computed(() => new Set(props.highlightTaskIds ?? []))
 
 const calendar = ref<{ getApi: () => CalendarApi } | null>(null)
 const title = ref('')
+/** The month or week on screen, so Levi knows which days the student is looking at. */
+const shownDays = ref<{ from?: IsoDate; to?: IsoDate }>({})
 const isSmall = ref(false)
 const isWide = ref(false)
 const fillsHeight = computed(() => props.fill === true && isWide.value)
@@ -202,6 +205,16 @@ const dayCellClassNames = computed(() => {
 
 /** Calendar page only: the student switches between month and week. */
 const pickedView = ref<'month' | 'week'>('month')
+/** Where the calendar starts when Levi opened the page on certain dates. */
+let startDate = props.from
+if (props.fill) {
+  onOpenTarget('calendar', ({ date, view }) => {
+    pickedView.value = view
+    startDate = date
+    // Already on the page: switch the view first, then go to the date.
+    void nextTick(() => calendar.value?.getApi().gotoDate(date))
+  })
+}
 
 const fcView = computed(() => {
   if (props.fill) return isSmall.value || pickedView.value === 'week' ? 'dayGridWeek' : 'dayGridMonth'
@@ -213,7 +226,7 @@ const fcView = computed(() => {
 const options = computed(() => ({
   plugins: [dayGridPlugin, interactionPlugin],
   initialView: fcView.value,
-  ...(props.from ? { initialDate: props.from } : {}),
+  ...(startDate ? { initialDate: startDate } : {}),
   locales: [nlLocale],
   locale: locale.value,
   firstDay: 1,
@@ -221,8 +234,9 @@ const options = computed(() => ({
   expandRows: fillsHeight.value,
   fixedWeekCount: false,
   headerToolbar: false as const,
-  datesSet: (arg: { view: { title: string } }) => {
+  datesSet: (arg: { view: { title: string; currentStart: Date; currentEnd: Date } }) => {
     title.value = arg.view.title
+    shownDays.value = { from: isoOf(arg.view.currentStart), to: addDays(isoOf(arg.view.currentEnd), -1) }
   },
   events: events.value,
   editable: !picking.value,
@@ -288,7 +302,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="card flex flex-col gap-3" :class="fill ? '!p-3 sm:!p-4 lg:h-full' : ''">
+  <section class="card flex flex-col gap-3" v-bind="uiWidget('Calendar', { ...shownDays, date: home?.focusDate, subject, examId })" :class="fill ? '!p-3 sm:!p-4 lg:h-full' : ''">
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="btn btn-soft !px-3 !text-2xl xl:!px-4" :aria-label="t('ui.calendar.previous')" @click="calendar?.getApi().prev()">‹</button>
       <button type="button" class="btn btn-soft !px-3 !text-2xl xl:!px-4" :aria-label="t('ui.calendar.next')" @click="calendar?.getApi().next()">›</button>

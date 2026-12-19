@@ -13,7 +13,8 @@ import type {
 } from '#shared/types/planner'
 import type { ProposeParams, ProposeResult } from '#shared/utils/engine'
 import type { NoteBlock } from '#shared/utils/notes'
-import type { Screen } from '#shared/ui/components'
+import type { UiContext } from '#shared/utils/ui-context'
+import type { OpenTarget } from '#shared/utils/open-target'
 import { localIsoDate } from '#shared/utils/dates'
 
 /** Any failed API call. `code` is the stable error code from the server (homework_fixed, bad_pin, ...). */
@@ -61,8 +62,8 @@ export interface CopilotReply {
   proposeParams?: ProposeParams
   /** The student told Levi to go ahead with an option of the card on screen. */
   applyOption?: { id: string }
-  /** Validated Screen chosen by Levi via show_screen. */
-  screen?: Screen
+  /** The place in the app Levi opens, via show_screen. */
+  screen?: OpenTarget
   uiAction?: AgentUiAction
   remembered?: string[]
   settingsUpdated?: boolean
@@ -167,9 +168,11 @@ export function useApi() {
     history: { role: 'user' | 'assistant'; text: string }[],
     onProgress: (key: string) => void,
     sessionId?: string | null,
-    openProposal?: OpenProposal | null
+    openProposal?: OpenProposal | null,
+    /** What the student has on screen, for a question they asked themselves. */
+    uiContext?: UiContext
   ): Promise<CopilotReply> {
-    const body = { today: localIsoDate(), message, history: history.slice(-6), ...(sessionId ? { sessionId } : {}), ...(openProposal ? { openProposal } : {}) }
+    const body = { today: localIsoDate(), message, history: history.slice(-6), ...(sessionId ? { sessionId } : {}), ...(openProposal ? { openProposal } : {}), ...(uiContext ? { uiContext } : {}) }
     const plain = () => call<CopilotReply>('POST', '/api/ai/copilot', body)
     let envelope: ApiResponse<CopilotReply> | null = null
     let status = 0

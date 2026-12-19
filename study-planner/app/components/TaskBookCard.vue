@@ -421,7 +421,11 @@ async function removeTopic() {
 </script>
 
 <template>
-  <section class="card" :class="isBook ? 'grid gap-5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]' : ''">
+  <section
+    class="card"
+    v-bind="uiWidget('TaskBookCard', { taskId: targetTask?.id, topicId: targetTopic?.id, examId: scope === 'exam' ? bookExamId : null, subject: scope === 'subject' ? bookSubject : null })"
+    :class="isBook ? 'grid gap-5 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]' : ''"
+  >
     <!-- Left page: the topics of this day / exam / subject -->
     <aside
       v-if="isBook"
@@ -484,7 +488,7 @@ async function removeTopic() {
         <span class="min-w-0 text-xl font-extrabold">{{ targetTask?.topicOrSection ?? targetTopic?.name }}</span>
       </p>
 
-      <form :id="formId" class="space-y-2" @submit.prevent="saveNote">
+      <form :id="formId" :data-ui-saved="!isDirty && !helperPrompt.trim()" class="space-y-2" @submit.prevent="saveNote">
         <!-- One toolbar line: add (formula, diagram, AI) · text style · marker · save. mousedown.prevent keeps the
              selection in the note while a format button is pressed. -->
         <div class="flex flex-wrap items-center gap-1" role="toolbar" :aria-label="t('ui.book.formatting')">

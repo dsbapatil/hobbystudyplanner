@@ -108,6 +108,8 @@ Escalation order for a new task: empty slot, then move tasks, then `extended` (s
 ## 4. Operational tables (not part of the domain model)
 `agent_sessions`, `agent_turns`, `agent_debug_logs`, `app_config`, `app_errors`, `agent_issues`. They hold no student schedule data. `agent_issues` and `app_errors` store no names, notes or PINs.
 
+`app_config` keys: `agent_debug` (debug logging on/off), `levi_system_prompt` (the admin's version of Levi's prompt; no row = the default in `server/agent/prompts/system.ts`), `admin_login` (wrong admin PIN tries and lockout). The admin area (`/admin`, PIN in env `ADMIN_PIN`) reads these six tables and edits only the prompt.
+
 ## 5. The snapshot
 The engine, the rules and the agent all read one pure object, `ScheduleSnapshot`: `{ today, days, exams, topics, tasks, commitments, rules, settings }`. Built by `loadSnapshot(profileId, today)`. Nothing in `shared/` reads the DB or the clock.
 

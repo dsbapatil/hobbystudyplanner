@@ -9,7 +9,7 @@ const props = defineProps<{ selectedId?: number | null }>()
 const emit = defineEmits<{ select: [examId: number | null] }>()
 
 const { t } = useI18n()
-const { snapshot, profile, today, addExam } = usePlanner()
+const { snapshot, profile, today, addExam, onOpenTarget } = usePlanner()
 const { formatDate } = useUiText()
 
 const isPast = (e: { examDate: string }) => !!today.value && e.examDate < today.value
@@ -27,6 +27,13 @@ function pick(id: number) {
   ownPick.value = id
   emit('select', id)
 }
+
+onOpenTarget('exam', ({ examId }) => {
+  const id = examId ?? upcoming.value[0]?.id
+  if (id == null) return
+  if (past.value.some((e) => e.id === id)) showPast.value = true
+  pick(id)
+})
 
 function togglePast() {
   showPast.value = !showPast.value
@@ -70,7 +77,7 @@ async function submitNewExam() {
 </script>
 
 <template>
-  <section class="space-y-5">
+  <section class="space-y-5" v-bind="uiWidget('ExamManager')">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{{ t('ui.exams.title') }}</h2>
       <button class="btn btn-primary !min-h-11 text-sm" type="button" @click="showAdd = !showAdd">

@@ -1,43 +1,54 @@
 import { z } from 'zod'
-import { COMPONENT_NAMES, LAYOUT_KINDS } from '../../../shared/ui/components'
-import { validateScreen } from '../../../shared/utils/screen'
-import { defineTool, fail } from './define'
+import { notePreviewText } from '../../../shared/utils/notes'
+import type { OpenTarget } from '../../../shared/utils/open-target'
+import { isStudyTopic } from '../../../shared/utils/workload'
+import type { ToolContext } from '../types'
+import { defineTool, fail, isoDateArg } from './define'
+
+const schema = z.object({
+  open: z.enum(['day', 'calendar', 'exam', 'notes', 'task', 'topic']),
+  date: isoDateArg.optional().describe('day: required. calendar: any day in the week or month to show (default today).'),
+  view: z.enum(['week', 'month']).optional().describe('calendar only, default month'),
+  exam_id: z.number().int().optional().describe('exam: which exam; leave out for the next one'),
+  task_id: z.number().int().optional().describe('task: required'),
+  topic_id: z.number().int().optional().describe('topic: required'),
+  subject: z.string().trim().max(64).optional().describe('notes: required')
+})
+
+function targetOf(a: z.infer<typeof schema>, { snapshot }: ToolContext): OpenTarget | string {
+  switch (a.open) {
+    case 'day':
+      return a.date ? { open: 'day', date: a.date } : 'day needs a date.'
+    case 'calendar':
+      return { open: 'calendar', date: a.date ?? snapshot.today, view: a.view ?? 'month' }
+    case 'exam':
+      if (a.exam_id == null) return snapshot.exams.some((e) => e.examDate >= snapshot.today) ? { open: 'exam' } : 'There is no upcoming exam to show.'
+      return snapshot.exams.some((e) => e.id === a.exam_id) ? { open: 'exam', examId: a.exam_id } : `Unknown exam_id ${a.exam_id}.`
+    case 'task':
+      return snapshot.items.some((i) => i.id === a.task_id) ? { open: 'task', taskId: a.task_id! } : `Unknown or missing task_id ${a.task_id ?? ''}.`
+    case 'topic':
+      return (snapshot.topics ?? []).some((t) => t.id === a.topic_id) ? { open: 'topic', topicId: a.topic_id! } : `Unknown or missing topic_id ${a.topic_id ?? ''}.`
+    case 'notes': {
+      // The same subjects as the Notes page: the ones with study topics or with a note.
+      const names = [
+        ...snapshot.items.filter(isStudyTopic).map((i) => i.subject),
+        ...(snapshot.topics ?? []).filter((t) => notePreviewText(t.studyNote)).map((t) => t.subject)
+      ]
+      const subject = names.find((n) => n.toLowerCase() === a.subject?.toLowerCase())
+      return subject ? { open: 'notes', subject } : `No notes for "${a.subject ?? ''}". Subjects with notes: ${[...new Set(names)].join(', ') || 'none'}.`
+    }
+  }
+}
 
 export const showScreen = defineTool({
   name: 'show_screen',
   kind: 'read',
   description:
-    'Show a validated screen layout to the student (e.g. "show me Friday", "how is my Biology exam going"). Use only when showing a screen helps; omit to keep the current screen. Props carry references/options only (ids, dates, view), never data. Layouts: default (0 components), single (1), modal (1), side_by_side (2), stacked (2). Components: Calendar, DayChecklist, ExamProgressCard, ExamManager, AgendaOptions, TaskBookCard, RichNoteView, SpecialDayCard, ProfileCard.',
-  schema: z.object({
-    layout: z.enum(LAYOUT_KINDS),
-    components: z
-      .array(
-        z.object({
-          name: z.enum(COMPONENT_NAMES),
-          props: z.record(z.string(), z.unknown()).default({})
-        })
-      )
-      .max(2)
-      .default([]),
-    banner: z
-      .object({
-        text: z.string().trim().min(1).max(240),
-        tone: z.enum(['info', 'warm', 'warning']).optional()
-      })
-      .optional()
-  }),
-  run: (args, { snapshot, newProposal }) => {
-    const check = validateScreen(
-      { layout: args.layout, components: args.components, banner: args.banner, source: 'agent' },
-      snapshot,
-      { requireAgendaOptions: Boolean(newProposal) }
-    )
-    if (!check.ok) {
-      return fail(check.error, check.reason)
-    }
-    return {
-      result: { ok: true, layout: check.screen.layout, components: check.screen.components.map((c) => c.name) },
-      screen: check.screen
-    }
+    'Open a place in the app for the student, right after your reply. open: "day" = one day\'s task list; "calendar" = the calendar on a week or month; "exam" = an exam with its topics and progress; "notes" = a subject\'s notebook; "task" / "topic" = the notebook on that one task or topic with its note. Once per answer, the last call counts.',
+  schema,
+  run: (args, ctx) => {
+    const target = targetOf(args, ctx)
+    if (typeof target === 'string') return fail('bad_screen', target)
+    return { result: { ok: true, opens_after_reply: target }, screen: target }
   }
 })

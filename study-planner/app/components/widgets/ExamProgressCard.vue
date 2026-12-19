@@ -94,7 +94,7 @@ async function deleteExam() {
 </script>
 
 <template>
-  <div v-if="exam" class="space-y-5">
+  <div v-if="exam" class="space-y-5" v-bind="uiWidget('ExamProgressCard', { examId })">
     <section class="card space-y-4 border-t-4" :style="{ borderTopColor: exam.color }">
       <form v-if="editing" class="flex flex-wrap items-center gap-2" @submit.prevent="saveEdit" @keydown.esc="editing = false">
         <input v-model="editForm.title" class="input min-w-0 flex-1" :aria-label="t('ui.draft.examTitle')" />

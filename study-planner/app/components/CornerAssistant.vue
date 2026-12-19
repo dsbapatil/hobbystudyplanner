@@ -8,6 +8,12 @@ const { chatSessionId, setChatSession, restoreChat, openChat, home, assistantOpe
 const { tt, formatDate, errorText } = useUiText()
 const { describeOptions } = useAgendaText()
 const api = useApi()
+const route = useRoute()
+
+// What the student was working on before they turned to the chat goes along with every question.
+let stopTracking: (() => void) | undefined
+onMounted(() => (stopTracking = trackUiFocus()))
+onBeforeUnmount(() => stopTracking?.())
 
 const open = assistantOpen
 const input = ref('')
@@ -260,7 +266,7 @@ async function send(message: string) {
   input.value = ''
   scrollLog()
   try {
-    const reply = await api.copilotStream(text, history, setProgress, chatSessionId.value, openProposal)
+    const reply = await api.copilotStream(text, history, setProgress, chatSessionId.value, openProposal, readUiContext(route.path))
     if (stale()) return
     if (reply.sessionId) setChatSession(reply.sessionId)
     log.value.push({ role: 'assistant', text: reply.replyText })
@@ -271,6 +277,11 @@ async function send(message: string) {
     await applyAgentReply(reply)
     if (stale()) return
     await handleAgendaReply(reply, sentCard)
+    // On a phone the chat covers the page: step aside so the student sees what Levi opened.
+    if (reply.screen && isMobile.value && !agendaCard.value && !pendingItem.value && !pendingSubjects.value) {
+      hide()
+      unread.value = true
+    }
   } catch (e) {
     if (stale()) return
     if (e instanceof ApiError && (e.status === 404 || e.code === 'not_found')) comingSoon.value = true
@@ -479,7 +490,7 @@ async function confirmProposedSubjects() {
 </script>
 
 <template>
-  <div>
+  <div data-ui-ignore>
     <Transition name="val-panel">
       <section
         v-if="open"

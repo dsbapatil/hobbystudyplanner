@@ -98,7 +98,7 @@ function dismiss() {
 </script>
 
 <template>
-  <div class="@container flex flex-col gap-3">
+  <div class="@container flex flex-col gap-3" v-bind="uiWidget('AgendaOptions')">
     <template v-if="effectiveStatus === 'NEEDS_DATES' && !sortedOptions.length">
       <p class="font-bold">{{ effectiveTitle ?? t('ui.assistant.changesTitle') }}</p>
       <p class="text-sm text-slate-600 dark:text-slate-300">{{ t('ui.handChange.needsDates') }}</p>

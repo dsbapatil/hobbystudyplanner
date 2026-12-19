@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { StudentProfile } from '#shared/types/planner'
+import { parseUiContext } from '#shared/utils/ui-context'
 import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
 import { createLlm } from '../../agent/llm'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
@@ -48,6 +49,8 @@ const bodySchema = z
           .max(3)
       })
       .optional(),
+    /** What the student has on screen. Checked on its own (parseUiContext), so a bad one never blocks the question. */
+    uiContext: z.unknown().optional(),
     /** Proactive check-in: the server substitutes the sentinel message and ignores message/history. */
     checkin: z.boolean().optional()
   })
@@ -71,10 +74,11 @@ async function runCopilot(
   b: CopilotBody,
   onProgress?: (e: AgentProgress) => void
 ): Promise<ApiResponse<Record<string, unknown>>> {
-  const [snapshot, profile, memories] = await Promise.all([
+  const [snapshot, profile, memories, customPrompt] = await Promise.all([
     loadSnapshot(profileId, b.today),
     loadProfile(profileId),
-    loadMemories(profileId)
+    loadMemories(profileId),
+    customPromptText()
   ])
   const { geminiApiKey } = serverConfig()
 
@@ -88,11 +92,13 @@ async function runCopilot(
     memories,
     client: geminiApiKey ? createLlm(geminiApiKey) : undefined,
     openProposal: isCheckin ? undefined : b.openProposal,
+    uiContext: isCheckin ? undefined : parseUiContext(b.uiContext),
     onProgress
   }
   const result: LeviResult = await runLevi({
     ...agentInput,
     debug: await agentDebugEnabled(),
+    customPrompt,
     session: { store: neonStore(useDb()), profileId, id: b.sessionId }
   })
 

@@ -112,6 +112,26 @@ describe('ontology and skills', () => {
     expect(text).toContain('rest days and empty days protect the streak')
   })
 
+  it('puts every ontology fact in the prompt', () => {
+    const prompt = buildSystemPrompt()
+    const { entities, relations, days, kinds, statuses, hardRules, softRules, notes } = APP_ONTOLOGY
+    for (const group of [entities, kinds, statuses]) {
+      for (const [name, text] of Object.entries(group)) {
+        expect(prompt).toContain(name)
+        expect(prompt).toContain(text)
+      }
+    }
+    for (const line of [...relations, ...days, ...hardRules, ...softRules, ...notes]) expect(prompt).toContain(line)
+    expect(Object.keys(entities)).toEqual(expect.arrayContaining(['Topic', 'Commitment', 'PlanningRule']))
+  })
+
+  it('calls rest days a soft rule, as the engine does', () => {
+    expect(APP_ONTOLOGY.softRules).toContain('nothing on rest days')
+    const hardLine = buildSystemPrompt().split('\n').find((l) => l.startsWith('- Hard rules cannot be broken'))!
+    expect(hardLine.split('.')[0]).not.toContain('rest day')
+    expect(hardLine).toContain('For soft rules, such as nothing on a rest day')
+  })
+
   it('lists every skill in the static system prompt', () => {
     const prompt = buildSystemPrompt()
     expect(prompt).toContain('# Skills')

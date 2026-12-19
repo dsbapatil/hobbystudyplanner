@@ -219,7 +219,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-4" v-bind="uiWidget('ProfileCard')">
     <div v-if="loading" class="h-64 animate-pulse rounded-3xl bg-slate-200 dark:bg-slate-700" aria-busy="true" />
     <div v-else-if="loadFailed" class="card space-y-3 text-center" role="alert">
       <h1 class="text-lg font-bold">{{ t('ui.loadError.title') }}</h1>

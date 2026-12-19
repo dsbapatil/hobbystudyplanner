@@ -36,7 +36,7 @@ async function setDay(type: 'vacation' | 'rest' | 'normal') {
 </script>
 
 <template>
-  <section class="card space-y-5">
+  <section class="card space-y-5" v-bind="uiWidget('SpecialDayCard', { date: activeDate })">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-xl font-extrabold text-slate-900 dark:text-slate-100">
         {{ activeDate ? formatDate(activeDate) : t('ui.nav.calendar') }}
@@ -48,7 +48,7 @@ async function setDay(type: 'vacation' | 'rest' | 'normal') {
 
     <!-- What is planned this day -->
     <ul v-if="tasks.length" class="space-y-3">
-      <li v-for="item in tasks" :key="item.id" class="flex items-center gap-3">
+      <li v-for="item in tasks" :key="item.id" v-bind="uiRefs({ taskId: item.id })" class="flex items-center gap-3">
         <button
           type="button"
           class="flex size-10 shrink-0 items-center justify-center rounded-full border-2 text-base transition"

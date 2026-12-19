@@ -89,6 +89,8 @@ function openChat() {
 <template>
   <section
     v-if="visible"
+    v-bind="uiWidget('DailyCheckinCard', { date: today })"
+    data-ui-form
     class="card space-y-3 border-2 border-indigo-200 bg-indigo-50/40 dark:border-indigo-800 dark:bg-indigo-950/30"
   >
     <div class="flex flex-wrap items-start justify-between gap-2">

@@ -18,7 +18,8 @@
     "logs": "node --env-file=.env scripts/show-errors.mjs",
     "issues": "node --env-file=.env scripts/show-issues.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
-    "db:reset": "node --env-file=.env scripts/db-reset.mjs"
+    "db:reset": "node --env-file=.env scripts/db-reset.mjs",
+    "test:live": "node --env-file=.env node_modules/vitest/vitest.mjs run -c vitest.live.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

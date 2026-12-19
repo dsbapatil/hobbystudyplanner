@@ -57,13 +57,14 @@ function daysText(d: number) {
 </script>
 
 <template>
-  <section class="card space-y-5">
+  <section class="card space-y-5" v-bind="uiWidget('UpcomingCard')">
     <h2 class="text-lg font-extrabold">{{ t('ui.upcoming.title') }}</h2>
 
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-3">
       <button
         v-for="d in days"
         :key="d.date"
+        v-bind="uiRefs({ date: d.date })"
         type="button"
         class="flex min-h-28 flex-col items-start gap-1.5 rounded-2xl border-2 p-4 text-left transition"
         :class="

@@ -1,84 +1,89 @@
 import { SEARCH_HORIZON_DAYS } from '../../shared/utils/rules'
-import { MAX_CHANGES, MAX_DAY_RANGE } from '../../shared/utils/changes'
-import { DEFAULT_STUDENT_SETTINGS } from '../../shared/utils/workload'
-import { INTENTS } from './types'
-
+import { MAX_CHANGES } from '../../shared/utils/changes'
+import { DEFAULT_STUDENT_SETTINGS as DEFAULTS, MAX_ITEM_MINUTES } from '../../shared/utils/workload'
 
 /**
- * Single-source-of-truth ontology of the Study Planner application for the agent.
+ * The one place that describes the app's domain to Levi. `buildOntologyText` turns it into prompt text,
+ * so edit the facts here and never in the prompt. Keep it in step with shared/types/planner.ts and shared/utils/rules.ts.
  */
 export const APP_ONTOLOGY = {
   entities: {
-    StudentProfile: {
-      fields: ['name', 'schoolYear', 'locale (en | nl)', 'subjects[]', 'vocabLanguages[]', 'notes', 'settings'],
-      meaning: 'Student profile; notes contain preferences/difficulties; locale sets reply language.'
-    },
-    CalendarDayOverride: {
-      fields: ['date (YYYY-MM-DD)', 'dayType (school | weekend | vacation | rest)', 'session (normal | extended | max)', 'remark'],
-      meaning: 'Per-date override of weekday default (Mon-Fri=school, Sat-Sun=weekend, public holidays=rest). Rest days have 0 capacity.'
-    },
-    Exam: {
-      fields: ['id', 'subject', 'title', 'examDate (YYYY-MM-DD)', 'color'],
-      meaning: 'An upcoming or past test/exam. Linked exam_prep and revision tasks form its study scope.'
-    },
-    StudyItem: {
-      fields: ['id', 'scheduledDate', 'subject', 'kind', 'language?', 'topicOrSection', 'status', 'examId?', 'description', 'notes', 'estMinutes'],
-      meaning: 'One study session on one day.'
-    },
-    Proposal: {
-      intents: INTENTS,
-      meaning: 'Read-only agent output reviewed by the student before saving via Apply/Save.'
-    }
+    StudentProfile: 'name, schoolYear, locale (en/nl), subjects[], vocabLanguages[], notes, settings.',
+    CalendarDayOverride: 'date -> dayType (school | weekend | vacation | rest) + session (normal | extended | max) + remark. Dates without one use the weekday default.',
+    Exam: 'id, subject, title, examDate.',
+    Topic: 'id, subject, name, study note. Something to learn; the note is lasting and belongs to the topic, not to one day.',
+    StudyItem: '(task, one session on one day) id, scheduledDate, subject, kind (homework | vocab | exam_prep | revision), language (for vocab), topicOrSection, status, examId, estMinutes, description, notes.',
+    Commitment: '(activity such as sports) id, name, minutes, and either a weekday (every week) or one date.',
+    PlanningRule: '(the student\'s own rule) id, action (never | avoid | prefer), condition, remark.'
   },
+  relations: [
+    'Exam 1-n StudyItem: its linked exam_prep and revision tasks are its exam scope. Deleting an exam removes its unfinished tasks; finished ones stay as history.',
+    'Exam n-n Topic: an exam covers topics, and the same topic can come back in a later exam.',
+    'Topic 1-n StudyItem: several tasks can work on one topic and they share its study note.',
+    'Vocab StudyItem -> Exam: not linked by id; the exam in the same language sets its last date.',
+    'Commitment -> day: takes its minutes off that day\'s study time.',
+    'PlanningRule -> StudyItem + day: says which tasks may, should rather not, or preferably go on which days.'
+  ],
+  days: [
+    `Day sessions (defaults; the student's own settings are in the context): school normal = ${DEFAULTS.schoolSessionMinutes} min, weekend/vacation normal = ${DEFAULTS.weekendSessionMinutes} min, extended (school days near exams) = ${DEFAULTS.extendedSessionMinutes} min, day before exam = ${DEFAULTS.revisionDayMinutes} min, max (last resort) = ${DEFAULTS.maxSessionMinutes} min. Rest days have 0 capacity.`,
+    'Day types: school, weekend, vacation, rest. Public holidays (25 Dec, 26 Dec, 1 Jan) default to rest.'
+  ],
   kinds: {
-    homework: 'Added by the student (80 min), never created automatically. A day with unfinished homework cannot become a rest day. Movable from its school day up to the day before the next school day. Overdue homework auto-parks as spillover.',
-    vocab: 'One default per non-rest day (10 min), rotated across vocabLanguages. Movable up to and including that language\'s exam date. Overdue vocab auto-parks as spillover.',
-    exam_prep: 'One per exam topic (40 min). Must be linked to an Exam and scheduled strictly BEFORE examDate. Freely reshuffled by the engine.',
-    revision: 'Whole-subject revision (80 min). Fixed to the day before its exam, which is reserved for it (170 min session).'
+    homework: `(${DEFAULTS.homeworkMinutes} min): added by the student, never created automatically; a day with unfinished homework cannot become a rest day; movable from its school day up to the day before the next school day. Overdue homework auto-parks.`,
+    vocab: `(${DEFAULTS.vocabMinutes} min): one per non-rest day, rotated through vocabLanguages; movable up to and including that language's exam date. Overdue vocab auto-parks.`,
+    exam_prep: `(${DEFAULTS.topicMinutes} min): linked to an exam, strictly BEFORE examDate; freely reshuffled by the engine.`,
+    revision: `(${DEFAULTS.revisionMinutes} min): linked to an exam, fixed to the day before the exam; no other subject's exam prep goes on that day.`
   },
   statuses: {
-    pending: 'Planned to do on scheduledDate; counts toward the day\'s minutes. If scheduledDate < today, it is overdue.',
-    done: 'Completed; no longer counts toward the day\'s minutes; streak history.',
-    spillover: 'Not finished in time, or no day left. Stays visible on its old date and uses no study time. There is no separate list.'
+    pending: 'to do',
+    done: 'finished',
+    spillover: 'not finished in time or no day left; stays on its old date, uses no study time; there is no separate list'
   },
-  limits: {
-    schoolNormalMinutes: DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes,
-    weekendNormalMinutes: DEFAULT_STUDENT_SETTINGS.weekendSessionMinutes,
-    extendedMinutes: DEFAULT_STUDENT_SETTINGS.extendedSessionMinutes,
-    maxMinutes: DEFAULT_STUDENT_SETTINGS.maxSessionMinutes,
-    searchHorizonDays: SEARCH_HORIZON_DAYS,
-    maxChangesPerProposal: MAX_CHANGES,
-    maxDayRange: MAX_DAY_RANGE
-  },
-  invariants: [
-    'Streak is computed from completed tasks; rest days and empty days never break the streak.',
-    'Server never computes "today"; all dates are local YYYY-MM-DD provided by the client.',
-    'Agent has NO write tools; every change is a proposal the student reviews and confirms.',
-    'For new exam plans, agent splits and orders topics; deterministic code assigns all dates.'
+  /** Never broken, also not with direct: true (checkPlacement in shared/utils/rules.ts). */
+  hardRules: [
+    'nothing in the past',
+    'exam_prep/revision before exam',
+    'revision on day before exam',
+    'homework inside its window',
+    'vocab up to language exam date',
+    `max ${MAX_ITEM_MINUTES} min per task`
+  ],
+  /** Kept by the engine; skipped only when the student insists (propose with direct: true). */
+  softRules: [
+    'day session budget',
+    'nothing on rest days',
+    'student rules',
+    'one subject per day',
+    'revision day reserved',
+    'topic order',
+    'max one vocab per day'
+  ],
+  notes: [
+    'Streak: consecutive non-rest days where all tasks are done; rest days and empty days protect the streak.',
+    `Searches look at most ${SEARCH_HORIZON_DAYS} days ahead. Batch edits allow up to ${MAX_CHANGES} changes at once.`
   ]
 } as const
 
+const bullets = (lines: readonly string[]) => lines.map((l) => `- ${l}`)
+const named = (group: Record<string, string>, sep: string) => Object.entries(group).map(([name, text]) => `- ${name}${sep}${text}`)
+
 /** Compact, prompt-ready ontology reference injected into the system prompt. */
 export function buildOntologyText(): string {
+  const o = APP_ONTOLOGY
   return [
     '# Application ontology & planner rules (enforced by app code)',
-    '## Entities & relationships',
-    '- StudentProfile: name, schoolYear, locale (en/nl), subjects[], vocabLanguages[], notes, settings.',
-    '- CalendarDayOverride: date -> dayType (school | weekend | vacation | rest) + session (normal | extended | max) + remark.',
-    '- Exam: id, subject, title, examDate. Its linked exam_prep and revision tasks are its exam scope.',
-    '- StudyItem (task): id, scheduledDate, subject, kind (homework | vocab | exam_prep | revision), language (for vocab), topicOrSection, status, examId, estMinutes, description, notes.',
+    '## Entities',
+    ...named(o.entities, ': '),
+    '',
+    '## Relationships',
+    ...bullets(o.relations),
     '',
     '## Rules & invariants',
-    `- Day sessions: school normal = ${DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes} min, weekend/vacation normal = ${DEFAULT_STUDENT_SETTINGS.weekendSessionMinutes} min, extended (school days near exams) = ${DEFAULT_STUDENT_SETTINGS.extendedSessionMinutes} min, day before exam = ${DEFAULT_STUDENT_SETTINGS.revisionDayMinutes} min, max (last resort) = ${DEFAULT_STUDENT_SETTINGS.maxSessionMinutes} min. Rest days have 0 capacity.`,
-    '- Day types: school, weekend, vacation, rest. Public holidays (25 Dec, 26 Dec, 1 Jan) default to rest.',
-    '- homework (80 min): added by the student, never created automatically; a day with unfinished homework cannot become a rest day; movable from its school day up to the day before the next school day. Overdue homework auto-parks.',
-    '- vocab (10 min): one per non-rest day, rotated through vocabLanguages; movable up to and including that language\'s exam date. Overdue vocab auto-parks.',
-    '- exam_prep (40 min): linked to an exam, strictly BEFORE examDate; freely reshuffled by the engine.',
-    '- revision (80 min): linked to an exam, fixed to the day before the exam; no other subject\'s exam prep goes on that day.',
-    '- Status: pending (to do), done, spillover (not finished in time or no day left; stays on its old date, uses no study time; there is no separate list).',
-    '- Hard rules (never broken): nothing in the past, exam_prep/revision before exam, revision on day before exam, homework inside its window, vocab up to language exam date, max 240 min per task.',
-    '- Soft rules (enforced by the engine): day session budget, nothing on rest days, student rules, one subject per day, revision day reserved, topic order, max one vocab per day. No override flag and no pinning.',
-    '- Streak: consecutive non-rest days where all tasks are done; rest days and empty days protect the streak.',
-    `- Searches look at most ${SEARCH_HORIZON_DAYS} days ahead. Batch edits allow up to ${MAX_CHANGES} changes at once.`
+    ...bullets(o.days),
+    ...named(o.kinds, ' '),
+    `- Status: ${Object.entries(o.statuses).map(([name, text]) => `${name} (${text})`).join(', ')}.`,
+    `- Hard rules (never broken): ${o.hardRules.join(', ')}.`,
+    `- Soft rules (enforced by the engine): ${o.softRules.join(', ')}. No pinning.`,
+    ...bullets(o.notes)
   ].join('\n')
 }

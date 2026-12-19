@@ -203,6 +203,7 @@ onMounted(loadProfiles)
           </button>
         </li>
       </ul>
+      <NuxtLink to="/admin" class="inline-flex min-h-11 items-center px-3 text-xs text-slate-500 hover:underline dark:text-slate-400">{{ t('ui.pin.admin') }}</NuxtLink>
     </template>
 
     <!-- enter PIN -->

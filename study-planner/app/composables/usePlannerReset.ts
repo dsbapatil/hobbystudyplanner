@@ -9,6 +9,7 @@ export function usePlannerReset() {
   const snapshot = useState<unknown>('planner.snapshot', () => null)
   const home = useState<unknown>('planner.home', () => null)
   const screen = useState<unknown>('planner.screen', () => null)
+  const openTarget = useState<unknown>('planner.openTarget', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<unknown>('planner.profile', () => null)
   const today = useState<string>('planner.today', () => '')
@@ -33,6 +34,7 @@ export function usePlannerReset() {
     snapshot.value = null
     home.value = null
     screen.value = null
+    openTarget.value = null
     streak.value = 0
     profile.value = null
     today.value = ''

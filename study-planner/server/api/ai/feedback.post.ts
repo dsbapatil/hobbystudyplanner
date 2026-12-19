@@ -9,8 +9,9 @@ const bodySchema = z.object({ kind: z.literal('proposal_rejected'), intent: z.en
 export default defineApiHandler(async (event) => {
   requireProfileId(event)
   const b = await parseBody(event, bodySchema)
+  const promptVersion = (await customPromptText()) ? `${PROMPT_VERSION}+custom` : PROMPT_VERSION
   void logAgentIssue(
-    { source: 'signal', category: 'proposal_rejected', severity: 1, intent: b.intent, promptVersion: PROMPT_VERSION },
+    { source: 'signal', category: 'proposal_rejected', severity: 1, intent: b.intent, promptVersion },
     { event: event as never }
   )
   return ok({ logged: true })

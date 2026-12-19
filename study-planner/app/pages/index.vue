@@ -1,9 +1,15 @@
 <script setup lang="ts">
 const { t } = useI18n()
-const { status, loadError, init } = usePlanner()
+const { status, loadError, init, dispatch, onOpenTarget } = usePlanner()
 const { errorText } = useUiText()
 
-onMounted(init)
+// Home starts on today every time it loads, so a day Levi opens is picked after loading.
+let wantedDay = ''
+onOpenTarget('day', ({ date }) => (wantedDay = date))
+onMounted(async () => {
+  await init()
+  if (wantedDay) dispatch({ type: 'date_selected', date: wantedDay })
+})
 </script>
 
 <template>

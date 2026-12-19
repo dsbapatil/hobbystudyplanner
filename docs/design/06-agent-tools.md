@@ -129,13 +129,20 @@ The result says the app saves it right after the reply. Levi says "Saving that n
 
 ## 7. `show_screen`
 
-`{ layout, components[], banner? }` as defined in [05-layouts.md](05-layouts.md): layout is `default`, `single`, `side_by_side`, `stacked` or `modal`, and each component is `{ name, props }` from [04-components.md](04-components.md).
+`{ open, date?, view?, exam_id?, task_id?, topic_id?, subject? }` opens an existing place in the app right after the reply. Levi does not compose layouts.
 
-- Use it to show what the student is asking about ("show me Friday", "how is my Biology exam going"), not for every reply. No call means the current screen stays.
-- **Validation is strict.** Wrong component count for the layout, an unknown or repeated component, a missing or foreign id, or bad props rejects the whole screen. The result is `{ ok: false, error, reason }`; Levi may try once more in the same turn. If it fails twice the app keeps the current screen.
-- After `propose`, the card is already shown. `show_screen` may still arrange it with another component (for example `stacked`: `AgendaOptions` + `Calendar`), and then it must include `AgendaOptions`.
-- Props carry ids, dates and options only, never data.
-- `banner.text` is plain text in the student's language. At most one emoji, no HTML.
+| `open` | Opens |
+| --- | --- |
+| `day` | Home on that day's list |
+| `calendar` | Calendar page on the week or month that holds `date` (no exact ranges) |
+| `exam` | Exams page on that exam, or the next one |
+| `notes` | Notes page on that subject |
+| `task`, `topic` | The notebook pop-up, over the current page |
+
+- Use it when the student asks to see something, not for every reply.
+- An unknown or missing id gives `{ ok: false, error, message }` and nothing opens.
+- The target is used once and not kept, so it never shows up later on another page.
+- On a phone the chat closes so the page is visible, unless a card in the chat is waiting for an answer.
 
 ## 8. Memory and telemetry
 

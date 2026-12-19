@@ -6,13 +6,13 @@ import type { Content } from '@google/genai'
 import type { Locale } from '../../shared/types/planner'
 import { createAgent, describeLlmError, memoryStore, type AgentStore, type LlmClient, type Tool } from '../harness'
 import { LOAD_SKILL } from '../harness/skills'
-import { claimsApplied, claimsDone, claimsSaving, NOTHING_CHANGED, REWRITE_AS_OFFER, REWRITE_AS_SAVING, SAVING_NOW } from './claims'
+import { claimsApplied, claimsDone, claimsSaving, NO_CARD, NOTHING_CHANGED, promisesCard, REWRITE_AS_OFFER, REWRITE_AS_SAVING, REWRITE_WITHOUT_CARD, SAVING_NOW } from './claims'
 import { createLlm } from './llm'
 import { MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
 import { buildContextText } from './context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from './guardrails'
 import { buildSystemPrompt, PROMPT_VERSION } from './prompts/system'
-import type { Screen } from '../../shared/ui/components'
+import type { OpenTarget } from '../../shared/utils/open-target'
 import { AGENT_SKILLS, isCheckinMessage } from './skills'
 import { TOOLS, executeTool } from './tools'
 import {
@@ -49,6 +49,8 @@ export interface LeviInput extends AgentRunInput {
   session?: { store: AgentStore; profileId: number; id?: string }
   /** Log thinking, tool calls and results to agent_debug_logs. */
   debug?: boolean
+  /** The admin's version of the system prompt. Without it, the default from code is used. */
+  customPrompt?: string
 }
 
 export type LeviResult = AgentResult & { sessionId?: string }
@@ -56,7 +58,7 @@ export type LeviResult = AgentResult & { sessionId?: string }
 /** Stored as the "user message" of a check-in turn; the student never typed anything. */
 export const CHECKIN_MARKER = '(The student opened the app. Levi starts the conversation.)'
 
-const MEMORY_NOTE = `# Two kinds of memory
+export const MEMORY_NOTE = `# Two kinds of memory
 save_memory is for lasting facts about the student, useful in any future chat. update_state is only for this chat: facts collected so far and your plan for a multi-step task. Never store the same fact in both.`
 
 const FALLBACK_TEXT: Record<Locale, { unavailable: string; busy: string; confused: string }> = {
@@ -82,7 +84,7 @@ const CACHEABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topic
 
 export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const locale = input.profile.locale
-  const base = { steps: 0, toolCalls: [] as AgentResult['toolCalls'], warnings: [] as string[], promptVersion: `${PROMPT_VERSION}+harness` }
+  const base = { steps: 0, toolCalls: [] as AgentResult['toolCalls'], warnings: [] as string[], promptVersion: `${PROMPT_VERSION}${input.customPrompt ? '+custom' : ''}+harness` }
   const fallback = (kind: 'unavailable' | 'busy' | 'confused'): LeviResult => ({
     ...base,
     sessionId: input.session?.id,
@@ -117,7 +119,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const memoryOps: MemoryOp[] = []
   let proposal: Proposal | undefined
   let applyOption: ApplyOption | undefined
-  let screen: Screen | undefined
+  let screen: OpenTarget | undefined
   let reportedIssue: ReportedIssue | undefined
 
   // load_skill comes from the harness, so loaded skills stay active for the rest of the chat.
@@ -175,6 +177,10 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       base.warnings.push('guardrail: replaced_done_claim')
       replyText = safe ? DEFAULT_PROPOSAL_REPLY[locale] : NOTHING_CHANGED[locale]
     }
+    else if (!safe && !ctx.openProposal && promisesCard(replyText)) {
+      base.warnings.push('guardrail: replaced_card_promise')
+      replyText = NO_CARD[locale]
+    }
     if (violations.length) base.warnings.push(`guardrail: dropped invalid proposal (${violations.join('; ')})`)
 
     const uiFromProposal = safe?.proposedItem
@@ -210,7 +216,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const agent = createAgent({
     llm: client,
     store: session.store,
-    instructions: `${buildSystemPrompt()}\n\n${MEMORY_NOTE}`,
+    instructions: `${buildSystemPrompt(input.customPrompt)}\n\n${MEMORY_NOTE}`,
     tools,
     skills: AGENT_SKILLS,
     workspace: false, // a kids' chat has no use for files or scripts
@@ -221,7 +227,12 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     // Planning matters after a skill is loaded and on the final answer.
     stepOptions: ({ isLast, skillsJustLoaded }) => (isLast || skillsJustLoaded.length ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
     // The model must not say something was done when the student has not pressed Apply.
+    // It must not point at a card that does not exist either.
     reviewAnswer: ({ text }) => {
+      if (!proposal && !applyOption && !ctx.openProposal && promisesCard(text)) {
+        base.warnings.push('guardrail: rewriting_card_promise')
+        return { retry: REWRITE_WITHOUT_CARD }
+      }
       if (!(applyOption ? claimsApplied(text) : claimsDone(text))) return
       base.warnings.push('guardrail: rewriting_done_claim')
       return { retry: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }
@@ -240,7 +251,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     debug: input.debug,
     onEvent: input.onProgress,
     // For a check-in this adds the check-in instructions to this turn only; they are not stored.
-    context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories),
+    context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories, checkin ? undefined : input.uiContext),
     ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
     finalize: (text) => {
       composed = compose(text)

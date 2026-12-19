@@ -183,7 +183,7 @@ async function submitAdd() {
 </script>
 
 <template>
-  <section class="card space-y-4">
+  <section class="card space-y-4" v-bind="uiWidget('DayChecklist', { date: focusDate, subject, examId })">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-lg font-bold">{{ t('ui.checklist.title', { date: focusDate ? relativeDate(focusDate) : '' }) }}</h2>
       <button class="btn btn-soft" @click="showAdd = !showAdd">{{ showAdd ? t('ui.cancel') : t('ui.add.button') }}</button>
@@ -286,6 +286,7 @@ async function submitAdd() {
         <li
           v-for="item in g.items"
           :key="item.id"
+          v-bind="uiRefs({ taskId: item.id })"
           class="rounded-2xl border-l-8 bg-slate-50 p-2 pr-3 dark:bg-slate-900/40"
           :style="{ borderLeftColor: colorOf(item) }"
         >

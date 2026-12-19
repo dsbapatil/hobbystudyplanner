@@ -10,7 +10,8 @@ import type {
   StudentProfile
 } from '../../shared/types/planner'
 import type { ProposeParams } from '../../shared/utils/engine'
-import type { Screen } from '../../shared/ui/components'
+import type { OpenTarget } from '../../shared/utils/open-target'
+import type { UiContext } from '../../shared/utils/ui-context'
 
 export type { ProposeParams }
 
@@ -109,8 +110,8 @@ export interface ToolOutcome {
   issue?: ReportedIssue
   /** Set by schedule: the client applies this option. */
   applyOption?: ApplyOption
-  /** Set by show_screen: validated Screen for the client to render. */
-  screen?: Screen
+  /** Set by show_screen: the place in the app the client opens. */
+  screen?: OpenTarget
 }
 
 /** Coarse progress signal for the UI. Never carries model text, tool args or user data. */
@@ -131,6 +132,8 @@ export interface AgentRunInput {
   client?: import('../harness').LlmClient
   /** The options card on the student's screen, if any. */
   openProposal?: OpenProposal
+  /** What the student has on screen, and typed but did not save. */
+  uiContext?: UiContext
   /** Optional progress callback (SSE). Errors thrown by it are swallowed. */
   onProgress?: (e: AgentProgress) => void
 }
@@ -153,8 +156,8 @@ export interface AgentResult {
   proposeParams?: ProposeParams
   /** Present when the student said yes to an option on the open card. */
   applyOption?: ApplyOption
-  /** Present when Levi called show_screen with a valid Screen. */
-  screen?: Screen
+  /** Present when Levi opened a place in the app with show_screen. */
+  screen?: OpenTarget
   /** Long-term memory updates emitted during this turn (persisted by the HTTP route). */
   memoryOps?: MemoryOp[]
   /** First report_issue of the turn (later ones are ignored). */

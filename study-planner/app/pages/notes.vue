@@ -7,7 +7,7 @@ import { isStudyTopic } from '#shared/utils/workload'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { snapshot, status, init } = usePlanner()
+const { snapshot, status, init, onOpenTarget } = usePlanner()
 
 onMounted(async () => {
   if (!snapshot.value && status.value === 'idle') await init()
@@ -35,6 +35,7 @@ function pick(name: string) {
   picked.value = name
   router.replace({ query: { ...route.query, subject: name } })
 }
+onOpenTarget('notes', (target) => (picked.value = target.subject))
 </script>
 
 <template>

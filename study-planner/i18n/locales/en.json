@@ -461,6 +461,7 @@
       "label": "PIN",
       "submit": "Unlock",
       "whoTitle": "Who's studying today?",
+      "admin": "Admin",
       "newProfile": "I'm new here",
       "hello": "Hey {name}!",
       "enterPrompt": "Type your 4-digit secret PIN",
