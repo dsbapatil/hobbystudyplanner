@@ -12,6 +12,7 @@ import type {
   Topic
 } from '#shared/types/planner'
 import type { ProposeParams, ProposeResult } from '#shared/utils/engine'
+import type { NoteBlock } from '#shared/utils/notes'
 import type { Screen } from '#shared/ui/components'
 import { localIsoDate } from '#shared/utils/dates'
 
@@ -281,7 +282,7 @@ export function useApi() {
     },
     copilotCheckin: () => mutate<CopilotReply>('POST', '/api/ai/copilot', { checkin: true }),
 
-    noteHelper: (b: { mode: 'formula' | 'diagram' | 'summary'; prompt: string; subject?: string; topic?: string; locale?: 'en' | 'nl' }) =>
-      call<{ label: string; latex?: string; mermaid?: string; html?: string }>('POST', '/api/ai/note-helper', b)
+    noteHelper: (b: { mode: 'formula' | 'diagram' | 'write' | 'rewrite'; prompt?: string; note?: string; subject?: string; topic?: string; locale?: 'en' | 'nl' }) =>
+      call<{ label: string; latex?: string; mermaid?: string; blocks?: NoteBlock[] }>('POST', '/api/ai/note-helper', b)
   }
 }

@@ -50,7 +50,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <div class="min-h-screen">
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
-      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
+      <div class="mx-auto flex max-w-[92rem] items-center gap-3 px-4 py-2">
         <NuxtLink to="/" class="text-lg font-extrabold tracking-tight text-indigo-600 dark:text-indigo-300">{{ t('ui.appName') }}</NuxtLink>
         <span v-if="profile && route.path === '/'" class="hidden text-sm text-slate-500 sm:inline">{{ t('ui.hi', { name: profile.name }) }}</span>
         <div class="ml-auto flex items-center gap-2">
@@ -93,7 +93,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
     </header>
 
-    <main class="mx-auto max-w-6xl px-4 py-4 pb-36 sm:pb-28">
+    <!-- Wide, but ends before the Levi button in the bottom-right corner. -->
+    <main class="mx-auto max-w-[92rem] px-4 py-4 pb-36 sm:pb-28">
       <slot />
     </main>
 

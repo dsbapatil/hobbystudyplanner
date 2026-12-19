@@ -19,6 +19,12 @@ body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(2.25rem - 1px), rgb(51 65 85 / 0.8) calc(2.25rem - 1px), rgb(51 65 85 / 0.8) 2.25rem);
 }
 .note-page:focus { @apply border-indigo-400 outline-none; }
+/* Rich-text note boxes: placeholder when empty, and the marker colours (editor and saved note). */
+.note-editable:empty::before { content: attr(data-placeholder); @apply pointer-events-none text-slate-400; }
+mark.hl-yellow, .hl-yellow { @apply rounded bg-yellow-200 px-0.5 text-inherit dark:bg-yellow-500/40; }
+mark.hl-green, .hl-green { @apply rounded bg-green-200 px-0.5 text-inherit dark:bg-green-500/40; }
+mark.hl-pink, .hl-pink { @apply rounded bg-pink-200 px-0.5 text-inherit dark:bg-pink-500/40; }
+mark.hl-blue, .hl-blue { @apply rounded bg-sky-200 px-0.5 text-inherit dark:bg-sky-500/40; }
 .btn { @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-50; }
 .btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
 .btn-soft { @apply bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }
@@ -66,5 +72,13 @@ body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text
 .prose-note th, .prose-note td { @apply border border-slate-300 px-2 py-1 dark:border-slate-600; }
 .prose-note th { @apply bg-slate-100 font-bold dark:bg-slate-800; }
 .prose-note mark { @apply rounded bg-amber-200/80 px-1 text-slate-900; }
+/* A chosen marker colour wins over the default marker above. */
+.prose-note mark.hl-yellow, .note-editable mark.hl-yellow { @apply bg-yellow-200 dark:bg-yellow-500/40; }
+.prose-note mark.hl-green, .note-editable mark.hl-green { @apply bg-green-200 dark:bg-green-500/40; }
+.prose-note mark.hl-pink, .note-editable mark.hl-pink { @apply bg-pink-200 dark:bg-pink-500/40; }
+.prose-note mark.hl-blue, .note-editable mark.hl-blue { @apply bg-sky-200 dark:bg-sky-500/40; }
+.note-editable ul { @apply list-disc space-y-1 pl-6; }
+.note-editable ol { @apply list-decimal space-y-1 pl-6; }
+.note-editable h3 { @apply text-xl font-bold; }
 .prose-note:empty::before { content: attr(data-placeholder); @apply text-slate-400; }
 .tool-btn { @apply rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 disabled:opacity-50 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600; }

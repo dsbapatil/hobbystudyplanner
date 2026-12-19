@@ -13,6 +13,9 @@ interface StoredNotes {
 
 const ALLOWED_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'mark', 'h2', 'h3', 'p', 'br', 'ul', 'ol', 'li', 'div', 'span'])
 
+/** Marker colours for highlighted text: `<mark class="hl-yellow">`. The only attribute that is kept. */
+export const MARKER_COLORS = ['yellow', 'green', 'pink', 'blue'] as const
+
 export function makeBlockId(): string {
   return `b_${Math.random().toString(36).slice(2, 9)}`
 }
@@ -21,15 +24,21 @@ function escapeHtml(raw: string): string {
   return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** Strips unsafe tags and all attributes from rich-text HTML. */
+/** Strips unsafe tags and all attributes (except a known marker colour) from rich-text HTML. */
 export function sanitizeNoteHtml(html: string): string {
   if (!html) return ''
   // Remove script/style blocks entirely.
   const withoutScripts = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-  return withoutScripts.replace(/<\/?([a-z0-9]+)(?:\s[^>]*)?>/gi, (match, tag: string) => {
+  return withoutScripts.replace(/<\/?([a-z0-9]+)(\s[^>]*)?>/gi, (match, tag: string, attrs?: string) => {
     const lower = tag.toLowerCase()
     if (!ALLOWED_TAGS.has(lower)) return ''
-    return match.startsWith('</') ? `</${lower}>` : lower === 'br' ? '<br>' : `<${lower}>`
+    if (match.startsWith('</')) return `</${lower}>`
+    if (lower === 'br') return '<br>'
+    if (lower === 'mark') {
+      const color = /\bclass\s*=\s*["']?hl-([a-z]+)/i.exec(attrs ?? '')?.[1]?.toLowerCase()
+      if (color && (MARKER_COLORS as readonly string[]).includes(color)) return `<mark class="hl-${color}">`
+    }
+    return `<${lower}>`
   })
 }
 
@@ -67,6 +76,73 @@ export function parseNoteBlocks(raw: string | null | undefined): NoteBlock[] {
   }
 
   return [{ id: makeBlockId(), type: 'text', html: escapeHtml(text).replace(/\r?\n/g, '<br>') }]
+}
+
+const emptyText = (): NoteBlock => ({ id: makeBlockId(), type: 'text', html: '' })
+
+/**
+ * Keeps a text box before, between and after formulas and diagrams, so there is always somewhere to type around
+ * them. Two text boxes next to each other (left after removing a formula between them) become one again.
+ */
+export function withTextAround(blocks: NoteBlock[]): NoteBlock[] {
+  const out: NoteBlock[] = []
+  for (const b of blocks) {
+    const prev = out.at(-1)
+    if (b.type === 'text' && prev?.type === 'text') {
+      if (!stripHtml(b.html)) continue
+      out[out.length - 1] = stripHtml(prev.html) ? { ...prev, html: `${prev.html}<br>${b.html}` } : b
+      continue
+    }
+    if (b.type !== 'text' && prev?.type !== 'text') out.push(emptyText())
+    out.push(b)
+  }
+  if (out.at(-1)?.type !== 'text') out.push(emptyText())
+  return out
+}
+
+/**
+ * Puts formulas, diagrams or text (one block or several) where the cursor is: text box `at.id` becomes `at.before`,
+ * the blocks, then `at.after` (the box's HTML before and after the cursor, formatting kept). Without a cursor they go
+ * at the end.
+ */
+export function insertNoteBlock(blocks: NoteBlock[], block: NoteBlock | NoteBlock[], at?: { id: string; before: string; after: string } | null): NoteBlock[] {
+  const added = Array.isArray(block) ? block : [block]
+  const k = at ? blocks.findIndex((b) => b.id === at.id && b.type === 'text') : -1
+  const target = blocks[k]
+  if (!at || !target || target.type !== 'text') return withTextAround([...blocks, ...added])
+  return withTextAround([
+    ...blocks.slice(0, k),
+    { ...target, html: at.before },
+    ...added,
+    { id: makeBlockId(), type: 'text', html: at.after },
+    ...blocks.slice(k + 1)
+  ])
+}
+
+const MAX_AI_BLOCKS = 30
+
+/**
+ * Note blocks written by the AI ({ type: 'text', html } | { type: 'formula', latex, label } | { type: 'diagram', mermaid,
+ * label }), made safe: allowed HTML only, LaTeX without $ signs, Mermaid without ``` fences. Anything else is dropped.
+ */
+export function noteBlocksFromAi(raw: unknown): NoteBlock[] {
+  const out: NoteBlock[] = []
+  for (const b of Array.isArray(raw) ? raw.slice(0, MAX_AI_BLOCKS) : []) {
+    const r = (b ?? {}) as { type?: unknown; html?: unknown; latex?: unknown; mermaid?: unknown; code?: unknown; label?: unknown }
+    const label = typeof r.label === 'string' ? r.label.trim().slice(0, 80) : ''
+    if (r.type === 'text' && typeof r.html === 'string') {
+      const html = sanitizeNoteHtml(r.html).trim()
+      if (stripHtml(html)) out.push({ id: makeBlockId(), type: 'text', html })
+    } else if (r.type === 'formula' && typeof r.latex === 'string') {
+      const latex = r.latex.replace(/^\$+|\$+$/g, '').trim()
+      if (latex) out.push({ id: makeBlockId(), type: 'formula', latex, label })
+    } else if (r.type === 'diagram') {
+      const source = typeof r.mermaid === 'string' ? r.mermaid : typeof r.code === 'string' ? r.code : ''
+      const code = source.replace(/^```(?:mermaid)?\s*|\s*```$/gi, '').trim()
+      if (code) out.push({ id: makeBlockId(), type: 'diagram', code, label })
+    }
+  }
+  return out
 }
 
 export function serializeNoteBlocks(blocks: NoteBlock[]): string {
