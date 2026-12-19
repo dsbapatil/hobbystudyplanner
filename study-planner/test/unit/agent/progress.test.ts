@@ -1,23 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { runLevi as runAgent } from '../../../server/agent/levi'
-import type { AgentModelClient, ModelTurn } from '../../../server/agent/client'
-import { withGeminiRetry } from '../../../server/agent/client'
+import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
+import { withRetry } from '../../../server/harness'
 import { PROGRESS_KEYS, progressKeyForTool, progressPayload } from '../../../server/agent/progress'
 import { TOOLS } from '../../../server/agent/tools'
 import type { AgentProgress } from '../../../server/agent/types'
 import { resetIds, snap } from '../helpers'
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
-const toolTurn = (name: string, args: unknown = {}): ModelTurn => ({
-  text: '',
-  functionCalls: [{ id: 'c0', name, args }],
-  content: { role: 'model', parts: [{ functionCall: { name, args: args as any } }] }
-})
-const textTurn = (text: string): ModelTurn => ({ text, functionCalls: [], content: { role: 'model', parts: [{ text }] } })
-const mock = (turns: ModelTurn[]): AgentModelClient => {
-  let i = 0
-  return { generate: async () => turns[i++]! }
-}
+const toolTurn1 = (name: string, args: unknown = {}) => toolTurn({ name, args })
+const mock = (turns: Turn[]) => mockLlm(turns).client
 
 beforeEach(() => resetIds())
 
@@ -28,7 +20,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([toolTurn('get_progress'), textTurn('All good!')]),
+      client: mock([toolTurn1('get_progress'), textTurn('All good!')]),
       onProgress: (e) => events.push(e)
     })
     expect(events).toEqual([{ kind: 'thinking' }, { kind: 'tool', tool: 'get_progress' }, { kind: 'thinking' }])
@@ -40,7 +32,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([...Array.from({ length: 4 }, () => toolTurn('get_progress')), textTurn('Done!')]),
+      client: mock([...Array.from({ length: 4 }, () => toolTurn1('get_progress')), textTurn('Done!')]),
       onProgress: (e) => events.push(e)
     })
     expect(events.at(-1)).toEqual({ kind: 'finalizing' })
@@ -52,7 +44,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([toolTurn('get_progress'), textTurn('Fine.')]),
+      client: mock([toolTurn1('get_progress'), textTurn('Fine.')]),
       onProgress: () => {
         throw new Error('boom')
       }
@@ -61,10 +53,10 @@ describe('progress events', () => {
     expect(r.aiUnavailable).toBe(false)
   })
 
-  it('withGeminiRetry calls onRetry before each retry', async () => {
+  it('withRetry calls onRetry before each retry', async () => {
     let n = 0
     let retries = 0
-    await withGeminiRetry(
+    await withRetry(
       async () => {
         if (n++ < 1) throw Object.assign(new Error('503'), { status: 503 })
         return 'ok'

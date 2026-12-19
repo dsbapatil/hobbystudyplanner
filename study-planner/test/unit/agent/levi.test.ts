@@ -1,35 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { runLevi } from '../../../server/agent/levi'
-import type { AgentModelClient, ModelRequest, ModelTurn } from '../../../server/agent/client'
+import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { MAX_STEPS, PLANNING_THINKING_LEVEL } from '../../../server/agent/config'
 import { memoryStore } from '../../../server/harness'
 import { exam, item, resetIds, snap, TODAY } from '../helpers'
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
 const call = (name: string, args: unknown = {}) => ({ name, args })
-const toolTurn = (...calls: Array<{ name: string; args: unknown }>): ModelTurn => ({
-  text: '',
-  functionCalls: calls.map((c, i) => ({ id: `c${i}`, ...c })),
-  content: { role: 'model', parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args as any } })) }
-})
-const textTurn = (text: string): ModelTurn => ({ text, functionCalls: [], content: { role: 'model', parts: [{ text }] } })
 
-function mock(turns: Array<ModelTurn | Error>) {
-  const requests: ModelRequest[] = []
-  const client: AgentModelClient = {
-    async generate(req) {
-      requests.push(structuredClone(req))
-      const t = turns[requests.length - 1]
-      if (!t) throw new Error('mock ran out of turns')
-      if (t instanceof Error) throw t
-      return t
-    }
-  }
-  return { client, requests }
-}
+const mock = mockLlm
 
 const behind = () => snap({ exams: [exam({ examDate: '2026-12-19' })], items: [item({ kind: 'exam_prep', examId: 1, scheduledDate: '2026-12-11' })] })
-const run = (turns: Array<ModelTurn | Error>, extra: Partial<Parameters<typeof runLevi>[0]> = {}) => {
+const run = (turns: Array<Turn | Error>, extra: Partial<Parameters<typeof runLevi>[0]> = {}) => {
   const m = mock(turns)
   return runLevi({ message: 'x', snapshot: snap(), profile, client: m.client, ...extra }).then((r) => ({ r, ...m }))
 }
@@ -42,7 +24,7 @@ describe('runLevi', () => {
     expect(r.reply).toEqual({ replyText: 'Hi Sam!', intent: 'chat_only' })
     expect(r.steps).toBe(1)
     expect(JSON.stringify(requests[0]!.contents)).toContain('Reply language: English (en)')
-    expect(requests[0]!.functionDeclarations!.map((d) => d.name)).toContain('update_state')
+    expect(requests[0]!.tools.map((d) => d.name)).toContain('update_state')
   })
 
   it('takes intent and payload from the proposal tool', async () => {
@@ -71,7 +53,7 @@ describe('runLevi', () => {
   it('uses planning thinking after load_skill and on the final step only', async () => {
     const { requests } = await run([toolTurn(call('get_progress')), toolTurn(call('load_skill', { id: 'exam-planning' })), toolTurn(call('get_progress')), toolTurn(call('get_progress')), textTurn('ok')])
     expect(requests.map((q) => q.thinkingLevel)).toEqual([undefined, undefined, PLANNING_THINKING_LEVEL, undefined, PLANNING_THINKING_LEVEL])
-    expect(requests.map((q) => !!q.forbidToolCalls)).toEqual([false, false, false, false, true])
+    expect(requests.map((q) => !q.allowToolCalls)).toEqual([false, false, false, false, true])
   })
 
   it('falls back when the model keeps calling tools on the last step', async () => {
@@ -100,7 +82,7 @@ describe('runLevi', () => {
   })
 
   it('still shows the proposal when rate limited after it was made', async () => {
-    const limited = Object.assign(new Error('quota exceeded'), { name: 'GeminiError' })
+    const limited = Object.assign(new Error('quota exceeded'), { name: 'LlmError' })
     const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-15' }] })), limited], { snapshot: behind() })
     expect(r.aiUnavailable).toBe(false)
     expect(r.reply.intent).toBe('edit_plan')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHECKIN_SENTINEL, resolveCopilotInput } from '../../../server/agent/checkin'
 import { runLevi as runAgent } from '../../../server/agent/levi'
-import type { AgentModelClient, ModelRequest, ModelTurn } from '../../../server/agent/client'
+import type { LlmClient, LlmRequest } from '../../../server/harness'
 import { snap } from '../helpers'
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
@@ -18,13 +18,9 @@ describe('check-in', () => {
   })
 
   it('runs the loop with the sentinel and returns a chat_only reply', async () => {
-    const requests: ModelRequest[] = []
-    const turn: ModelTurn = {
-      text: 'Hi Sam! Ready for a light day?',
-      functionCalls: [],
-      content: { role: 'model', parts: [{ text: 'Hi Sam! Ready for a light day?' }] }
-    }
-    const client: AgentModelClient = {
+    const requests: LlmRequest[] = []
+    const turn = { role: 'model' as const, parts: [{ text: 'Hi Sam! Ready for a light day?' }] }
+    const client: LlmClient = {
       async generate(req) {
         requests.push(structuredClone(req))
         return turn

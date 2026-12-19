@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { StudentProfile } from '../../../shared/types/planner'
-import type { AgentModelClient, ModelRequest, ModelTurn } from '../../../server/agent/client'
+import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { runLevi } from '../../../server/agent/levi'
 import { buildContextText } from '../../../server/agent/context'
 import { executeTool } from '../../../server/agent/tools'
@@ -11,24 +11,7 @@ const profile: StudentProfile = { name: 'Sam', schoolYear: '3 havo', locale: 'en
 const run = (name: string, args: unknown, ctx: Partial<ToolContext> = {}) => executeTool(name, args, { snapshot: snap(), profile, ...ctx })
 
 const call = (name: string, args: unknown = {}) => ({ name, args })
-const toolTurn = (...calls: Array<{ name: string; args: unknown }>): ModelTurn => ({
-  text: '',
-  functionCalls: calls.map((c, i) => ({ id: `c${i}`, ...c })),
-  content: { role: 'model', parts: calls.map((c) => ({ functionCall: { name: c.name, args: c.args as any } })) }
-})
-const textTurn = (text: string): ModelTurn => ({ text, functionCalls: [], content: { role: 'model', parts: [{ text }] } })
-function mock(turns: ModelTurn[]) {
-  const requests: ModelRequest[] = []
-  const client: AgentModelClient = {
-    async generate(req) {
-      requests.push(structuredClone(req))
-      const t = turns[requests.length - 1]
-      if (!t) throw new Error('mock ran out of turns')
-      return t
-    }
-  }
-  return { client, requests }
-}
+const mock = mockLlm
 
 beforeEach(() => resetIds())
 
@@ -151,14 +134,14 @@ describe('schedule tool', () => {
 
   for (const [name, loop] of [['levi', runLevi]] as const) {
     describe(name, () => {
-      const yes = (turns: ModelTurn[], openProposal: OpenProposal | undefined = card) => {
+      const yes = (turns: Turn[], openProposal: OpenProposal | undefined = card) => {
         const m = mock(turns)
         return loop({ message: 'yes, do A', snapshot: snap(), profile, client: m.client, openProposal }).then((r) => ({ r, ...m }))
       }
 
       it('shows the card to the model and returns applyOption', async () => {
         const { r, requests } = await yes([toolTurn(call('schedule', { option_id: 'a' })), textTurn('Saving that now')])
-        const sent = JSON.stringify([requests[0]!.systemInstruction, requests[0]!.contents])
+        const sent = JSON.stringify([requests[0]!.system, requests[0]!.contents])
         expect(sent).toContain('option a (recommended)')
         expect(sent).toContain('Move Fractions to Thursday')
         expect(r.applyOption).toEqual({ id: 'a' })

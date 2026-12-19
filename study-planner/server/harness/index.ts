@@ -1,5 +1,8 @@
-export { createAgent, type AgentOptions, type SendInput, type SendResult } from './agent'
-export { geminiClient, RateLimitError, type LlmClient, type LlmRequest } from './llm'
+export { createAgent, type AgentEvent, type AgentOptions, type SendInput, type SendResult, type SendStatus, type ToolCallRecord } from './agent'
+export {
+  classifyLlmError, describeLlmError, geminiClient, isRetryableLlmError, LlmError, withRetry,
+  type GeminiOptions, type LlmClient, type LlmErrorCode, type LlmHooks, type LlmReply, type LlmRequest, type RetryOptions
+} from './llm'
 export { memoryStore, neonStore, type AgentStore, type SessionInfo } from './store'
 export type { Skill } from './skills'
 export { defineTool, type Tool } from './tools'

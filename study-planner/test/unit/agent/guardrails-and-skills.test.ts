@@ -7,7 +7,7 @@ import { APP_ONTOLOGY, buildOntologyText } from '../../../server/agent/ontology'
 import { AGENT_SKILLS } from '../../../server/agent/skills'
 import { buildSystemPrompt } from '../../../server/agent/prompts/system'
 import { executeTool } from '../../../server/agent/tools'
-import type { AgentModelClient, ModelTurn } from '../../../server/agent/client'
+import type { LlmClient, LlmRequest } from '../../../server/harness'
 import { exam, item, resetIds, snap, TODAY } from '../helpers'
 
 const profile: StudentProfile = {
@@ -139,10 +139,10 @@ describe('ontology and skills', () => {
 describe('runtime guardrails', () => {
   it('triggers crisis safety reply in EN and NL without calling the model', async () => {
     let called = false
-    const client: AgentModelClient = {
+    const client: LlmClient = {
       async generate() {
         called = true
-        return { text: '', functionCalls: [], content: { role: 'model', parts: [] } } satisfies ModelTurn
+        return { role: 'model', parts: [] }
       }
     }
 

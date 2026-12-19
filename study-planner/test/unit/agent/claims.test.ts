@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { claimsDone } from '../../../server/agent/claims'
 import { runLevi } from '../../../server/agent/levi'
 import { executeTool } from '../../../server/agent/tools'
-import type { AgentModelClient, ModelRequest, ModelTurn } from '../../../server/agent/client'
+import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { exam, item, snap } from '../helpers'
 
 describe('claimsDone', () => {
@@ -34,25 +34,14 @@ describe('claimsDone', () => {
 })
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
-const text = (t: string): ModelTurn => ({ text: t, functionCalls: [], content: { role: 'model', parts: [{ text: t }] } })
-const tool = (name: string, args: unknown): ModelTurn => ({ text: '', functionCalls: [{ id: 'c', name, args }], content: { role: 'model', parts: [{ functionCall: { name, args: args as Record<string, unknown> } }] } })
-function mock(turns: ModelTurn[]) {
-  const requests: ModelRequest[] = []
-  const client: AgentModelClient = {
-    async generate(req) {
-      requests.push(structuredClone(req))
-      const t = turns[requests.length - 1]
-      if (!t) throw new Error('mock ran out of turns')
-      return t
-    }
-  }
-  return { client, requests }
-}
+const text = textTurn
+const tool = (name: string, args: unknown) => toolTurn({ name, args })
+const mock = mockLlm
 const today = snap({ exams: [exam({ id: 1, examDate: '2026-12-22' })], items: [item({ id: 5, kind: 'exam_prep', examId: 1, scheduledDate: '2026-12-15' })] })
 const move = tool('propose', { changes: [{ op: 'update_item', item_id: 5, date: '2026-12-17' }] })
 
 describe('runLevi never tells the student it is already done', () => {
-  const run = (turns: ModelTurn[]) => runLevi({ message: 'move it to thursday', snapshot: today, profile, client: mock(turns).client })
+  const run = (turns: Turn[]) => runLevi({ message: 'move it to thursday', snapshot: today, profile, client: mock(turns).client })
 
   it('asks the model to rewrite the claim as an offer', async () => {
     const r = await run([move, text("I've moved it to Thursday!"), text('I can move it to Thursday. Tap Apply!')])

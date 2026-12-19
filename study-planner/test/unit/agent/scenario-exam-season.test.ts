@@ -7,7 +7,7 @@ import {
   paceClient,
   runScenario
 } from '../../../server/agent/evals/scenario-exam-season'
-import type { AgentModelClient } from '../../../server/agent/client'
+import type { LlmClient, LlmRequest } from '../../../server/harness'
 
 describe('exam season scenario harness (mock model)', () => {
   it('fixture has vacation overrides and rest days', () => {
@@ -29,21 +29,21 @@ describe('exam season scenario harness (mock model)', () => {
   it('paceClient retries on 429 with backoff and spaces calls', async () => {
     const sleeps: number[] = []
     let n = 0
-    const inner: AgentModelClient = {
+    const inner: LlmClient = {
       async generate() {
         if (++n < 3) throw new Error('429 RESOURCE_EXHAUSTED')
-        return { text: 'ok', functionCalls: [], content: { role: 'model', parts: [{ text: 'ok' }] } }
+        return { role: 'model', parts: [{ text: 'ok' }] }
       }
     }
     const c = paceClient(inner, { minGapMs: 5000, backoffMs: 60000, retries: 3, sleep: async (ms) => void sleeps.push(ms) })
-    const r = await c.generate({ model: 'm', systemInstruction: '', contents: [] })
-    expect(r.text).toBe('ok')
+    const r = await c.generate({ system: '', contents: [], tools: [], allowToolCalls: true })
+    expect(r.parts?.[0]?.text).toBe('ok')
     expect(sleeps.filter((s) => s === 60000)).toHaveLength(2)
   })
 
   it('paceClient gives up after the retry budget', async () => {
-    const inner: AgentModelClient = { generate: async () => { throw new Error('503 UNAVAILABLE') } }
+    const inner: LlmClient = { generate: async () => { throw new Error('503 UNAVAILABLE') } }
     const c = paceClient(inner, { minGapMs: 0, backoffMs: 1, retries: 3, sleep: async () => {} })
-    await expect(c.generate({ model: 'm', systemInstruction: '', contents: [] })).rejects.toThrow('503')
+    await expect(c.generate({ system: '', contents: [], tools: [], allowToolCalls: true })).rejects.toThrow('503')
   })
 })

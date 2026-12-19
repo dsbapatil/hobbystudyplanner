@@ -12,7 +12,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import type { Content } from '@google/genai'
-import type { AgentModelClient, ModelRequest, ModelTurn } from '../client'
+import type { LlmClient, LlmReply, LlmRequest } from '../../harness'
 import type { AgentResult } from '../types'
 import type { CalendarDayOverride, IsoDate, ScheduleSnapshot, StudentProfile, StudyItem } from '../../../shared/types/planner'
 import { addDays, dateRange, weekday } from '../../../shared/utils/dates'
@@ -285,20 +285,20 @@ export interface PaceOptions {
 
 const isRetryable = (err: unknown) => /\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(err instanceof Error ? err.message : String(err))
 
-export function paceClient(inner: AgentModelClient, opts: PaceOptions): AgentModelClient & { calls: () => number } {
+export function paceClient(inner: LlmClient, opts: PaceOptions): LlmClient & { calls: () => number } {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   let lastCall = 0
   let calls = 0
   return {
     calls: () => calls,
-    async generate(req: ModelRequest): Promise<ModelTurn> {
+    async generate(req: LlmRequest, hooks): Promise<LlmReply> {
       for (let attempt = 0; ; attempt++) {
         const wait = lastCall + opts.minGapMs - Date.now()
         if (wait > 0) await sleep(wait)
         lastCall = Date.now()
         calls++
         try {
-          return await inner.generate(req)
+          return await inner.generate(req, hooks)
         } catch (err) {
           if (attempt >= opts.retries || !isRetryable(err)) throw err
           opts.log?.(`  model busy (${err instanceof Error ? err.message.slice(0, 80) : err}); retry ${attempt + 1}/${opts.retries} in ${opts.backoffMs / 1000}s`)
@@ -524,18 +524,14 @@ export function evaluateScenario(run: ScenarioRun): Report {
 const MONTH_NUM: Record<string, string> = { January: '01' }
 
 /** Scripted fake Levi: asks questions, loads a skill in turn 1, and proposes add_exam when given topics. */
-export function createMockClient(): AgentModelClient & { requests: ModelRequest[] } {
-  const requests: ModelRequest[] = []
+export function createMockClient(): LlmClient & { requests: LlmRequest[] } {
+  const requests: LlmRequest[] = []
   let queuedFinal: { replyText: string; intent: string } | null = null
-  const call = (name: string, args: unknown): ModelTurn => ({
-    text: '',
-    functionCalls: [{ id: `c${requests.length}`, name, args }],
-    content: { role: 'model', parts: [{ functionCall: { name, args: args as Record<string, unknown> } }] }
+  const call = (name: string, args: unknown): LlmReply => ({
+    role: 'model',
+    parts: [{ functionCall: { id: `c${requests.length}`, name, args: args as Record<string, unknown> } }]
   })
-  const finalTurn = (o: { replyText: string; intent: string }): ModelTurn => {
-    const text = o.replyText
-    return { text, functionCalls: [], content: { role: 'model', parts: [{ text }] } }
-  }
+  const finalTurn = (o: { replyText: string; intent: string }): LlmReply => ({ role: 'model', parts: [{ text: o.replyText }] })
   const lastUserText = (contents: Content[]) => {
     for (let i = contents.length - 1; i >= 0; i--) {
       const c = contents[i]!
@@ -591,7 +587,7 @@ async function main() {
   }
   const mock = args.includes('--mock')
   const maxTurns = Number(valueOf('--max-turns') ?? 25)
-  let client: AgentModelClient
+  let client: LlmClient
   if (mock) {
     client = createMockClient()
   } else {
@@ -604,8 +600,8 @@ async function main() {
       console.error('GEMINI_API_KEY is not set (use --mock for an offline run)')
       process.exit(2)
     }
-    const { createGeminiClient } = await import('../client')
-    client = paceClient(createGeminiClient(), { minGapMs: 5_000, backoffMs: 60_000, retries: 3, log: console.log })
+    const { createLlm } = await import('../llm')
+    client = paceClient(createLlm(), { minGapMs: 5_000, backoffMs: 60_000, retries: 3, log: console.log })
   }
   const run = await runScenario({ client, maxTurns, log: console.log })
   const report = evaluateScenario(run)

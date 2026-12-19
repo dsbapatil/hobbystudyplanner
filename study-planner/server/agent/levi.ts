@@ -4,18 +4,17 @@
  */
 import type { Content } from '@google/genai'
 import type { Locale } from '../../shared/types/planner'
-import { createAgent, memoryStore, type AgentStore, type LlmClient, type Tool } from '../harness'
-import { emptyState } from '../harness/memory'
+import { createAgent, describeLlmError, memoryStore, type AgentStore, type LlmClient, type LlmReply, type Tool } from '../harness'
 import { LOAD_SKILL } from '../harness/skills'
 import { claimsApplied, claimsDone, claimsSaving, NOTHING_CHANGED, REWRITE_AS_OFFER, REWRITE_AS_SAVING, SAVING_NOW } from './claims'
-import { classifyGeminiError, createGeminiClient, describeGeminiError, type AgentModelClient } from './client'
-import { AGENT_MODEL, MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
+import { createLlm } from './llm'
+import { MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
 import { buildContextText } from './context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from './guardrails'
 import { buildSystemPrompt, PROMPT_VERSION } from './prompts/system'
 import type { Screen } from '../../shared/ui/components'
 import { AGENT_SKILLS, isCheckinMessage } from './skills'
-import { TOOLS, executeTool, type FunctionDeclarationLike } from './tools'
+import { TOOLS, executeTool } from './tools'
 import {
   agentReplySchema,
   type AgentProgress,
@@ -84,25 +83,15 @@ const MEMOIZABLE = new Set(['get_agenda', 'get_exams', 'get_progress', 'get_topi
 /** Tools of the harness itself that are not interesting in Levi's tool log. */
 const HIDDEN_TOOLS = new Set(['update_state', 'read_tool_result'])
 
-/** Puts the browser-held chat history into a throwaway in-memory session. */
-async function sessionFromHistory(history: AgentRunInput['history']) {
-  const store = memoryStore()
-  const profileId = 0
-  const { id } = await store.create(profileId)
-  const turns: Array<{ user: string; replies: string[] }> = []
-  for (const m of (history ?? []).slice(-MAX_HISTORY_MESSAGES)) {
-    const text = m.text.trim().slice(0, MAX_MESSAGE_CHARS)
-    if (!text) continue
-    if (m.role === 'user') turns.push({ user: text, replies: [] })
-    else turns.at(-1)?.replies.push(text)
-  }
-  for (const [index, t] of turns.entries()) {
-    const contents: Content[] = [{ role: 'user', parts: [{ text: t.user }] }]
-    if (t.replies.length) contents.push({ role: 'model', parts: t.replies.map((text) => ({ text })) })
-    await store.saveTurn(id, { index, userText: t.user, reply: t.replies.join('\n'), contents }, emptyState())
-  }
-  return { store, profileId, id }
+/** The chat history the caller holds, trimmed to what Levi should see. */
+function trimHistory(history: AgentRunInput['history']) {
+  return (history ?? [])
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((m) => ({ role: m.role, text: m.text.trim().slice(0, MAX_MESSAGE_CHARS) }))
 }
+
+const textOf = (c: Content) => (c.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim()
+const hasCalls = (c: Content) => (c.parts ?? []).some((p) => p.functionCall)
 
 export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const progress = (e: AgentProgress) => {
@@ -127,9 +116,9 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const message = inputCheck.sanitizedMessage
   const checkin = isCheckinMessage(message)
 
-  let client: AgentModelClient
+  let client: LlmClient
   try {
-    client = input.client ?? createGeminiClient()
+    client = input.client ?? createLlm()
   } catch (err) {
     base.warnings.push(`client: ${err instanceof Error ? err.message : String(err)}`)
     return fallback('unavailable')
@@ -151,10 +140,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   let screen: Screen | undefined
   let reportedIssue: ReportedIssue | undefined
   let callsThisStep = 0
-  let finishReason: string | undefined
-  let modelError: { error: unknown } | undefined
   const cache = new Map<string, ReturnType<typeof executeTool>>()
-  const ran: AgentResult['toolCalls'] = []
 
   // load_skill comes from the harness, so loaded skills stay active for the rest of the chat.
   const tools: Tool<any>[] = TOOLS.filter((t) => t.name !== LOAD_SKILL).map((t) => ({
@@ -163,11 +149,9 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     schema: t.schema,
     run: (args) => {
       if (++callsThisStep > MAX_CALLS_PER_STEP) return { ok: false, error: 'too_many_calls', message: 'Too many tool calls in one step' }
-      progress({ kind: 'tool', tool: t.name })
       const key = MEMOIZABLE.has(t.name) ? `${t.name}:${JSON.stringify(args)}` : undefined
       const outcome = (key && cache.get(key)) || executeTool(t.name, args, ctx)
       if (key && outcome.ok) cache.set(key, outcome)
-      ran.push({ name: t.name, args, ok: outcome.ok })
       if (outcome.memoryOp) {
         memoryOps.push(outcome.memoryOp)
       }
@@ -189,54 +173,32 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   }))
 
   const llm: LlmClient = {
-    async generate({ system, contents, tools: declarations, allowToolCalls, purpose, includeThoughts }) {
-      if (purpose === 'summary') {
-        return (await client.generate({ model: AGENT_MODEL, systemInstruction: system, contents })).content
-      }
+    async generate(request, hooks) {
+      if (request.purpose === 'summary') return client.generate(request, hooks)
       base.steps++
       callsThisStep = 0
-      const loaded = (contents.at(-1)?.parts ?? [])
+      const loaded = (request.contents.at(-1)?.parts ?? [])
         .map((p) => p.functionResponse)
         .filter((r) => r?.name === LOAD_SKILL && !r.response?.error)
-      for (const r of loaded) {
-        const id = (r!.response as { output: { loaded: string } }).output.loaded
-        if (!skillsUsed.includes(id)) skillsUsed.push(id)
-        progress({ kind: 'skill', id })
-      }
-      const planning = !allowToolCalls || loaded.length > 0
-      progress({ kind: allowToolCalls ? 'thinking' : 'finalizing' })
-      try {
-        const turn = await client.generate({
-          model: AGENT_MODEL,
-          systemInstruction: system,
-          contents,
-          functionDeclarations: declarations as FunctionDeclarationLike[],
-          includeThoughts,
-          ...(planning ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
-          ...(allowToolCalls ? {} : { forbidToolCalls: true })
-        }, { onRetry: () => progress({ kind: 'retry' }) })
-        finishReason = turn.finishReason
-        if (turn.functionCalls.length === 0 && (applyOption ? claimsApplied(turn.text) : claimsDone(turn.text))) {
-          base.warnings.push('guardrail: rewriting_done_claim')
-          try {
-            const rewritten = await client.generate({
-              model: AGENT_MODEL,
-              systemInstruction: system,
-              contents: [...contents, turn.content, { role: 'user', parts: [{ text: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }] }],
-              functionDeclarations: declarations as FunctionDeclarationLike[],
-              forbidToolCalls: true
-            })
-            const text = extractReplyText(rewritten.text)
-            if (text) return { role: 'model', parts: [{ text }] }
-          } catch {
-            /* compose() replaces the text if it still claims something was done */
-          }
+      const planning = !request.allowToolCalls || loaded.length > 0
+      const reply: LlmReply = await client.generate(planning ? { ...request, thinkingLevel: PLANNING_THINKING_LEVEL } : request, hooks)
+      const text = textOf(reply)
+      if (!hasCalls(reply) && (applyOption ? claimsApplied(text) : claimsDone(text))) {
+        base.warnings.push('guardrail: rewriting_done_claim')
+        try {
+          const rewritten = await client.generate({
+            system: request.system,
+            contents: [...request.contents, reply, { role: 'user', parts: [{ text: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }] }],
+            tools: request.tools,
+            allowToolCalls: false
+          })
+          const fixed = extractReplyText(textOf(rewritten))
+          if (fixed) return { role: 'model', parts: [{ text: fixed }] }
+        } catch {
+          /* compose() replaces the text if it still claims something was done */
         }
-        return turn.content
-      } catch (error) {
-        modelError = { error }
-        throw error
       }
+      return reply
     }
   }
 
@@ -298,7 +260,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     }
   }
 
-  const session = input.session ?? (await sessionFromHistory(input.history))
+  const session = input.session ?? { store: memoryStore(), profileId: 0, id: undefined }
   const agent = createAgent({
     llm,
     store: session.store,
@@ -313,43 +275,40 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   })
 
   let composed: LeviResult | undefined
-  let sessionId = session.id
-  try {
-    const sent = await agent.send({
-      message,
-      profileId: session.profileId,
-      sessionId: session.id,
-      debug: input.debug,
-      // For a check-in this adds the check-in instructions to this turn only; they are not stored.
-      context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories),
-      ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
-      finalize: (text) => {
-        composed = compose(text)
-        return composed.reply.replyText
-      }
-    })
-    sessionId = sent.sessionId
-    base.toolCalls = sent.toolCalls
-      .filter((c) => !HIDDEN_TOOLS.has(c.name))
-      .map((c) => ({ name: c.name, args: c.args, ok: !c.response.error && (c.response.output as { ok?: boolean } | null)?.ok !== false }))
-  } catch (err) {
-    if (!modelError) throw err // a database problem is not "Gemini is down"
-    base.warnings.push(describeGeminiError(modelError.error))
+  const sent = await agent.send({
+    message,
+    profileId: session.profileId,
+    sessionId: session.id,
+    // A stored session already holds the chat; the caller's history only matters without one.
+    ...(input.session ? {} : { history: trimHistory(input.history) }),
+    debug: input.debug,
+    onEvent: progress,
+    // For a check-in this adds the check-in instructions to this turn only; they are not stored.
+    context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories),
+    ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
+    finalize: (text) => {
+      composed = compose(text)
+      return composed.reply.replyText
+    }
+  })
+  const sessionId = sent.sessionId
+  base.toolCalls = sent.toolCalls.filter((c) => !HIDDEN_TOOLS.has(c.name)).map((c) => ({ name: c.name, args: c.args, ok: c.ok }))
+  if (sent.status === 'busy' || sent.status === 'unavailable') {
+    base.warnings.push(describeLlmError(sent.error))
     // If a valid proposal was already made, only the closing sentence is missing: show the proposal.
     if (!applyOption && (!proposal || validateProposalGuardrails(proposal, ctx.snapshot, ctx.profile).length > 0)) {
-      return fallback(classifyGeminiError(modelError.error).code === 'rate_limited' ? 'busy' : 'unavailable')
+      return fallback(sent.status)
     }
-    base.toolCalls = ran
     composed = compose('')
   }
 
   return {
     ...composed!,
     toolCalls: base.toolCalls,
-    skillsUsed,
+    skillsUsed: [...skillsUsed, ...sent.skillsUsed.filter((id) => !skillsUsed.includes(id))],
     sessionId: input.session ? sessionId : undefined,
     ...(memoryOps.length ? { memoryOps } : {}),
     ...(reportedIssue ? { reportedIssue } : {}),
-    ...(finishReason ? { finishReason } : {})
+    ...(sent.finishReason ? { finishReason: sent.finishReason } : {})
   }
 }

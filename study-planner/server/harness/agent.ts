@@ -1,10 +1,10 @@
 import type { Content, Part } from '@google/genai'
 import { buildHistory, defaultCompression, type CompressionOptions } from './compression'
-import type { LlmClient } from './llm'
-import { UPDATE_STATE, updateStateTool, type SessionState } from './memory'
+import { classifyLlmError, type LlmClient, type LlmError, type LlmReply, type LlmRequest } from './llm'
+import { UPDATE_STATE, emptyState, updateStateTool, type SessionState } from './memory'
 import { READ_TOOL_RESULT, pageResult, readToolResultTool } from './paging'
 import { LOAD_SKILL, activateSkill, loadSkillTool, renderSkills, type Skill } from './skills'
-import type { AgentStore } from './store'
+import { memoryStore, type AgentStore } from './store'
 import { runTool, toDeclaration, type AnyTool } from './tools'
 import { WORKSPACE_TOOLS, workspaceTools, type WorkspaceOptions } from './workspace'
 import { z } from 'zod'
@@ -57,14 +57,50 @@ export interface SendInput {
   storeAs?: string
   /** Turns the model's text into what the user will see; that is what gets stored as the reply. */
   finalize?: (text: string) => string
+  /** Earlier chat held by the caller. Used only when there is no `sessionId`: it seeds a throwaway in-memory session. */
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>
+  /** Progress signals for a UI. Never carries model text or tool arguments. Errors thrown by it are ignored. */
+  onEvent?: (e: AgentEvent) => void
+  /** Called after every tool call (built-in tools included) with the output the model gets. */
+  onToolResult?: (call: ToolCallRecord) => void
   /** Store every model request, response (with thinking), tool call and tool result for this message. */
   debug?: boolean
+}
+
+export type AgentEvent =
+  | { kind: 'thinking' }
+  | { kind: 'tool'; tool: string }
+  | { kind: 'skill'; id: string }
+  | { kind: 'retry' }
+  | { kind: 'finalizing' }
+
+/**
+ * ok: the model answered. busy: rate limited. unavailable: any other model failure (nothing is saved then).
+ * empty: the model answered with no text (the turn is saved). The caller picks the words the user sees.
+ */
+export type SendStatus = 'ok' | 'busy' | 'unavailable' | 'empty'
+
+export interface ToolCallRecord {
+  name: string
+  args: unknown
+  /** false when the tool failed or its output says `ok: false`. */
+  ok: boolean
+  response: Record<string, unknown>
 }
 
 export interface SendResult {
   sessionId: string
   text: string
-  toolCalls: Array<{ name: string; args: unknown; response: Record<string, unknown> }>
+  status: SendStatus
+  /** The model failure, when status is busy or unavailable. */
+  error?: LlmError
+  /** Model calls made for the conversation (summaries and structured answers excluded). */
+  steps: number
+  toolCalls: ToolCallRecord[]
+  /** Skills loaded by the model during this message. */
+  skillsUsed: string[]
+  /** Why the last model call stopped, when the provider says. */
+  finishReason?: string
   /** The structured answer, when `schema` was given and the model produced valid JSON. */
   data?: unknown
   /** Why there is no `data` although `schema` was given. The text answer and the saved turn are still fine. */
@@ -81,17 +117,69 @@ export function createAgent({
   if (clash) throw new Error(`"${clash.name}" is a built-in tool name`)
 
   async function send(input: SendInput): Promise<SendResult> {
+    const emit = (e: AgentEvent) => {
+      try {
+        input.onEvent?.(e)
+      } catch {
+        /* progress is best-effort */
+      }
+    }
+    const toolCalls: ToolCallRecord[] = []
+    const skillsUsed: string[] = []
+    let steps = 0
+    let finishReason: string | undefined
+    let failure: LlmError | undefined
+    let sessionId = ''
+    // Every model call goes through here, so a model failure can be told apart from a database or tool failure.
+    const model: LlmClient = {
+      async generate(request: LlmRequest): Promise<LlmReply> {
+        try {
+          return await llm.generate(request, { onRetry: () => emit({ kind: 'retry' }) })
+        } catch (err) {
+          failure = classifyLlmError(err)
+          throw new ModelFailure()
+        }
+      }
+    }
+    try {
+      const result = await converse(input, model, emit, toolCalls, skillsUsed, (id) => (sessionId = id), () => ++steps, (r) => (finishReason = r))
+      return { ...result, steps, ...(finishReason ? { finishReason } : {}) }
+    } catch (err) {
+      if (!(err instanceof ModelFailure) || !failure) throw err
+      return {
+        sessionId, text: '', status: failure.code === 'rate_limited' ? 'busy' : 'unavailable', error: failure,
+        steps, toolCalls, skillsUsed, ...(finishReason ? { finishReason } : {})
+      }
+    }
+  }
+
+  async function converse(
+    input: SendInput,
+    llm: LlmClient,
+    emit: (e: AgentEvent) => void,
+    toolCalls: ToolCallRecord[],
+    skillsUsed: string[],
+    setSessionId: (id: string) => void,
+    countStep: () => number,
+    setFinish: (reason: string | undefined) => void
+  ): Promise<Omit<SendResult, 'steps'>> {
     const { message, profileId, context } = input
     const attachments = input.attachments ?? []
     if (attachments.reduce((n, a) => n + a.data.length, 0) > MAX_ATTACHMENT_CHARS) throw new Error('The attached files are too large (limit about 10 MB).')
-    const session = (input.sessionId ? await store.load(input.sessionId, profileId) : null) ?? (await store.create(profileId))
+    // Chat history held by the caller goes into a throwaway in-memory session; nothing reaches the real store.
+    const throwaway = !input.sessionId && input.history?.length ? memoryStore() : null
+    const db = throwaway ?? store
+    const session = throwaway
+      ? await seedHistory(throwaway, input.history!, profileId)
+      : (input.sessionId ? await db.load(input.sessionId, profileId) : null) ?? (await db.create(profileId))
+    setSessionId(session.id)
 
     const state = session.state
     for (const id of input.activateSkills ?? []) activateSkill(state, id, maxActiveSkills)
 
     const history = await buildHistory(session.turns, state, llm, { ...defaultCompression, ...compression })
     const paged: Record<string, string> = {}
-    const findResult = async (key: string) => paged[key] ?? history.removed.get(key) ?? (await store.toolResult(session.id, key))
+    const findResult = async (key: string) => paged[key] ?? history.removed.get(key) ?? (await db.toolResult(session.id, key))
 
     const allTools: AnyTool[] = [
       ...tools,
@@ -102,11 +190,10 @@ export function createAgent({
     ]
     const declarations = allTools.map(toDeclaration)
     const steps: Content[] = []
-    const toolCalls: SendResult['toolCalls'] = []
     const log = async (step: number, kind: 'request' | 'response' | 'tool' | 'error', data: unknown) => {
       if (!input.debug) return
       try {
-        await store.log(session.id, { turn: session.nextTurn, step, kind, data })
+        await db.log(session.id, { turn: session.nextTurn, step, kind, data })
       } catch (err) {
         console.warn('[harness] debug log failed:', err instanceof Error ? err.message : err)
       }
@@ -114,6 +201,8 @@ export function createAgent({
 
     for (let step = 1; step <= maxSteps; step++) {
       const isLast = step === maxSteps
+      countStep()
+      emit({ kind: isLast ? 'finalizing' : 'thinking' })
       // Runtime state is rebuilt for every call and never stored in the history.
       const user: Content = {
         role: 'user',
@@ -137,6 +226,7 @@ export function createAgent({
         throw err
       })
       await log(step, 'response', { ms: Date.now() - started, parts: reply.parts })
+      setFinish(reply.finishReason)
       steps.push(reply)
 
       const calls = (reply.parts ?? []).flatMap((p) => (p.functionCall ? [p.functionCall] : []))
@@ -150,9 +240,16 @@ export function createAgent({
         const userText = [input.storeAs ?? message, ...notes].join('\n')
         const contents = forReplay([{ role: 'user', parts: [{ text: userText }] }, ...steps])
         const shown = input.finalize ? input.finalize(text) : text
-        await store.saveTurn(session.id, { index: session.nextTurn, userText, reply: shown, contents, toolResults: paged }, state)
-        const result: SendResult = { sessionId: session.id, text, toolCalls }
-        if (input.schema) Object.assign(result, await structuredAnswer(input.schema, [...history.contents, user, ...steps], instructions, llm, log))
+        await db.saveTurn(session.id, { index: session.nextTurn, userText, reply: shown, contents, toolResults: paged }, state)
+        const result: Omit<SendResult, 'steps'> = { sessionId: session.id, text, status: text ? 'ok' : 'empty', toolCalls, skillsUsed }
+        if (input.schema) {
+          try {
+            Object.assign(result, await structuredAnswer(input.schema, [...history.contents, user, ...steps], instructions, llm, log))
+          } catch (err) {
+            if (!(err instanceof ModelFailure)) throw err
+            result.dataError = 'The model could not be reached for the structured answer.' // the turn is already saved
+          }
+        }
         return result
       }
 
@@ -160,8 +257,18 @@ export function createAgent({
       const responses: Part[] = []
       for (const call of calls) {
         const name = call.name ?? ''
+        if (name !== UPDATE_STATE && name !== READ_TOOL_RESULT && name !== LOAD_SKILL) emit({ kind: 'tool', tool: name })
         const response = await runTool(allTools, name, call.args)
-        toolCalls.push({ name, args: call.args, response })
+        const record: ToolCallRecord = { name, args: call.args, ok: !response.error && (response.output as { ok?: unknown } | null)?.ok !== false, response }
+        toolCalls.push(record)
+        if (name === LOAD_SKILL && !response.error) {
+          const id = (response.output as { loaded?: string } | null)?.loaded
+          if (id) {
+            if (!skillsUsed.includes(id)) skillsUsed.push(id)
+            emit({ kind: 'skill', id })
+          }
+        }
+        input.onToolResult?.(record)
         await log(step, 'tool', { name, args: call.args, response })
         const key = `t${session.nextTurn}.s${step}.${responses.length + 1}`
         const json = JSON.stringify(response)
@@ -175,6 +282,27 @@ export function createAgent({
   }
 
   return { send }
+}
+
+/** Thrown by the model wrapper in `send` once the failure is recorded. Never leaves the harness. */
+class ModelFailure extends Error {}
+
+/** Puts the caller's chat history into a fresh in-memory session. */
+async function seedHistory(store: AgentStore, history: NonNullable<SendInput['history']>, profileId: number) {
+  const session = await store.create(profileId)
+  const turns: Array<{ user: string; replies: string[] }> = []
+  for (const m of history) {
+    const text = m.text.trim()
+    if (!text) continue
+    if (m.role === 'user') turns.push({ user: text, replies: [] })
+    else turns.at(-1)?.replies.push(text)
+  }
+  for (const [index, t] of turns.entries()) {
+    const contents: Content[] = [{ role: 'user', parts: [{ text: t.user }] }]
+    if (t.replies.length) contents.push({ role: 'model', parts: t.replies.map((text) => ({ text })) })
+    await store.saveTurn(session.id, { index, userText: t.user, reply: t.replies.join('\n'), contents }, emptyState())
+  }
+  return (await store.load(session.id, profileId))!
 }
 
 /** One extra model call, after the answer is saved: the same answer again, as JSON in the requested shape. */

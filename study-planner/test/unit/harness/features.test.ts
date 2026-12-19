@@ -144,3 +144,42 @@ describe('sessions', () => {
     expect(await store.list(1)).toEqual([])
   })
 })
+
+describe('pass 1: status, events, history, onToolResult', () => {
+  const reply = (text: string) => ({ role: 'model' as const, parts: [{ text }] })
+
+  it('returns busy / unavailable instead of throwing, and saves nothing', async () => {
+    const store = memoryStore()
+    const mk = (err: Error) => createAgent({ llm: { generate: async () => { throw err } }, store, instructions: 'x' })
+    const busy = await mk(Object.assign(new Error('quota'), { status: 429 })).send({ message: 'hi', profileId: 1 })
+    const down = await mk(new Error('boom')).send({ message: 'hi', profileId: 1 })
+    expect([busy.status, down.status]).toEqual(['busy', 'unavailable'])
+    expect(busy.error?.code).toBe('rate_limited')
+    expect(await store.list(1)).toEqual([])
+  })
+
+  it('emits events, reports tool results and seeds history without storing it', async () => {
+    const turns = [
+      { role: 'model' as const, parts: [{ functionCall: { name: 'ping', args: {} } }] },
+      reply('done')
+    ]
+    const seen: unknown[] = []
+    const events: string[] = []
+    const store = memoryStore()
+    const contentsSeen: string[] = []
+    const ping = defineTool({ name: 'ping', description: 'p', schema: z.object({}), run: () => ({ ok: true }) })
+    const agent = createAgent({
+      llm: { generate: async (r) => { contentsSeen.push(JSON.stringify(r.contents)); return turns.shift()! } },
+      store, instructions: 'x', tools: [ping]
+    })
+    const r = await agent.send({
+      message: 'hi', profileId: 1, history: [{ role: 'user', text: 'earlier' }, { role: 'assistant', text: 'reply' }],
+      onEvent: (e) => events.push(e.kind), onToolResult: (c) => seen.push([c.name, c.ok])
+    })
+    expect(r.status).toBe('ok')
+    expect(events).toEqual(['thinking', 'tool', 'thinking'])
+    expect(seen).toEqual([['ping', true]])
+    expect(contentsSeen[0]).toContain('earlier')
+    expect(await store.list(1)).toEqual([])
+  })
+})

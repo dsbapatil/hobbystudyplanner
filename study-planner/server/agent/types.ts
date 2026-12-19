@@ -128,7 +128,7 @@ export interface AgentRunInput {
   profile: StudentProfile
   /** Optional preloaded memories; when omitted and a session profileId is given, Levi loads them itself. */
   memories?: StudentMemory[]
-  client?: import('./client').AgentModelClient
+  client?: import('../harness').LlmClient
   /** The options card on the student's screen, if any. */
   openProposal?: OpenProposal
   /** Optional progress callback (SSE). Errors thrown by it are swallowed. */

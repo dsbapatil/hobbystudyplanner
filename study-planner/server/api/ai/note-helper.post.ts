@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
 import { noteBlocksFromAi } from '#shared/utils/notes'
-import { classifyGeminiError, withGeminiRetry } from '../../agent/client'
+import { classifyLlmError, withRetry } from '../../harness'
 import { AGENT_MODEL, MODEL_TIMEOUT_MS } from '../../agent/config'
 
 const bodySchema = z
@@ -90,7 +90,7 @@ export default defineApiHandler(async (event) => {
 
   const ai = new GoogleGenAI({ apiKey: geminiApiKey })
   try {
-    const res = await withGeminiRetry(() => ai.models.generateContent({
+    const res = await withRetry(() => ai.models.generateContent({
       model: AGENT_MODEL,
       contents: buildPrompt(b),
       config: {
@@ -110,7 +110,7 @@ export default defineApiHandler(async (event) => {
       ...(blocks.length ? { blocks } : {})
     })
   } catch (err) {
-    const e = classifyGeminiError(err)
+    const e = classifyLlmError(err)
     console.warn(`[note-helper] gemini failed: ${e.code}`)
     void logError(
       { source: 'ai_note_helper', route: '/api/ai/note-helper', method: 'POST', status: e.status ?? null, code: e.code, message: e.message, detail: { mode: b.mode, model: AGENT_MODEL }, profileId },

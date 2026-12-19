@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { StudentProfile } from '#shared/types/planner'
 import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
-import { createGeminiClient } from '../../agent/client'
+import { createLlm } from '../../agent/llm'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
 import { resolveCopilotInput } from '../../agent/checkin'
 import { runLevi, type LeviResult } from '../../agent/levi'
@@ -86,7 +86,7 @@ async function runCopilot(
     snapshot,
     profile: profile ?? FALLBACK_PROFILE,
     memories,
-    client: geminiApiKey ? createGeminiClient(geminiApiKey) : undefined,
+    client: geminiApiKey ? createLlm(geminiApiKey) : undefined,
     openProposal: isCheckin ? undefined : b.openProposal,
     onProgress
   }
