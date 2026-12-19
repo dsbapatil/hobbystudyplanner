@@ -18,6 +18,8 @@ export interface LlmRequest {
   purpose?: 'summary'
   /** Ask the model to return its thinking as well (for debug logs). */
   includeThoughts?: boolean
+  /** JSON Schema the answer must follow. The reply is then JSON text and tools are not offered. */
+  responseSchema?: Record<string, unknown>
 }
 
 /** The only thing the agent needs from a model. Implement this to use another provider or a mock. */
@@ -38,14 +40,15 @@ export function geminiClient({ apiKey, model = 'gemini-3.5-flash-lite', thinking
   // The SDK retries 429 / 5xx with backoff by itself.
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 3 } } })
   return {
-    async generate({ system, contents, tools, allowToolCalls, includeThoughts }) {
+    async generate({ system, contents, tools, allowToolCalls, includeThoughts, responseSchema }) {
       const response = await ai.models.generateContent({
         model,
         contents,
         config: {
           systemInstruction: system,
           ...(thinkingLevel || includeThoughts ? { thinkingConfig: { thinkingLevel, includeThoughts } } : {}),
-          ...(tools.length
+          ...(responseSchema ? { responseMimeType: 'application/json', responseJsonSchema: responseSchema } : {}),
+          ...(tools.length && !responseSchema
             ? {
                 tools: [{ functionDeclarations: tools }],
                 toolConfig: { functionCallingConfig: { mode: allowToolCalls ? FunctionCallingConfigMode.AUTO : FunctionCallingConfigMode.NONE } }

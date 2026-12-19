@@ -6,6 +6,8 @@ import { READ_TOOL_RESULT, pageResult, readToolResultTool } from './paging'
 import { LOAD_SKILL, activateSkill, loadSkillTool, renderSkills, type Skill } from './skills'
 import type { AgentStore } from './store'
 import { runTool, toDeclaration, type AnyTool } from './tools'
+import { WORKSPACE_TOOLS, workspaceTools, type WorkspaceOptions } from './workspace'
+import { z } from 'zod'
 
 export interface AgentOptions {
   llm: LlmClient
@@ -22,10 +24,28 @@ export interface AgentOptions {
   /** Tool results longer than this many characters are paged. */
   pageChars?: number
   compression?: Partial<CompressionOptions>
+  /** Files and scripts for the agent. On by default (./agent-workspace, ./agent-scripts); false turns it off. */
+  workspace?: WorkspaceOptions | false
 }
+
+/** A file the user sends along with a message. Only the model call sees it; the history keeps just its name. */
+export interface Attachment {
+  mimeType: string
+  /** Base64. */
+  data: string
+  name?: string
+}
+
+const MAX_ATTACHMENT_CHARS = 14_000_000 // about 10 MB of file, as base64
+
+/** What the answer must look like: a zod schema, or a JSON Schema object (for example one sent by an API client). */
+export type OutputSchema = z.ZodType | Record<string, unknown>
 
 export interface SendInput {
   message: string
+  attachments?: Attachment[]
+  /** Ask for the final answer as JSON in this shape. It comes back as `data`. */
+  schema?: OutputSchema
   profileId: number
   /** Omit to start a new session. An unknown id, or one of another profile, also starts a new one. */
   sessionId?: string
@@ -45,18 +65,25 @@ export interface SendResult {
   sessionId: string
   text: string
   toolCalls: Array<{ name: string; args: unknown; response: Record<string, unknown> }>
+  /** The structured answer, when `schema` was given and the model produced valid JSON. */
+  data?: unknown
+  /** Why there is no `data` although `schema` was given. The text answer and the saved turn are still fine. */
+  dataError?: string
 }
 
 export function createAgent({
   llm, store, instructions, tools = [], skills = [],
-  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression
+  showSkillCatalog = true, maxActiveSkills = 2, maxSteps = 8, pageChars = 8_000, compression, workspace
 }: AgentOptions) {
-  const reserved = [UPDATE_STATE, READ_TOOL_RESULT, ...(skills.length ? [LOAD_SKILL] : [])]
+  const files = workspace === false ? [] : workspaceTools(workspace)
+  const reserved = [UPDATE_STATE, READ_TOOL_RESULT, ...(skills.length ? [LOAD_SKILL] : []), ...(files.length ? WORKSPACE_TOOLS : [])]
   const clash = tools.find((t) => reserved.includes(t.name))
   if (clash) throw new Error(`"${clash.name}" is a built-in tool name`)
 
   async function send(input: SendInput): Promise<SendResult> {
     const { message, profileId, context } = input
+    const attachments = input.attachments ?? []
+    if (attachments.reduce((n, a) => n + a.data.length, 0) > MAX_ATTACHMENT_CHARS) throw new Error('The attached files are too large (limit about 10 MB).')
     const session = (input.sessionId ? await store.load(input.sessionId, profileId) : null) ?? (await store.create(profileId))
 
     const state = session.state
@@ -68,6 +95,7 @@ export function createAgent({
 
     const allTools: AnyTool[] = [
       ...tools,
+      ...files,
       updateStateTool(state),
       readToolResultTool(pageChars, findResult),
       ...(skills.length ? [loadSkillTool([...skills], state, maxActiveSkills)] : [])
@@ -87,7 +115,14 @@ export function createAgent({
     for (let step = 1; step <= maxSteps; step++) {
       const isLast = step === maxSteps
       // Runtime state is rebuilt for every call and never stored in the history.
-      const user: Content = { role: 'user', parts: [{ text: renderRuntime(state, skills, showSkillCatalog, context, isLast) }, { text: message }] }
+      const user: Content = {
+        role: 'user',
+        parts: [
+          { text: renderRuntime(state, skills, showSkillCatalog, context, isLast) },
+          { text: message },
+          ...attachments.map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }))
+        ]
+      }
       const request = {
         system: instructions,
         contents: [...history.contents, user, ...steps],
@@ -110,11 +145,15 @@ export function createAgent({
       if (calls.length === 0 || isLast) {
         const text = textOf(reply)
         steps[steps.length - 1] = withoutCalls(reply)
-        const userText = input.storeAs ?? message
+        // Files are not kept in the history (they would fill the database): only a note that they were there.
+        const notes = attachments.map((a) => `[attached: ${a.name ?? a.mimeType}]`)
+        const userText = [input.storeAs ?? message, ...notes].join('\n')
         const contents = forReplay([{ role: 'user', parts: [{ text: userText }] }, ...steps])
         const shown = input.finalize ? input.finalize(text) : text
         await store.saveTurn(session.id, { index: session.nextTurn, userText, reply: shown, contents, toolResults: paged }, state)
-        return { sessionId: session.id, text, toolCalls }
+        const result: SendResult = { sessionId: session.id, text, toolCalls }
+        if (input.schema) Object.assign(result, await structuredAnswer(input.schema, [...history.contents, user, ...steps], instructions, llm, log))
+        return result
       }
 
       // One by one: tools may depend on each other or touch the same state.
@@ -136,6 +175,38 @@ export function createAgent({
   }
 
   return { send }
+}
+
+/** One extra model call, after the answer is saved: the same answer again, as JSON in the requested shape. */
+async function structuredAnswer(
+  schema: OutputSchema,
+  contents: Content[],
+  system: string,
+  llm: LlmClient,
+  log: (step: number, kind: 'request' | 'response' | 'tool' | 'error', data: unknown) => Promise<void>
+): Promise<Pick<SendResult, 'data' | 'dataError'>> {
+  const zodSchema = schema instanceof z.ZodType ? schema : null
+  const json = zodSchema ? (z.toJSONSchema(zodSchema, { target: 'draft-7', io: 'output' }) as Record<string, unknown>) : { ...schema }
+  delete json.$schema
+  let ask = 'Now give your final answer as JSON that follows the required format. Use only what you already found out in this conversation.'
+  let error = ''
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const request = { system, contents: [...contents, { role: 'user', parts: [{ text: ask }] }], tools: [], allowToolCalls: false, responseSchema: json }
+    await log(100 + attempt, 'request', request)
+    const reply = await llm.generate(request)
+    await log(100 + attempt, 'response', { parts: reply.parts })
+    try {
+      const value: unknown = JSON.parse(textOf(reply))
+      if (!zodSchema) return { data: value }
+      const parsed = zodSchema.safeParse(value)
+      if (parsed.success) return { data: parsed.data }
+      error = z.prettifyError(parsed.error)
+    } catch {
+      error = 'The model did not return valid JSON.'
+    }
+    ask = `Your JSON was not accepted: ${error}\nGive the whole answer again as corrected JSON.`
+  }
+  return { dataError: error }
 }
 
 function renderRuntime(state: SessionState, skills: readonly Skill[], showCatalog: boolean, context: string | undefined, isLast: boolean): string {

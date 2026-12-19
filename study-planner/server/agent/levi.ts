@@ -305,6 +305,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     instructions: `${buildSystemPrompt()}\n\n${MEMORY_NOTE}`,
     tools,
     skills: AGENT_SKILLS,
+    workspace: false, // a kids' chat has no use for files or scripts
     showSkillCatalog: false, // the system prompt already lists them
     maxSteps: MAX_STEPS,
     // Levi's chats are short: a tight history keeps the cost per message down.

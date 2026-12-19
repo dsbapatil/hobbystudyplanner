@@ -23,3 +23,6 @@ logs
 .env.*
 !.env.example
 .neon
+
+# Harness default folder for agent files
+agent-workspace

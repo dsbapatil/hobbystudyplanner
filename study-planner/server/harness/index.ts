@@ -3,3 +3,5 @@ export { geminiClient, RateLimitError, type LlmClient, type LlmRequest } from '.
 export { memoryStore, neonStore, type AgentStore, type SessionInfo } from './store'
 export type { Skill } from './skills'
 export { defineTool, type Tool } from './tools'
+export { workspaceTools, type WorkspaceOptions } from './workspace'
+export type { Attachment } from './agent'
