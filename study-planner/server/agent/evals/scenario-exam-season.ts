@@ -312,7 +312,7 @@ export function paceClient(inner: LlmClient, opts: PaceOptions): LlmClient & { c
 // ---------- Scenario runner ----------
 
 export interface ScenarioOptions {
-  client: AgentModelClient
+  client: LlmClient
   maxTurns?: number
   log?: (msg: string) => void
 }

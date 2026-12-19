@@ -14,10 +14,16 @@ export interface LlmRequest {
   responseSchema?: Record<string, unknown>
   /** Overrides the client's default thinking level for this call. */
   thinkingLevel?: ThinkingLevel
+  temperature?: number
 }
 
 /** The model's message as-is (keeps Gemini thought signatures), plus why it stopped when the provider says. */
 export type LlmReply = Content & { finishReason?: string }
+
+/** The answer text of a reply, without the model's thinking. */
+export function replyText(reply: Content): string {
+  return (reply.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim()
+}
 
 /** Side-channel hooks, kept out of the request so requests stay plain data. */
 export interface LlmHooks {
@@ -148,15 +154,16 @@ export function geminiClient({ apiKey, model = 'gemini-3.5-flash-lite', thinking
   if (!apiKey) throw new Error('Gemini API key is missing')
   const ai = new GoogleGenAI({ apiKey })
   return {
-    async generate({ system, contents, tools, allowToolCalls, includeThoughts, responseSchema, thinkingLevel: level }, hooks) {
+    async generate({ system, contents, tools, allowToolCalls, includeThoughts, responseSchema, thinkingLevel: level, temperature }, hooks) {
       const thinking = level ?? thinkingLevel
       const response = await withRetry(
         () => ai.models.generateContent({
           model,
           contents,
           config: {
-            systemInstruction: system,
+            ...(system ? { systemInstruction: system } : {}),
             abortSignal: AbortSignal.timeout(timeoutMs),
+            ...(temperature !== undefined ? { temperature } : {}),
             ...(thinking || includeThoughts ? { thinkingConfig: { thinkingLevel: thinking, includeThoughts } } : {}),
             ...(responseSchema ? { responseMimeType: 'application/json', responseJsonSchema: responseSchema } : {}),
             ...(tools.length && !responseSchema

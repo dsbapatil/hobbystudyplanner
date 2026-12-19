@@ -102,7 +102,7 @@ export function workspaceTools(options: WorkspaceOptions = {}): AnyTool[] {
       args: z.array(z.string().max(2000)).max(20).default([])
     }),
     run: async ({ name, args }) => {
-      const available = await readdir(scriptsRoot).then((f) => f.filter((x) => extname(x) in RUNNERS).sort(), () => [])
+      const available = await readdir(scriptsRoot).then((f) => f.filter((x) => extname(x) in RUNNERS).sort(), () => [] as string[])
       if (!name) return { scripts: available }
       if (!available.includes(name)) return { error: `No script called "${name}".`, scripts: available }
       await mkdir(root, { recursive: true })
