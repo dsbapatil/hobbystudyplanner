@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { claimsDone } from '../../../server/agent/claims'
 import { runLevi } from '../../../server/agent/levi'
+import { ON_HOME } from './mock-llm'
 import { executeTool } from '../../../server/agent/tools'
 import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { exam, item, snap } from '../helpers'
@@ -41,7 +42,7 @@ const today = snap({ exams: [exam({ id: 1, examDate: '2026-12-22' })], items: [i
 const move = tool('propose', { changes: [{ op: 'update_item', item_id: 5, date: '2026-12-17' }] })
 
 describe('runLevi never tells the student it is already done', () => {
-  const run = (turns: Turn[]) => runLevi({ message: 'move it to thursday', snapshot: today, profile, client: mock(turns).client })
+  const run = (turns: Turn[]) => runLevi({ message: 'move it to thursday', snapshot: today, profile, uiContext: ON_HOME, client: mock(turns).client })
 
   it('asks the model to rewrite the claim as an offer', async () => {
     const r = await run([move, text("I've moved it to Thursday!"), text('I can move it to Thursday. Tap Apply!')])
@@ -75,7 +76,7 @@ describe('deleting needs the student to have asked', () => {
   })
 
   it('is wired to the student message', async () => {
-    const r = await runLevi({ message: 'this plan is stupid', snapshot: today, profile, client: mock([tool('propose', { changes: [del] }), text('What would you like different?')]).client })
+    const r = await runLevi({ message: 'this plan is stupid', snapshot: today, profile, uiContext: ON_HOME, client: mock([tool('propose', { changes: [del] }), text('What would you like different?')]).client })
     expect(r.proposedChanges).toBeUndefined()
   })
 })

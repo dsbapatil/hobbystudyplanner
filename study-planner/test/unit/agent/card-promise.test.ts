@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_CARD, promisesCard } from '../../../server/agent/claims'
 import { runLevi } from '../../../server/agent/levi'
+import { ON_HOME } from './mock-llm'
 import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { resetIds, snap } from '../helpers'
 
 const profile = { name: 'Sam', schoolYear: '3 havo', locale: 'en' as const, subjects: ['Maths'], notes: '' }
 const PROMISE = 'I can add your Chinese exam for January 4th. Check the card and press Apply!'
 const card = { options: [{ id: 'a' as const, recommended: true, lines: ['Add exam'], warnings: [] }] }
-const run = (turns: Turn[], extra = {}) => runLevi({ message: 'add chinese exam on 4th january', snapshot: snap(), profile, client: mockLlm(turns).client, ...extra })
+const run = (turns: Turn[], extra = {}) => runLevi({ message: 'add chinese exam on 4th january', snapshot: snap(), profile, client: mockLlm(turns).client, uiContext: ON_HOME, ...extra })
 
 beforeEach(() => resetIds())
 

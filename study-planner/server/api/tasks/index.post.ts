@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { errorStatus } from '#shared/utils/changes'
+import { MAX_NOTE_CHARS } from '#shared/utils/notes'
 import { AgendaService } from '../../services'
 
 // Granular task creation: checks hard rules only (02-services.md §3-4).
@@ -13,7 +14,7 @@ const bodySchema = z
     topicOrSection: z.string().trim().min(1).max(200),
     examId: z.number().int().positive().nullable().optional(),
     description: z.string().max(500).optional(),
-    notes: z.string().max(4000).optional()
+    notes: z.string().max(MAX_NOTE_CHARS).optional()
   })
   .strict()
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { StudyItem, Topic } from '#shared/types/planner'
 import { addDays } from '#shared/utils/dates'
-import { insertNoteBlock, makeBlockId, MARKER_COLORS, notePreviewText, parseNoteBlocks, serializeNoteBlocks, withTextAround, type NoteBlock } from '#shared/utils/notes'
+import { insertNoteBlock, makeBlockId, MARKER_COLORS, MAX_NOTE_CHARS, noteOf, notePreviewText, noteSummary, parseNoteBlocks, revisionSources, serializeNoteBlocks, topicsWithOnlyANote, withTextAround, type NoteBlock, type NoteDraft } from '#shared/utils/notes'
 import { visibleItemsOn } from '#shared/utils/rules'
 import { isStudyTopic } from '#shared/utils/workload'
 import { ApiError } from '~/composables/useApi'
@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const { t, locale } = useI18n()
 const api = useApi()
-const { snapshot, today, toggleDone, updateItem, updateItemNotes, removeItem, updateTopic, closeModal } = usePlanner()
+const { snapshot, today, agentEnabled, reload, onNoteDraft, pendingDraft, toggleDone, updateItem, updateItemNotes, removeItem, updateTopic, closeModal, notify } = usePlanner()
 const { formatDate, errorText } = useUiText()
 
 type Scope = 'day' | 'exam' | 'subject'
@@ -85,11 +85,8 @@ const entries = computed<BookEntry[]>(() => {
     seen.add(e.key)
     list.push(e)
   }
-  const used = new Set(s.items.map((i) => i.topicId))
-  for (const tp of s.topics ?? []) {
-    if (tp.subject.toLowerCase() === subject && !used.has(tp.id) && notePreviewText(tp.studyNote)) {
-      list.push({ key: `topic-${tp.id}`, task: null, topic: tp, title: tp.name, sub: '' })
-    }
+  for (const tp of topicsWithOnlyANote(s.items, s.topics)) {
+    if (tp.subject.toLowerCase() === subject) list.push({ key: `topic-${tp.id}`, task: null, topic: tp, title: tp.name, sub: '' })
   }
   return list
 })
@@ -129,8 +126,10 @@ const bookHeading = computed(() => {
   return t('ui.book.subjectTasks', { subject: bookSubject.value, count })
 })
 
+const rawNote = (task: StudyItem | null, topic: Topic | null) => (task ? noteOf(task, snapshot.value?.topics) : topic?.studyNote ?? '')
+
 function entryHasNote(e: BookEntry): boolean {
-  return !!notePreviewText(e.topic?.studyNote || e.task?.notes || '')
+  return !!notePreviewText(rawNote(e.task, e.topic))
 }
 
 // --- Note editor ---
@@ -144,7 +143,7 @@ const editorEl = ref<HTMLElement | null>(null)
 const editingTopic = ref(false)
 const savingNote = ref(false)
 const helperMode = ref<'formula' | 'diagram' | 'notes' | null>(null)
-/** The note before "Tidy up", for Undo. Cleared once the note is saved or another note is opened. */
+/** The note before "Tidy up" or a draft from Levi, for Undo. Cleared once the note is saved or another note is opened. */
 const beforeTidy = shallowRef<NoteBlock[] | null>(null)
 const helperPrompt = ref('')
 const helperBusy = ref(false)
@@ -171,13 +170,45 @@ function loadEditorFromRaw(raw: string) {
   helperError.value = ''
 }
 
+/** Whether the open note is the one this draft is for. Tasks of one topic share its note. */
+function isOpenNote(d: NoteDraft, task = targetTask.value, topic = targetTopic.value): boolean {
+  const topicId = d.topicId ?? snapshot.value?.items.find((i) => i.id === d.taskId)?.topicId
+  return (d.taskId != null && task?.id === d.taskId) || (topicId != null && topic?.id === topicId)
+}
+
+function showDraft(d: NoteDraft) {
+  beforeTidy.value = blocks.value
+  blocks.value = insertNoteBlock(blocks.value, d.blocks, splitAtCursor())
+  cursor = null
+  const first = d.blocks[0]?.id
+  void nextTick(() => editorEl.value?.querySelector(`[data-block-id="${first}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+}
+
+/** A draft from Levi while this book is open. False when its note is not in this book. */
+onNoteDraft(async (d) => {
+  if (!isOpenNote(d)) {
+    const entry = entries.value.find((e) => isOpenNote(d, e.task, e.topic))
+    if (entry) {
+      await openEntry(entry)
+      await nextTick() // the editor loads that note first
+    }
+    else if (isDirty.value) await saveNote() // another book opens over this one: keep what was typed
+  }
+  if (!isOpenNote(d)) return false
+  showDraft(d)
+  return true
+})
+
 // Reload only when another note is opened, so ticking a topic does not wipe what is being typed.
 watch(
   () => `${targetTopic.value?.id ?? ''}|${targetTask.value?.id ?? ''}`,
   () => {
-    const raw = targetTopic.value?.studyNote || targetTask.value?.notes || ''
-    loadEditorFromRaw(raw)
+    loadEditorFromRaw(rawNote(targetTask.value, targetTopic.value))
     editingTopic.value = false
+    if (pendingDraft.value && isOpenNote(pendingDraft.value)) {
+      showDraft(pendingDraft.value)
+      pendingDraft.value = null
+    }
   },
   { immediate: true }
 )
@@ -338,7 +369,41 @@ async function runHelper(mode: 'formula' | 'diagram' | 'write' | 'rewrite') {
   }
 }
 
-/** Puts the note back as it was before "Tidy up". */
+// --- Revision note: the AI part, made from the notes on the exam's topics ---
+const revisionTask = computed(() => (targetTask.value?.kind === 'revision' && agentEnabled.value ? targetTask.value : null))
+const sources = computed(() => (revisionTask.value && snapshot.value ? revisionSources(revisionTask.value, snapshot.value) : null))
+const summary = computed(() => (revisionTask.value ? noteSummary(rawNote(revisionTask.value, null)) : null))
+const summaryNote = computed(() => (summary.value ? serializeNoteBlocks(summary.value.blocks) : ''))
+const summaryOld = computed(() => !!sources.value?.topics.length && summary.value?.from !== sources.value.from)
+const summaryBusy = ref(false)
+const summaryFailed = ref(false)
+
+async function updateSummary() {
+  const task = revisionTask.value
+  if (!task || summaryBusy.value) return
+  summaryBusy.value = true
+  summaryFailed.value = false
+  try {
+    if ((await api.revisionSummary(task.id)).updated) await reload()
+  } catch {
+    summaryFailed.value = true
+  } finally {
+    summaryBusy.value = false
+  }
+}
+
+// When the revision note opens and the topic notes changed since the last summary. After a failure only the button tries again.
+watch(
+  () => (summaryOld.value ? `${revisionTask.value?.id}|${sources.value?.from}` : ''),
+  (stale) => {
+    summaryFailed.value = false
+    const exam = snapshot.value?.exams.find((e) => e.id === revisionTask.value?.examId)
+    if (stale && exam && exam.examDate >= today.value) void updateSummary()
+  },
+  { immediate: true }
+)
+
+/** Puts the note back as it was before "Tidy up" or a draft from Levi. */
 function undoTidy() {
   if (!beforeTidy.value) return
   blocks.value = beforeTidy.value
@@ -348,15 +413,17 @@ function undoTidy() {
 
 async function saveNote() {
   if (savingNote.value) return
+  const own = serializeNoteBlocks(blocks.value)
+  if (own.length > MAX_NOTE_CHARS) return notify(errorText('note_too_long'))
+  const serialized = serializeNoteBlocks(blocks.value, noteSummary(rawNote(targetTask.value, targetTopic.value)))
   savingNote.value = true
-  const serialized = serializeNoteBlocks(blocks.value)
   let ok = false
   if (targetTopic.value) ok = await updateTopic(targetTopic.value.id, { studyNote: serialized })
   else if (targetTask.value) ok = await updateItemNotes(targetTask.value, serialized)
   savingNote.value = false
   if (ok) {
     noteDraft.value = serialized
-    loadedSerialized.value = serialized
+    loadedSerialized.value = own
     beforeTidy.value = null
   }
 }
@@ -370,6 +437,7 @@ async function openEntry(e: BookEntry) {
   if (e.key === focused.value?.key || savingNote.value) return
   // Keep what was typed: save the open note before turning the page.
   if (isDirty.value) await saveNote()
+  if (isDirty.value) return // not saved: stay here, so nothing typed is lost
   focusKey.value = e.key
 }
 
@@ -627,6 +695,17 @@ async function removeTopic() {
         <!-- Structured blocks: text, formula, diagram. They scroll on their own, so the buttons above stay in view.
              A text box is the full page only while the note is just text. -->
         <div ref="editorEl" class="max-h-[calc(100dvh-15rem)] min-h-64 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
+          <!-- Revision note: what the AI made of the topic notes. Not editable, so an update never touches the student's own text. -->
+          <div v-if="sources && (summary || sources.topics.length || sources.missing.length)" class="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 dark:border-indigo-800 dark:bg-indigo-950/25">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-sm font-bold">✨ {{ t('ui.book.summaryTitle') }}</p>
+              <p v-if="summaryBusy" class="text-sm text-slate-600 dark:text-slate-300" role="status">{{ t('ui.book.summaryBusy') }}</p>
+              <button v-else-if="summaryOld" class="btn btn-soft ml-auto !min-h-10 !px-3 text-xs" type="button" @click="updateSummary">{{ t(summary ? 'ui.book.summaryUpdate' : 'ui.book.summaryMake') }}</button>
+            </div>
+            <p v-if="summaryFailed" class="text-xs font-medium text-rose-600 dark:text-rose-300" role="alert">{{ t('ui.book.summaryFailed') }}</p>
+            <RichNoteView v-if="summaryNote" :content="summaryNote" />
+            <p v-if="sources.missing.length" class="text-sm text-slate-600 dark:text-slate-300">{{ t('ui.book.summaryMissing', { topics: sources.missing.join(', ') }) }}</p>
+          </div>
           <template v-for="block in blocks" :key="block.id">
             <NoteTextBlock
               v-if="block.type === 'text'"

@@ -99,7 +99,7 @@
 - ontology exposes core entities, categories, and prompt text
 - lists every skill in the static system prompt
 - load_skill returns guidance or lists available ids
-- pre-injects proactive-checkin only for [CHECKIN]
+- gives the check-in instructions only for [CHECKIN], and never lists them as a skill
 **runtime guardrails**
 - triggers crisis safety reply in EN and NL without calling the model
 - flags prompt-injection attempts and strips control characters

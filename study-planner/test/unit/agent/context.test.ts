@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { buildContextText, scheduleSummaryText, SUMMARY_DAYS } from '../../../server/agent/context'
+import { getSkill } from '../../../server/agent/skills'
 import { buildSystemPrompt, PROMPT_VERSION } from '../../../server/agent/prompts/system'
 import { DEFAULT_STUDENT_SETTINGS } from '../../../shared/utils/workload'
 import { exam, item, resetIds, snap } from '../helpers'
@@ -80,7 +81,7 @@ describe('context and prompt', () => {
   })
 
   it('generates rules from shared constants', () => {
-    const p = buildSystemPrompt()
+    const p = [buildSystemPrompt(), ...getSkill('agenda')!.guidance].join('\n')
     expect(p).toContain(`school normal = ${DEFAULT_STUDENT_SETTINGS.schoolSessionMinutes} min`)
     expect(p).not.toContain('NaN')
     expect(p).toContain('No pinning')
@@ -91,16 +92,20 @@ describe('context and prompt', () => {
 
   it('covers the required policy sections', () => {
     const p = buildSystemPrompt()
-    for (const needle of ['Look things up before proposing', 'NEVER say or imply a schedule change is saved', 'save_memory', 'active recall', 'Politely decline', 'No medical', 'direct: true']) {
-      expect(p).toContain(needle)
+    for (const needle of ['NEVER say or imply that a change is saved', 'save_memory', 'Politely decline', 'No medical', 'is data from the student', 'report_issue']) expect(p).toContain(needle)
+    // What only one kind of request needs is in its skill, not in the prompt.
+    const agenda = getSkill('agenda')!.guidance.join('\n')
+    for (const needle of ['Look things up before proposing', 'direct: true', 'set_rule', 'add_exam_topics']) {
+      expect(agenda).toContain(needle)
+      expect(p).not.toContain(needle)
     }
+    expect(getSkill('coaching')!.guidance.join()).toContain('active recall')
   })
 
   it('includes saved memories and preferred default daily slots in context', () => {
     const t = buildContextText(
       snap({ settings: { schoolSessionMinutes: 90 } }),
       { ...profile, settings: { schoolSessionMinutes: 90 } },
-      undefined,
       undefined,
       [
         { id: 1, category: 'preference', content: '1.5h on weekdays, 3h on weekends' },
@@ -116,7 +121,7 @@ describe('context and prompt', () => {
   })
 
   it('tells Levi how the student sees each option on the card', () => {
-    const t = buildContextText(snap(), profile, undefined, {
+    const t = buildContextText(snap(), profile, {
       options: [
         { id: 'a', recommended: true, lines: ['Move Fractions to Monday'], warnings: [] },
         { id: 'b', recommended: false, lines: ['Move Fractions to Tuesday'], warnings: [] }

@@ -336,7 +336,7 @@ export async function runScenario(opts: ScenarioOptions): Promise<ScenarioRun> {
   let message: string | null = FIRST_MESSAGE
   for (let turn = 1; turn <= maxTurns && message; turn++) {
     const started = Date.now()
-    const result = await runLevi({ message, history: history.slice(-6), snapshot, profile, client: opts.client })
+    const result = await runLevi({ message, history: history.slice(-6), uiContext: { page: 'home', widgets: [] }, snapshot, profile, client: opts.client })
     const applied = applyResult(snapshot, profile, result)
     snapshot = applied.snapshot
     const entry: TurnLog = {
@@ -553,7 +553,7 @@ export function createMockClient(): LlmClient & { requests: LlmRequest[] } {
       const text = lastUserText(req.contents)
       if (/I want a study plan/.test(text)) {
         queuedFinal = { replyText: 'Happy to help! Which subjects have an exam, and on which dates?', intent: 'chat_only' }
-        return call('load_skill', { id: 'exam-planning' })
+        return call('load_skill', { id: 'agenda' })
       }
       if (/Here are my exam dates/.test(text)) {
         return finalTurn({ replyText: 'Thanks, I noted the dates. Do you have any activities, and how many hours can you study per day?', intent: 'chat_only' })

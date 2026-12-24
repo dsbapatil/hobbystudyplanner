@@ -3,7 +3,7 @@ import { MAX_CHANGES } from '../../shared/utils/changes'
 import { DEFAULT_STUDENT_SETTINGS as DEFAULTS, MAX_ITEM_MINUTES } from '../../shared/utils/workload'
 
 /**
- * The one place that describes the app's domain to Levi. `buildOntologyText` turns it into prompt text,
+ * The one place that describes the app's domain to Levi. `ontologyLines` puts it in the agenda skill,
  * so edit the facts here and never in the prompt. Keep it in step with shared/types/planner.ts and shared/utils/rules.ts.
  */
 export const APP_ONTOLOGY = {
@@ -64,26 +64,19 @@ export const APP_ONTOLOGY = {
   ]
 } as const
 
-const bullets = (lines: readonly string[]) => lines.map((l) => `- ${l}`)
-const named = (group: Record<string, string>, sep: string) => Object.entries(group).map(([name, text]) => `- ${name}${sep}${text}`)
+const named = (group: Record<string, string>, sep: string) => Object.entries(group).map(([name, text]) => `${name}${sep}${text}`)
 
-/** Compact, prompt-ready ontology reference injected into the system prompt. */
-export function buildOntologyText(): string {
+/** The facts as single lines, for the agenda skill. */
+export function ontologyLines(): string[] {
   const o = APP_ONTOLOGY
   return [
-    '# Application ontology & planner rules (enforced by app code)',
-    '## Entities',
-    ...named(o.entities, ': '),
-    '',
-    '## Relationships',
-    ...bullets(o.relations),
-    '',
-    '## Rules & invariants',
-    ...bullets(o.days),
-    ...named(o.kinds, ' '),
-    `- Status: ${Object.entries(o.statuses).map(([name, text]) => `${name} (${text})`).join(', ')}.`,
-    `- Hard rules (never broken): ${o.hardRules.join(', ')}.`,
-    `- Soft rules (enforced by the engine): ${o.softRules.join(', ')}. No pinning.`,
-    ...bullets(o.notes)
-  ].join('\n')
+    ...named(o.entities, ': ').map((l) => `Data: ${l}`),
+    ...o.relations,
+    ...o.days,
+    ...named(o.kinds, ' ').map((l) => `Kind ${l}`),
+    `Status: ${Object.entries(o.statuses).map(([name, text]) => `${name} (${text})`).join(', ')}.`,
+    `Hard rules (never broken): ${o.hardRules.join(', ')}.`,
+    `Soft rules (enforced by the engine): ${o.softRules.join(', ')}. No pinning.`,
+    ...o.notes
+  ]
 }

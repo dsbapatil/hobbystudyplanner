@@ -17,6 +17,7 @@ import type { ComponentSpec, Screen } from '#shared/ui/components'
 import { pickSilentOption } from '#shared/utils/hand-edit'
 import { defaultDayType } from '#shared/utils/rules'
 import { findFirstFreeDate } from '#shared/utils/slots'
+import type { NoteDraft } from '#shared/utils/notes'
 import { pageOf, type OpenTarget } from '#shared/utils/open-target'
 import { initialHome, overdueExamPrep, resolveHome } from '#shared/utils/home'
 import { unfinishedToday } from '#shared/utils/move-day'
@@ -44,6 +45,9 @@ type ChangeBody = DistributiveOmit<ProposedChange, 'summary'>
 /** Resolves the open proposal modal. Module level: browser-only, functions cannot live in useState. */
 let resolveProposal: ((choice: ProposalChoice) => void) | null = null
 
+/** The notebooks on screen, the one on top last. Each takes a draft from Levi when the note is in it. */
+const openBooks: ((draft: NoteDraft) => Promise<boolean>)[] = []
+
 export interface ChatProposalState {
   options: AgendaOption[]
   error: string
@@ -68,6 +72,8 @@ export function usePlanner() {
   const activeScreen = useState<Screen | null>('planner.screen', () => null)
   /** What the page that opens next should start on. The page takes it once, so nothing lingers. */
   const openTarget = useState<OpenTarget | null>('planner.openTarget', () => null)
+  /** A draft from Levi for a note that is about to open. */
+  const pendingDraft = useState<NoteDraft | null>('planner.pendingDraft', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<StudentProfile | null>('planner.profile', () => null)
   const agentEnabled = useState<boolean>('planner.agentEnabled', () => Boolean(useRuntimeConfig().public.agentEnabled))
@@ -82,6 +88,8 @@ export function usePlanner() {
   const chatSessionId = useState<string | null>('planner.chatSessionId', () => null)
   /** Latest proactive check-in reply; CornerAssistant adopts its proposals (if any) and clears it. */
   const checkinReply = useState<CopilotReply | null>('planner.checkinReply', () => null)
+  /** The day this browser asked for the check-in, so it does not ask again on every page. The server keeps the real date. */
+  const checkinDay = useState<string>('planner.checkinDay', () => '')
   const checkinInFlight = useState<boolean>('planner.checkinInFlight', () => false)
   /** Bumped by resetChat(); in-flight replies compare it and drop themselves when stale. */
   const chatEpoch = useState<number>('planner.chatEpoch', () => 0)
@@ -171,7 +179,6 @@ export function usePlanner() {
     }
   }
 
-  const CHECKIN_KEY = 'val.lastCheckin'
   const SESSION_KEY = 'val.chatSession'
 
   function setChatSession(id: string | null) {
@@ -215,35 +222,26 @@ export function usePlanner() {
   }
 
   /**
-   * Proactive Levi message, at most once per calendar day (client `today`). Silent on failure and
-   * does not mark the day as done then. Skips when the student already chatted.
+   * Proactive Levi message. The server decides: at most once a day per student, and only when there is something to say.
+   * Silent on failure. Skips when the student already chatted.
    */
   async function requestCheckin(): Promise<boolean> {
     if (!import.meta.client || checkinInFlight.value) return false
     if (status.value !== 'ready' || !snapshot.value || !today.value) return false
     if (chatLog.value.some((m) => m.role === 'user')) return false
-    const day = today.value
-    try {
-      if (window.localStorage.getItem(CHECKIN_KEY) === day) return false
-    } catch {
-      // storage unavailable: fall through (in-flight guard still prevents duplicates)
-    }
+    if (checkinDay.value === today.value) return false
+    checkinDay.value = today.value
     checkinInFlight.value = true
     const epoch = chatEpoch.value
     try {
       const reply = await api.copilotCheckin()
-      if (!reply.replyText?.trim()) return false
+      if (reply.skipped || !reply.replyText?.trim()) return false
       if (epoch !== chatEpoch.value) return false
       // The student may have started chatting while we waited: don't interleave.
       if (chatLog.value.some((m) => m.role === 'user')) return false
       chatLog.value.push({ role: 'assistant', text: reply.replyText })
       if (reply.sessionId) setChatSession(reply.sessionId)
       checkinReply.value = reply
-      try {
-        window.localStorage.setItem(CHECKIN_KEY, day)
-      } catch {
-        // ignore storage errors
-      }
       // Only sets the assistant text; never navigate the student unprompted.
       dispatch({ type: 'agent_reply', replyText: reply.replyText })
       return true
@@ -257,7 +255,7 @@ export function usePlanner() {
   /**
    * Start a fresh chat: clears the log and bumps the epoch so CornerAssistant drops its pending
    * proposals/draft/loading state and late Gemini replies are ignored. Never touches the plan,
-   * `val.lastCheckin`, or triggers a new check-in.
+   * or triggers a new check-in.
    */
   function resetChat() {
     chatEpoch.value++
@@ -288,6 +286,20 @@ export function usePlanner() {
     const page = pageOf(target)!
     openTarget.value = target
     if (router.currentRoute.value.path !== page) await router.push(page)
+  }
+
+  /** Puts a draft from Levi in its note, unsaved: in the notebook on screen, or in one that opens for it. */
+  async function placeNoteDraft(draft: NoteDraft) {
+    if (await openBooks.at(-1)?.(draft)) return
+    pendingDraft.value = draft
+    if (draft.taskId != null) openTaskBook(draft.taskId)
+    else if (draft.topicId != null) openTopicBook(draft.topicId)
+  }
+
+  /** For the notebook itself. Call in setup. */
+  function onNoteDraft(take: (draft: NoteDraft) => Promise<boolean>) {
+    onMounted(() => openBooks.push(take))
+    onBeforeUnmount(() => openBooks.splice(openBooks.indexOf(take), 1))
   }
 
   /** For the page itself: hands over its target once, now and whenever a new one comes while the page is open. */
@@ -334,7 +346,8 @@ export function usePlanner() {
     // A place the student asked to see goes before the day of a proposed task.
     const ui = reply.screen ? undefined : reply.uiAction
     const place = reply.screen ?? (ui?.focusDate ? { open: 'day' as const, date: ui.focusDate } : null)
-    if (place) await openPlace(place)
+    if (place && !reply.noteDraft) await openPlace(place)
+    if (reply.noteDraft) await placeNoteDraft(reply.noteDraft)
     dispatch({ type: 'agent_reply', replyText: reply.replyText, focusDate: ui?.focusDate })
     if (ui && router.currentRoute.value.path !== '/') await router.push('/')
   }
@@ -858,6 +871,8 @@ export function usePlanner() {
     openModal,
     openPlace,
     onOpenTarget,
+    onNoteDraft,
+    pendingDraft,
     closeModal,
     streak,
     profile,

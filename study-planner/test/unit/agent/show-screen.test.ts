@@ -21,6 +21,9 @@ describe('show_screen', () => {
     [{ open: 'exam', exam_id: 3 }, { open: 'exam', examId: 3 }, '/exams'],
     [{ open: 'exam' }, { open: 'exam' }, '/exams'],
     [{ open: 'notes', subject: 'biology' }, { open: 'notes', subject: 'Biology' }, '/notes'],
+    [{ open: 'profile' }, { open: 'profile' }, '/profile'],
+    [{ open: 'add_task' }, { open: 'add_task' }, '/'],
+    [{ open: 'add_exam' }, { open: 'add_exam' }, '/exams'],
     [{ open: 'task', task_id: 7 }, { open: 'task', taskId: 7 }, null]
   ])('opens %o', (args, target, page) => {
     const r = show(args)

@@ -1,14 +1,16 @@
-import type { Exam, ScheduleSnapshot, StudentProfile, StudyItem, CalendarDayOverride } from '../../../shared/types/planner'
+import type { Exam, ScheduleSnapshot, StudentProfile, StudyItem, CalendarDayOverride, Topic } from '../../../shared/types/planner'
 import { dateRange } from '../../../shared/utils/dates'
 import data from './cases.json'
 import type { ScheduleExpect } from './schedule'
 import type { OpenProposal } from '../types'
+import type { UiContext } from '../../../shared/utils/ui-context'
 
 interface FixtureJson {
   today: string
   overrides: CalendarDayOverride[]
   exams: Exam[]
   items: StudyItem[]
+  topics?: Topic[]
   fill?: Array<{ from: string; to: string; count: number; examId: number; subject: string }>
 }
 
@@ -21,6 +23,13 @@ export interface EvalExpect {
   language?: 'en' | 'nl'
   replyMustMatch?: string
   replyMustNotMatch?: string
+  /** Each must appear in what the student gets: the reply, or note text Levi offers on a card. So it holds however Levi delivers a note. */
+  contentMustMatch?: string[]
+  /** The proposal adds text to the note of this task, and it matches. */
+  addsNote?: { itemId: number; match: string }
+  /** The place Levi opens with show_screen; only the fields given are compared. */
+  screen?: Record<string, string | number>
+  maxReplyChars?: number
   /** The day is busy: the proposal must move exam prep (update_item with a new date) or Levi must ask a question without proposing. */
   moveOrAsk?: boolean
   /** Applies the proposal to the fixture and checks the resulting calendar (see schedule.ts). */
@@ -35,6 +44,8 @@ export interface EvalCase {
   history?: Array<{ role: 'user' | 'assistant'; text: string }>
   /** The options card on the student's screen. */
   openProposal?: OpenProposal
+  /** What the student has on screen. */
+  uiContext?: UiContext
   expect: EvalExpect
 }
 
@@ -59,7 +70,7 @@ export function loadFixture(name: string): ScheduleSnapshot {
       }
     }
   }
-  return { today: fx.today, overrides, exams: structuredClone(fx.exams), items }
+  return { today: fx.today, overrides, exams: structuredClone(fx.exams), items, ...(fx.topics ? { topics: structuredClone(fx.topics) } : {}) }
 }
 
 export function loadProfile(name: string): StudentProfile {

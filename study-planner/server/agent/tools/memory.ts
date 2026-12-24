@@ -8,7 +8,7 @@ export const saveMemory = defineTool({
   name: 'save_memory',
   kind: 'propose',
   description:
-    'Save a permanent user-scoped memory about the student so you remember it in future sessions: study load preferences (e.g. weekday vs weekend hours), what they find easy (strength) or hard (difficulty), likes or dislikes. Activities like swimming or a playdate are NOT memories: propose them with propose_changes add_commitment, otherwise the planner cannot see them. How much they can study per day is not a memory either: propose it with propose_changes set_constraints.',
+    'Save a permanent user-scoped memory about the student so you remember it in future sessions: study load preferences (e.g. weekday vs weekend hours), what they find easy (strength) or hard (difficulty), likes or dislikes. Activities like swimming or a playdate are NOT memories, otherwise the planner cannot see them, and how much they can study per day is not a memory either: both are changes to the plan (skill agenda).',
   schema: z.object({
     category: z
       .enum(MEMORY_CATEGORIES)

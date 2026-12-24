@@ -1,3 +1,4 @@
+import { MAX_NOTE_CHARS } from './notes'
 import { z } from 'zod'
 import type { ProposedChange } from '../types/planner'
 import { isIsoDate } from './dates'
@@ -42,7 +43,7 @@ export const proposedChangeSchema = z.discriminatedUnion('op', [
       examId: id.nullable(),
       language: name.nullable().optional(),
       description: z.string().max(500).optional(),
-      notes: z.string().max(4000).optional(),
+      notes: z.string().max(MAX_NOTE_CHARS).optional(),
       estMinutes: z.number().int().min(MIN_ITEM_MINUTES).max(MAX_ITEM_MINUTES).optional()
     })
   }),
@@ -55,7 +56,9 @@ export const proposedChangeSchema = z.discriminatedUnion('op', [
         topicOrSection: z.string().trim().min(1).max(200).optional(),
         scheduledDate: date.optional(),
         description: z.string().max(500).optional(),
-        notes: z.string().max(4000).optional(),
+        notes: z.string().max(MAX_NOTE_CHARS).optional(),
+        /** Plain text to add at the end of the note. */
+        addNote: z.string().trim().min(1).max(4000).optional(),
         subject: name.optional(),
         kind: kind.optional(),
         language: name.nullable().optional(),

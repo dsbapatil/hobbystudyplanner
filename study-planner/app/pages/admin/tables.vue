@@ -8,6 +8,7 @@ const TABLES = [
   { name: 'agent_debug_logs', label: 'Levi debug logs' },
   { name: 'agent_sessions', label: 'Chat sessions' },
   { name: 'agent_turns', label: 'Chat turns' },
+  { name: 'ai_usage', label: 'AI usage' },
   { name: 'app_config', label: 'App settings' }
 ] as const
 

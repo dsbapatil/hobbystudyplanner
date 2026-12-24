@@ -13,6 +13,7 @@ import { breaksNeverRule } from './agenda'
 import { validateCondition } from './agenda-rules'
 import { dateRange } from './dates'
 import { distributeTopics, planWithRevision } from './exam-plan'
+import { appendToNote, MAX_NOTE_CHARS, noteOf, noteToText, noteTooLong } from './notes'
 import { colorForSubject } from './palette'
 import { clampItemMinutes, defaultMinutesForKind, isRevisionName, isVocabPracticeName } from './workload'
 import { checkPlacement, defaultDayType, examById, findOverride, isNoStudyDay, type PlacementError } from './rules'
@@ -36,6 +37,7 @@ export type ChangeError =
   | 'subject_not_found'
   | 'too_many_changes'
   | 'validation'
+  | 'note_too_long'
   | 'invalid_rule'
   | 'student_rule'
   | 'no_study_day'
@@ -44,7 +46,7 @@ export type ChangeError =
 /** HTTP status for a stable error code. */
 export function errorStatus(code: string): number {
   if (code === 'not_found' || code === 'exam_missing' || code === 'subject_not_found') return 404
-  if (code === 'validation' || code === 'too_many_changes' || code === 'nothing_to_update' || code === 'invalid_rule') return 400
+  if (code === 'validation' || code === 'too_many_changes' || code === 'nothing_to_update' || code === 'invalid_rule' || code === 'note_too_long') return 400
   return 409
 }
 
@@ -98,6 +100,8 @@ export interface ItemPatch {
   scheduledDate?: IsoDate
   description?: string
   notes?: string
+  /** Plain text to add at the end of the note, which may live on the topic. */
+  addNote?: string
   subject?: string
   kind?: TaskKind
   language?: string | null
@@ -127,6 +131,8 @@ export function resolveItemPatch(
   const status = patch.status ?? item.status
   const topic = patch.topicOrSection !== undefined ? clean(patch.topicOrSection) : item.topicOrSection
   if (!topic) return bad('validation')
+  const notes = patch.addNote !== undefined ? appendToNote(patch.notes ?? noteOf(item, snapshot.topics), patch.addNote) : patch.notes ?? item.notes
+  if (patch.addNote !== undefined && noteTooLong(notes)) return bad('note_too_long')
 
   const needsExam = kind === 'exam_prep' || kind === 'revision'
   let examId: number | null = null
@@ -162,7 +168,7 @@ export function resolveItemPatch(
       status,
       examId,
       description: patch.description !== undefined ? patch.description : (item.description ?? ''),
-      notes: patch.notes !== undefined ? patch.notes : item.notes
+      notes
     }
   }
 }
@@ -184,9 +190,18 @@ export function renameSubjectInList(subjects: string[], from: string, to: string
 
 // ---------- Changes ----------
 
+/** The lasting note of a topic, changed together with one of its tasks. */
+export interface TopicNote {
+  topicId: number
+  note: string
+}
+
+const withTopicNote = (snapshot: ScheduleSnapshot, tn: TopicNote | undefined): ScheduleSnapshot =>
+  tn ? { ...snapshot, topics: snapshot.topics?.map((t) => (t.id === tn.topicId ? { ...t, studyNote: tn.note } : t)) } : snapshot
+
 export type ChangeStep =
-  | { kind: 'insert_item'; item: { date: IsoDate; subject: string; kind: TaskKind; language: string | null; topicOrSection: string; examId: number | null; description: string; notes: string; estMinutes: number } }
-  | { kind: 'update_item'; item: StudyItem }
+  | { kind: 'insert_item'; item: { date: IsoDate; subject: string; kind: TaskKind; language: string | null; topicOrSection: string; examId: number | null; description: string; notes: string; estMinutes: number }; topicNote?: TopicNote }
+  | { kind: 'update_item'; item: StudyItem; topicNote?: TopicNote }
   | { kind: 'delete_item'; id: number }
   | { kind: 'insert_exam'; exam: { subject: string; title: string; examDate: IsoDate; color: string }; items: Array<{ date: IsoDate; kind: TaskKind; topicOrSection: string; estMinutes: number }> }
   | { kind: 'update_exam'; exam: Exam; subjectChanged: boolean }
@@ -240,6 +255,12 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
         notes: change.item.notes ?? '',
         estMinutes
       }
+      // The topic may already have a note: that is the one the student sees, so the new text goes there.
+      const known = row.notes.trim() && row.kind !== 'revision'
+        ? snapshot.topics?.find((t) => lc(t.subject) === lc(row.subject) && lc(t.name) === lc(topic) && t.studyNote.trim())
+        : undefined
+      const topicNote = known ? { topicId: known.id, note: appendToNote(known.studyNote, noteToText(row.notes)) } : undefined
+      if (topicNote && topicNote.note.length > MAX_NOTE_CHARS) return bad('note_too_long')
       const tmpId = Math.min(0, ...snapshot.items.map((i) => i.id)) - 1
       const created: StudyItem = {
         id: tmpId,
@@ -251,10 +272,14 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
         status: 'pending',
         examId: row.examId,
         description: row.description,
-        notes: row.notes,
+        notes: known ? '' : row.notes,
         estMinutes: row.estMinutes
       }
-      return { ok: true, snapshot: { ...snapshot, items: [...snapshot.items, created] }, step: { kind: 'insert_item', item: row } }
+      return {
+        ok: true,
+        snapshot: withTopicNote({ ...snapshot, items: [...snapshot.items, created] }, topicNote),
+        step: { kind: 'insert_item', item: topicNote ? { ...row, notes: '' } : row, ...(topicNote ? { topicNote } : {}) }
+      }
     }
 
     case 'update_item': {
@@ -262,10 +287,14 @@ export function planChange(change: ProposedChange, snapshot: ScheduleSnapshot, c
       if (!item) return bad('not_found')
       const r = resolveItemPatch(item, change.patch, snapshot)
       if (!r.ok) return r
+      // On a linked topic the text goes to the topic only: a copy on the task would come back after the student clears the note.
+      // (When the task is renamed too, the sync takes the topic's note along.)
+      const topicNote = change.patch.addNote !== undefined && item.topicId != null ? { topicId: item.topicId, note: r.next.notes } : undefined
+      const next = topicNote ? { ...r.next, notes: item.notes } : r.next
       return {
         ok: true,
-        snapshot: { ...snapshot, items: snapshot.items.map((i) => (i.id === item.id ? r.next : i)) },
-        step: { kind: 'update_item', item: r.next }
+        snapshot: withTopicNote({ ...snapshot, items: snapshot.items.map((i) => (i.id === item.id ? next : i)) }, topicNote),
+        step: { kind: 'update_item', item: next, ...(topicNote ? { topicNote } : {}) }
       }
     }
 

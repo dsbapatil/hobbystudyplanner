@@ -12,7 +12,7 @@ import type {
   Topic
 } from '#shared/types/planner'
 import type { ProposeParams, ProposeResult } from '#shared/utils/engine'
-import type { NoteBlock } from '#shared/utils/notes'
+import type { NoteBlock, NoteDraft } from '#shared/utils/notes'
 import type { UiContext } from '#shared/utils/ui-context'
 import type { OpenTarget } from '#shared/utils/open-target'
 import { localIsoDate } from '#shared/utils/dates'
@@ -64,6 +64,10 @@ export interface CopilotReply {
   applyOption?: { id: string }
   /** The place in the app Levi opens, via show_screen. */
   screen?: OpenTarget
+  /** Text Levi drafted for a note; the notebook shows it, only the student saves it. */
+  noteDraft?: NoteDraft
+  /** A check-in with nothing to say. */
+  skipped?: boolean
   uiAction?: AgentUiAction
   remembered?: string[]
   settingsUpdated?: boolean
@@ -283,6 +287,8 @@ export function useApi() {
     proposalRejected: (intent: 'add_item' | 'update_subjects' | 'edit_plan') => {
       void call<unknown>('POST', '/api/ai/feedback', { kind: 'proposal_rejected', intent }).catch(() => {})
     },
+    /** Updates the AI part of a revision note; free when the topic notes did not change. */
+    revisionSummary: (taskId: number) => mutate<{ updated: boolean }>('POST', '/api/ai/revision-summary', { taskId }),
     copilotCheckin: () => mutate<CopilotReply>('POST', '/api/ai/copilot', { checkin: true }),
 
     noteHelper: (b: { mode: 'formula' | 'diagram' | 'write' | 'rewrite'; prompt?: string; note?: string; subject?: string; topic?: string; locale?: 'en' | 'nl' }) =>

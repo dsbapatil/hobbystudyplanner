@@ -4,7 +4,7 @@ import { addDays, dateRange, daysBetween } from '#shared/utils/dates'
 import { dayInfo, isDayComplete, itemsOn } from '#shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes, revisionDates } from '#shared/utils/workload'
 import { loadSnapshot, mapItem, useDb } from '../utils/db'
-import { deleteItemQuery, insertItemQuery, syncTopicQueries, updateItemQuery } from '../utils/mutations'
+import { deleteItemQuery, detachRevisionsQuery, queriesForStep, syncTopicQueries, updateItemQuery } from '../utils/mutations'
 import { saveDirect } from './direct'
 import type { ServiceResult } from './student'
 
@@ -78,7 +78,7 @@ export async function addTask(
   if (!planned.ok) return { ok: false, error: planned.error }
   const step = planned.step
   if (step.kind !== 'insert_item') return { ok: false, error: 'validation' }
-  const [rows] = await useDb().transaction((txn) => [insertItemQuery(txn, profileId, step.item), ...syncTopicQueries(txn, profileId)])
+  const [rows] = await useDb().transaction((txn) => [...queriesForStep(txn, profileId, step), ...syncTopicQueries(txn, profileId)])
   const row = rows?.[0]
   if (!row) return { ok: false, error: 'server_error' }
   return { ok: true, data: { task: mapItem(row) } }
@@ -96,7 +96,11 @@ export async function updateTask(
   if (!existing) return { ok: false, error: 'not_found' }
   const resolved = resolveItemPatch(existing, patch, snapshot)
   if (!resolved.ok) return { ok: false, error: resolved.error }
-  const [rows] = await useDb().transaction((txn) => [updateItemQuery(txn, profileId, resolved.next), ...syncTopicQueries(txn, profileId)])
+  const [, rows] = await useDb().transaction((txn) => [
+    detachRevisionsQuery(txn, profileId),
+    updateItemQuery(txn, profileId, resolved.next),
+    ...syncTopicQueries(txn, profileId)
+  ])
   const row = rows?.[0]
   if (!row) return { ok: false, error: 'not_found' }
   const updated = mapItem(row)

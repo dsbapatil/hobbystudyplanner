@@ -1,19 +1,19 @@
 /**
- * Levi on the agent harness (server/harness). Same input and result as the old `runAgent` (removed),
+ * Levi on the agent harness (packages/agent-harness). Same input and result as the old `runAgent` (removed),
  * so evals and the copilot route can use either.
  */
 import type { Content } from '@google/genai'
 import type { Locale } from '../../shared/types/planner'
-import { createAgent, describeLlmError, memoryStore, type AgentStore, type LlmClient, type Tool } from '../harness'
-import { LOAD_SKILL } from '../harness/skills'
-import { claimsApplied, claimsDone, claimsSaving, NO_CARD, NOTHING_CHANGED, promisesCard, REWRITE_AS_OFFER, REWRITE_AS_SAVING, REWRITE_WITHOUT_CARD, SAVING_NOW } from './claims'
+import { createAgent, describeLlmError, LOAD_SKILL, memoryStore, type AgentStore, type LlmClient, type Tool } from '../harness'
+import { claimsApplied, claimsDone, claimsNoteSaved, claimsSaving, DRAFT_READY, NO_CARD, NOTHING_CHANGED, promisesCard, REWRITE_AS_OFFER, REWRITE_AS_SAVING, REWRITE_FOR_STUDENT, REWRITE_WITHOUT_CARD, SAVING_NOW, showsInternals } from './claims'
 import { createLlm } from './llm'
-import { MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
+import { MAX_ACTIVE_SKILLS, MAX_CALLS_PER_STEP, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_STEPS, PLANNING_THINKING_LEVEL } from './config'
 import { buildContextText } from './context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from './guardrails'
 import { buildSystemPrompt, PROMPT_VERSION } from './prompts/system'
+import type { NoteDraft } from '../../shared/utils/notes'
 import type { OpenTarget } from '../../shared/utils/open-target'
-import { AGENT_SKILLS, isCheckinMessage } from './skills'
+import { AGENT_SKILLS, isCheckinMessage, messageInstructions, SKILL_TOOL_NAMES, skillsForScreen } from './skills'
 import { TOOLS, executeTool } from './tools'
 import {
   agentReplySchema,
@@ -26,6 +26,8 @@ import {
   type ReportedIssue,
   type ToolContext
 } from './types'
+import { plainText } from './plain-text'
+import type { AiBlock } from './usage'
 
 /** Extracts plain reply text from the model's final message (tolerates accidental JSON wrapper). */
 export function extractReplyText(raw: string): string | undefined {
@@ -45,10 +47,14 @@ export function extractReplyText(raw: string): string | undefined {
 }
 
 export interface LeviInput extends AgentRunInput {
+  /** The student is over a limit: no model call, but the safety replies still work. */
+  block?: AiBlock
   /** Persistent chat session. Without it, the turn runs in memory, seeded with `history`. */
   session?: { store: AgentStore; profileId: number; id?: string }
   /** Log thinking, tool calls and results to agent_debug_logs. */
   debug?: boolean
+  /** Check-in only: the one thing to talk about. */
+  checkinAbout?: string
   /** The admin's version of the system prompt. Without it, the default from code is used. */
   customPrompt?: string
 }
@@ -61,16 +67,18 @@ export const CHECKIN_MARKER = '(The student opened the app. Levi starts the conv
 export const MEMORY_NOTE = `# Two kinds of memory
 save_memory is for lasting facts about the student, useful in any future chat. update_state is only for this chat: facts collected so far and your plan for a multi-step task. Never store the same fact in both.`
 
-const FALLBACK_TEXT: Record<Locale, { unavailable: string; busy: string; confused: string }> = {
+const FALLBACK_TEXT: Record<Locale, { unavailable: string; busy: string; confused: string; resting: string }> = {
   en: {
     unavailable: "I can't reach my brain right now, sorry! Your planner still works as usual. Try asking me again in a bit.",
     busy: "I'm getting a lot of questions right now. Try again in a minute! Your planner still works as usual.",
-    confused: "Sorry, I got a bit tangled up there. Could you ask that again, maybe in a shorter way?"
+    confused: "Sorry, I got a bit tangled up there. Could you ask that again, maybe in a shorter way?",
+    resting: "I'm taking a break for now, we did a lot already! Your planner and your notes work as usual. Try me again tomorrow."
   },
   nl: {
     unavailable: 'Ik kan nu even niet nadenken, sorry! Je planner werkt gewoon door. Probeer het straks nog een keer.',
     busy: 'Ik krijg op dit moment veel vragen. Probeer het over een minuutje nog een keer! Je planner werkt gewoon door.',
-    confused: 'Sorry, ik raakte even de draad kwijt. Kun je het nog een keer vragen, misschien wat korter?'
+    confused: 'Sorry, ik raakte even de draad kwijt. Kun je het nog een keer vragen, misschien wat korter?',
+    resting: 'Ik neem nu even pauze, we hebben al veel gedaan! Je planner en je aantekeningen werken gewoon door. Probeer het morgen nog een keer.'
   }
 }
 
@@ -95,6 +103,10 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   const inputCheck = checkInputGuardrails(input.message, locale)
   base.warnings.push(...inputCheck.warnings)
   if (inputCheck.safetyReply) return { ...base, sessionId: input.session?.id, reply: inputCheck.safetyReply, skillsUsed: [], aiUnavailable: false }
+  if (input.block) {
+    base.warnings.push(`limit: ${input.block}`)
+    return { ...base, sessionId: input.session?.id, reply: { replyText: FALLBACK_TEXT[locale][input.block === 'ai_resting' ? 'resting' : 'busy'], intent: 'chat_only' }, skillsUsed: [], aiUnavailable: false }
+  }
   const message = inputCheck.sanitizedMessage
   const checkin = isCheckinMessage(message)
 
@@ -115,11 +127,13 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     // What the student is responding to and saying now; some tools only act on an explicit request.
     studentSaid: [...(input.history ?? []).slice(-2).map((m) => m.text), message].join('\n')
   }
-  const skillsUsed: string[] = checkin ? ['proactive-checkin'] : []
+  const activateSkills = skillsForScreen({ checkin, openCard: Boolean(ctx.openProposal?.options.length), ui: checkin ? undefined : input.uiContext })
+  const skillsUsed: string[] = [...(checkin ? ['check-in'] : []), ...activateSkills]
   const memoryOps: MemoryOp[] = []
   let proposal: Proposal | undefined
   let applyOption: ApplyOption | undefined
   let screen: OpenTarget | undefined
+  let noteDraft: NoteDraft | undefined
   let reportedIssue: ReportedIssue | undefined
 
   // load_skill comes from the harness, so loaded skills stay active for the rest of the chat.
@@ -140,6 +154,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       }
       if (outcome.applyOption) applyOption = outcome.applyOption
       if (outcome.screen) screen = outcome.screen
+      if (outcome.noteDraft) noteDraft = outcome.noteDraft
       if (outcome.proposal) {
         // A new card replaces the one the student said yes to.
         proposal = outcome.proposal
@@ -157,11 +172,18 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     const safe = violations.length ? undefined : proposal
 
     let replyText = extractReplyText(modelText)
+    if (replyText && showsInternals(replyText)) {
+      base.warnings.push('guardrail: hid_internal_text')
+      replyText = undefined
+    }
     if (!replyText) {
       if (applyOption) replyText = SAVING_NOW[locale]
       else if (safe) {
         base.warnings.push('final answer empty, used default proposal reply')
         replyText = DEFAULT_PROPOSAL_REPLY[locale]
+      } else if (noteDraft) {
+        base.warnings.push('final answer empty, used default draft reply')
+        replyText = DRAFT_READY[locale]
       } else {
         base.warnings.push('final answer was empty or invalid')
         return fallback('confused')
@@ -172,6 +194,11 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       if (claimsApplied(replyText)) {
         base.warnings.push('guardrail: replaced_done_claim')
         replyText = SAVING_NOW[locale]
+      }
+    } else if (noteDraft && !safe) {
+      if (claimsNoteSaved(replyText) || claimsSaving(replyText)) {
+        base.warnings.push('guardrail: replaced_done_claim')
+        replyText = DRAFT_READY[locale]
       }
     } else if ((claimsDone(replyText) && (safe || memoryOps.length === 0)) || claimsSaving(replyText)) {
       base.warnings.push('guardrail: replaced_done_claim')
@@ -188,7 +215,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       : undefined
     const guarded = applyOutputGuardrails(
       {
-        replyText,
+        replyText: plainText(replyText),
         intent: safe?.intent ?? 'chat_only',
         ...(uiFromProposal ? { uiAction: uiFromProposal } : {})
       },
@@ -208,6 +235,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       ...(safe?.proposeParams ? { proposeParams: safe.proposeParams } : {}),
       ...(applyOption ? { applyOption } : {}),
       ...(screen ? { screen } : {}),
+      ...(noteDraft ? { noteDraft } : {}),
       aiUnavailable: false
     }
   }
@@ -217,18 +245,26 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     llm: client,
     store: session.store,
     instructions: `${buildSystemPrompt(input.customPrompt)}\n\n${MEMORY_NOTE}`,
-    tools,
-    skills: AGENT_SKILLS,
-    workspace: false, // a kids' chat has no use for files or scripts
+    tools: tools.filter((t) => !SKILL_TOOL_NAMES.has(t.name)),
+    skills: AGENT_SKILLS.map(({ toolNames, ...skill }) => ({ ...skill, tools: tools.filter((t) => toolNames?.includes(t.name)) })),
+    maxActiveSkills: MAX_ACTIVE_SKILLS,
+    workspace: false, // needs a writable disk, which Vercel does not have
     showSkillCatalog: false, // the system prompt already lists them
     maxSteps: MAX_STEPS,
     maxCallsPerStep: MAX_CALLS_PER_STEP,
     historyLimits: { maxMessages: MAX_HISTORY_MESSAGES, maxChars: MAX_MESSAGE_CHARS },
-    // Planning matters after a skill is loaded and on the final answer.
-    stepOptions: ({ isLast, skillsJustLoaded }) => (isLast || skillsJustLoaded.length ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
+    // Planning matters after a skill is loaded (by Levi, or by the app for this message) and on the final answer.
+    // A yes to a card needs no planning.
+    stepOptions: ({ step, isLast, skillsJustLoaded }) => (isLast || skillsJustLoaded.length || (step === 1 && activateSkills.length && !ctx.openProposal) ? { thinkingLevel: PLANNING_THINKING_LEVEL } : {}),
     // The model must not say something was done when the student has not pressed Apply.
     // It must not point at a card that does not exist either.
     reviewAnswer: ({ text }) => {
+      if (showsInternals(text)) {
+        base.warnings.push('guardrail: internal_text')
+        return { retry: REWRITE_FOR_STUDENT }
+      }
+      // Not worth another paid call: compose() puts the fixed sentence about the draft instead.
+      if (noteDraft && !proposal && !applyOption) return
       if (!proposal && !applyOption && !ctx.openProposal && promisesCard(text)) {
         base.warnings.push('guardrail: rewriting_card_promise')
         return { retry: REWRITE_WITHOUT_CARD }
@@ -238,7 +274,12 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
       return { retry: applyOption ? REWRITE_AS_SAVING : REWRITE_AS_OFFER }
     },
     // Levi's chats are short: a tight history keeps the cost per message down.
-    compression: { keepTurns: 2, maxTurns: 6, maxChars: 20_000 }
+    compression: { keepTurns: 2, maxTurns: 6, contextTokens: 24_000 },
+    // Finish a plan of several steps before answering. Can cost one more model call.
+    remindOpenPlan: true,
+    // placeholders stay off until the evals show that no raw tool data or ids reach the student.
+    // For the admin session details only; students never get these.
+    keepThoughts: true
   })
 
   let composed: LeviResult | undefined
@@ -250,8 +291,10 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     ...(input.session ? {} : { history: input.history }),
     debug: input.debug,
     onEvent: input.onProgress,
-    // For a check-in this adds the check-in instructions to this turn only; they are not stored.
-    context: buildContextText(ctx.snapshot, ctx.profile, message, ctx.openProposal, ctx.memories, checkin ? undefined : input.uiContext),
+    context: buildContextText(ctx.snapshot, ctx.profile, ctx.openProposal, ctx.memories, checkin ? undefined : input.uiContext),
+    activateSkills,
+    // The check-in: our instructions, so never in the context, and for this message only.
+    instructions: messageInstructions(message, input.checkinAbout),
     ...(checkin ? { storeAs: CHECKIN_MARKER } : {}),
     finalize: (text) => {
       composed = compose(text)
@@ -264,7 +307,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
   if (sent.status === 'busy' || sent.status === 'unavailable') {
     base.warnings.push(describeLlmError(sent.error))
     // If a valid proposal was already made, only the closing sentence is missing: show the proposal.
-    if (!applyOption && (!proposal || validateProposalGuardrails(proposal, ctx.snapshot, ctx.profile).length > 0)) {
+    if (!applyOption && !noteDraft && (!proposal || validateProposalGuardrails(proposal, ctx.snapshot, ctx.profile).length > 0)) {
       return fallback(sent.status)
     }
     composed = compose('')

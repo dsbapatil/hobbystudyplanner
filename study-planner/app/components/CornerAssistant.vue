@@ -4,7 +4,7 @@ import type { AgendaOption, ProposeParams } from '#shared/utils/engine'
 import { ApiError, type ChatSummary, type CopilotReply, type OpenProposal, type ProposedItem } from '~/composables/useApi'
 
 const { t } = useI18n()
-const { chatSessionId, setChatSession, restoreChat, openChat, home, assistantOpen, openModal, applyAgentReply, requestCheckin, checkinReply, status, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, setChatProposal, notify } = usePlanner()
+const { chatSessionId, setChatSession, restoreChat, openChat, home, assistantOpen, openModal, applyAgentReply, requestCheckin, checkinReply, status, today, chatEpoch, resetChat, addItem, updateSubjects, scheduleAgenda, setChatProposal, notify } = usePlanner()
 const { tt, formatDate, errorText } = useUiText()
 const { describeOptions } = useAgendaText()
 const api = useApi()
@@ -157,9 +157,9 @@ watch(
   }
 )
 
-// Proactive check-in: once per day after the snapshot loads; adopt any proposals it carries.
+// Proactive check-in: asked for after the snapshot loads, and again when a new day starts while the app stays open.
 watch(
-  () => [status.value, hydrated.value] as const,
+  () => [status.value, hydrated.value, today.value] as const,
   ([st, h]) => {
     if (st === 'ready' && h) void restoreChat().then(requestCheckin)
   },
@@ -278,7 +278,7 @@ async function send(message: string) {
     if (stale()) return
     await handleAgendaReply(reply, sentCard)
     // On a phone the chat covers the page: step aside so the student sees what Levi opened.
-    if (reply.screen && isMobile.value && !agendaCard.value && !pendingItem.value && !pendingSubjects.value) {
+    if ((reply.screen || reply.noteDraft) && isMobile.value && !agendaCard.value && !pendingItem.value && !pendingSubjects.value) {
       hide()
       unread.value = true
     }

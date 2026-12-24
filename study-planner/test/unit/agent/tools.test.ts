@@ -13,7 +13,7 @@ describe('registry and declarations', () => {
   it('has the closed tool list', () => {
     expect(TOOLS.map((t) => t.name)).toEqual([
       'get_agenda', 'get_exams', 'get_progress', 'get_topic_notes', 'get_setup', 'load_skill',
-      'propose', 'schedule', 'show_screen',
+      'propose', 'schedule', 'show_screen', 'draft_note',
       'save_memory', 'forget_memory', 'report_issue'
     ])
   })

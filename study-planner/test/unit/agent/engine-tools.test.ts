@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { StudentProfile } from '../../../shared/types/planner'
 import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { runLevi } from '../../../server/agent/levi'
+import { ON_HOME } from './mock-llm'
 import { buildContextText } from '../../../server/agent/context'
 import { executeTool } from '../../../server/agent/tools'
 import type { OpenProposal, ToolContext } from '../../../server/agent/types'
@@ -70,7 +71,7 @@ describe('set_rule and remove_rule', () => {
   it('reaches the client through runLevi', async () => {
     const snapshot = snap({ exams: [exam({ examDate: '2026-12-22' })], items: [item({ kind: 'exam_prep', examId: 1 })] })
     const m = mock([toolTurn(call('propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-16' }] })), textTurn('Have a look at the card.')])
-    const r = await runLevi({ message: 'move fractions to wednesday', snapshot, profile, client: m.client })
+    const r = await runLevi({ message: 'move fractions to wednesday', uiContext: ON_HOME, snapshot, profile, client: m.client })
     expect(r.reply.intent).toBe('edit_plan')
     expect(r.proposedChanges).toEqual([expect.objectContaining({ op: 'update_item', itemId: 1 })])
   })
@@ -106,7 +107,7 @@ describe('request params', () => {
 
   it('reach the result of the levi loop', async () => {
     const m = mock([toolTurn(call('propose', { changes: [add], params: { exclude_weekdays: ['sat'] } })), textTurn('Have a look at the card.')])
-    const r = await runLevi({ message: 'not saturday', snapshot: snap(), profile, client: m.client })
+    const r = await runLevi({ message: 'not saturday', uiContext: ON_HOME, snapshot: snap(), profile, client: m.client })
     expect(r.proposedChanges).toHaveLength(1)
     expect(r.proposeParams).toEqual({ excludeWeekdays: ['sat'] })
   })
@@ -171,7 +172,7 @@ describe('schedule tool', () => {
     const r = await runLevi({ message: 'yes', snapshot: snap(), profile, client: m.client, openProposal: card })
     expect(r.applyOption).toEqual({ id: 'a' })
     expect(r.reply.replyText).toBe('Saving that now.')
-    expect(JSON.stringify(m.requests[2]!.contents.at(-1))).toContain('saving it now')
+    expect(m.requests[2]!.system).toContain('saving it now')
   })
 
   it('does not let Levi say it is saving when the tool did not succeed', async () => {

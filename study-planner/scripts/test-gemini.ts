@@ -13,13 +13,11 @@ console.log(`Testing Gemini API with model "${model}"...`)
 const ai = new GoogleGenAI({ apiKey })
 
 try {
-  const response = await ai.models.generateContent({
-    model,
-    contents: 'Reply with: Hello! Gemini API is working.'
-  })
+  // Same API as the app: the Interactions API, stateless.
+  const interaction = await ai.interactions.create({ model, store: false, input: 'Reply with: Hello! Gemini API is working.' })
 
   console.log('✅ Success!')
-  console.log('Reply:', response.text)
+  console.log('Reply:', interaction.output_text ?? interaction.steps?.filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).map((c) => ('text' in c ? c.text : '')).join(''))
 } catch (err: unknown) {
   console.error('❌ Gemini API request failed!')
 

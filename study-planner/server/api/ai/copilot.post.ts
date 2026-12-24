@@ -2,12 +2,11 @@ import { z } from 'zod'
 import type { StudentProfile } from '#shared/types/planner'
 import { parseUiContext } from '#shared/utils/ui-context'
 import { DEFAULT_SUBJECTS } from '#shared/utils/palette'
-import { createLlm } from '../../agent/llm'
 import { AGENT_MODEL, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS } from '../../agent/config'
-import { resolveCopilotInput } from '../../agent/checkin'
+import { checkinReason, resolveCopilotInput, saidRecently, type CheckinState } from '../../agent/checkin'
 import { runLevi, type LeviResult } from '../../agent/levi'
 import { loadMemories, persistMemoryOps } from '../../agent/memory'
-import { neonStore } from '../../harness'
+import { neonStore, type LlmClient } from '../../harness'
 import { progressPayload } from '../../agent/progress'
 import type { AgentProgress } from '../../agent/types'
 import type { H3Event } from 'h3'
@@ -74,13 +73,26 @@ async function runCopilot(
   b: CopilotBody,
   onProgress?: (e: AgentProgress) => void
 ): Promise<ApiResponse<Record<string, unknown>>> {
-  const [snapshot, profile, memories, customPrompt] = await Promise.all([
+  // The daily check-in: once per student per day, and only when there is something to say.
+  const checkinKey = `checkin:${profileId}`
+  const day = dutchDay()
+  const checkinState = b.checkin ? await claimDay<CheckinState>(checkinKey, day) : null
+  if (b.checkin && !checkinState) return ok({ skipped: true })
+
+  const [snapshot, profile, memories, customPrompt, limits] = await Promise.all([
     loadSnapshot(profileId, b.today),
     loadProfile(profileId),
     loadMemories(profileId),
-    customPromptText()
+    customPromptText(),
+    checkAiLimits(profileId)
   ])
   const { geminiApiKey } = serverConfig()
+
+  const reason = b.checkin ? checkinReason(snapshot) : null
+  if (b.checkin) {
+    if (!geminiApiKey || limits.block || limits.overBudget || !reason || saidRecently(reason, checkinState!, day)) return ok({ skipped: true })
+    await saveDaily(checkinKey, { key: reason.key, saidOn: day })
+  }
 
   const input = resolveCopilotInput(b)
   const isCheckin = b.checkin === true
@@ -90,18 +102,18 @@ async function runCopilot(
     snapshot,
     profile: profile ?? FALLBACK_PROFILE,
     memories,
-    client: geminiApiKey ? createLlm(geminiApiKey) : undefined,
+    block: limits.block ?? undefined,
     openProposal: isCheckin ? undefined : b.openProposal,
     uiContext: isCheckin ? undefined : parseUiContext(b.uiContext),
     onProgress
   }
-  const result: LeviResult = await runLevi({
-    ...agentInput,
-    debug: await agentDebugEnabled(),
-    customPrompt,
-    session: { store: neonStore(useDb()), profileId, id: b.sessionId }
-  })
+  const debug = await agentDebugEnabled()
+  const ask = (client?: LlmClient): Promise<LeviResult> =>
+    runLevi({ ...agentInput, client, debug, customPrompt, checkinAbout: reason?.about, session: { store: neonStore(useDb()), profileId, id: b.sessionId } })
+  const result = geminiApiKey ? await withUsage({ apiKey: geminiApiKey, feature: isCheckin ? 'checkin' : 'chat', profileId }, ask) : await ask()
 
+  // A greeting that failed is no message: the student did not ask anything.
+  const silent = isCheckin && result.aiUnavailable
   let settingsUpdated = false
   if (result.memoryOps?.length) {
     const persisted = await persistMemoryOps(profileId, result.memoryOps)
@@ -113,21 +125,21 @@ async function runCopilot(
 
   if (result.aiUnavailable) {
     // Provider error summary only (code/status/message); never user text or profile data.
-    const w = result.warnings.find((x) => x.startsWith('gemini:') || x.startsWith('client:')) ?? 'unknown'
-    console.warn(`[copilot] ai unavailable: ${w.replace(/^gemini:/, '').replace(/\s+/g, ' ').slice(0, 300)}`)
+    const w = result.warnings.find((x) => x.startsWith('llm:') || x.startsWith('client:')) ?? 'unknown'
+    console.warn(`[copilot] ai unavailable: ${w.replace(/^llm:/, '').replace(/\s+/g, ' ').slice(0, 300)}`)
   } else if (result.warnings.length > 0) console.warn('[copilot]', result.warnings)
 
   // Developer error log: provider failures and invalid final answers only (never user text).
-  const providerWarning = result.warnings.find((x) => x.startsWith('gemini:') || x.startsWith('client:'))
+  const providerWarning = result.warnings.find((x) => x.startsWith('llm:') || x.startsWith('client:'))
   const invalidAnswer = result.warnings.some((x) => x === 'final answer was empty or invalid' || x === 'assembled reply failed validation')
   if (providerWarning || result.aiUnavailable || invalidAnswer) {
-    const m = /^gemini:(\w+):\s*(?:(\d{3})\s)?(.*)$/s.exec(providerWarning ?? '')
+    const m = /^llm:(\w+):\s*(?:(\d{3})\s)?(.*)$/s.exec(providerWarning ?? '')
     const detail = {
       steps: result.steps,
       promptVersion: result.promptVersion,
       model: AGENT_MODEL,
       ...(result.finishReason ? { finishReason: result.finishReason } : {}),
-      ...(invalidAnswer ? { warnings: result.warnings.filter((x) => !x.startsWith('gemini:') && !x.startsWith('client:')).map((x) => x.slice(0, 200)).slice(0, 5) } : {})
+      ...(invalidAnswer ? { warnings: result.warnings.filter((x) => !x.startsWith('llm:') && !x.startsWith('client:')).map((x) => x.slice(0, 200)).slice(0, 5) } : {})
     }
     void logError(
       providerWarning || result.aiUnavailable
@@ -146,6 +158,7 @@ async function runCopilot(
     )
   }
   if (!isCheckin) void logTurnIssues(event, b, result, profile ?? FALLBACK_PROFILE, input.message)
+  if (silent) return ok({ skipped: true })
   return ok({
     ...result.reply,
     ...(result.sessionId ? { sessionId: result.sessionId } : {}),
@@ -155,6 +168,7 @@ async function runCopilot(
     ...(result.proposeParams ? { proposeParams: result.proposeParams } : {}),
     ...(result.applyOption ? { applyOption: result.applyOption } : {}),
     ...(result.screen ? { screen: result.screen } : {}),
+    ...(result.noteDraft ? { noteDraft: result.noteDraft } : {}),
     ...(remembered.length ? { remembered } : {}),
     ...(settingsUpdated ? { settingsUpdated: true } : {})
   })

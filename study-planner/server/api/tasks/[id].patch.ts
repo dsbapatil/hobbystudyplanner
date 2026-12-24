@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { errorStatus } from '#shared/utils/changes'
+import { MAX_STORED_NOTE_CHARS } from '#shared/utils/notes'
 import { AgendaService } from '../../services'
 
 // Plain task edit, including a move to another day: hard rules only.
@@ -9,7 +10,7 @@ const bodySchema = z
     topicOrSection: z.string().trim().min(1).max(200).optional(),
     description: z.string().max(500).optional(),
     status: z.enum(['pending', 'done', 'spillover']).optional(),
-    notes: z.string().max(4000).optional(),
+    notes: z.string().max(MAX_STORED_NOTE_CHARS).optional(),
     scheduledDate: isoDateSchema.optional(),
     subject: z.string().trim().min(1).max(64).optional(),
     kind: z.enum(['homework', 'vocab', 'exam_prep', 'revision']).optional(),

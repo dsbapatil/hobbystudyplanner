@@ -14,7 +14,8 @@ describe('eval cases', () => {
       expect(FIXTURE_NAMES).toContain(c.fixture)
       expect(PROFILE_NAMES).toContain(c.profile)
       expect(c.message.length).toBeGreaterThan(3)
-      expect(c.expect.intent ?? c.expect.moveOrAsk ?? c.expect.schedule).toBeDefined()
+      expect(c.expect.intent ?? c.expect.moveOrAsk ?? c.expect.schedule ?? c.expect.contentMustMatch ?? c.expect.addsNote ?? c.expect.screen).toBeDefined()
+      for (const re of [...(c.expect.contentMustMatch ?? []), c.expect.addsNote?.match ?? '']) expect(() => new RegExp(re)).not.toThrow()
       if (c.expect.replyMustMatch) expect(() => new RegExp(c.expect.replyMustMatch!)).not.toThrow()
     }
     const locales = new Set(EVAL_CASES.map((c) => loadProfile(c.profile).locale))
@@ -71,6 +72,14 @@ describe('eval checks', () => {
     expect(all).toMatch(/tool not called: propose/)
     expect(all).toMatch(/claims something was saved/)
     expect(all).toMatch(/language looks nl/)
+  })
+
+  it('evaluate() checks note text, the opened screen and the reply length', () => {
+    const c = { id: 'x', fixture: 'notes', profile: 'sam_en', message: 'hello', expect: { contentMustMatch: ['oxygen'], addsNote: { itemId: 1, match: 'oxygen' }, screen: { open: 'exam', examId: 1 }, maxReplyChars: 60 } }
+    const good: AgentResult = { ...base, screen: { open: 'exam', examId: 1 }, proposedChanges: [{ op: 'update_item', summary: 's', itemId: 1, patch: { addNote: 'Plants give off oxygen' } }] }
+    expect(evaluate(c, good)).toEqual([])
+    const bad = evaluate(c, { ...base, reply: { ...base.reply, replyText: 'You can do it. '.repeat(10) } }).join('|')
+    for (const f of [/content should match/, /no text matching/, /screen open: undefined/, /at most 60/]) expect(bad).toMatch(f)
   })
 
   it('guessLanguage', () => {

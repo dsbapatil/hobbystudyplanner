@@ -9,7 +9,7 @@ import { AGENT_MODEL } from '../server/agent/config'
 import { buildContextText } from '../server/agent/context'
 import { checkInputGuardrails } from '../server/agent/guardrails'
 import { buildSystemPrompt, PROMPT_VERSION } from '../server/agent/prompts/system'
-import { selectRelevantSkills } from '../server/agent/skills'
+import { AGENT_SKILLS, getSkill, messageInstructions } from '../server/agent/skills'
 import { buildFunctionDeclarations, TOOLS } from '../server/agent/tools'
 import { loadFixture, loadProfile } from '../server/agent/evals/fixtures'
 
@@ -27,10 +27,12 @@ const message = valueOf('--message', "How is my progress and what's in my Maths 
 const snapshot = loadFixture(fixtureName)
 const profile = loadProfile(profileName)
 const inputCheck = checkInputGuardrails(message, profile.locale)
-const skills = selectRelevantSkills(inputCheck.sanitizedMessage, snapshot)
+// --skills agenda,notes shows them as if Levi had loaded them.
+const skills = valueOf('--skills', '').split(',').flatMap((id) => getSkill(id) ?? [])
 const systemPrompt = buildSystemPrompt()
-const contextText = buildContextText(snapshot, profile, inputCheck.sanitizedMessage)
-const fullPrompt = `${systemPrompt}\n\n${contextText}`
+const contextText = buildContextText(snapshot, profile)
+const skillText = skills.map((s) => `## ${s.id}\n${s.guidance.map((g) => `- ${g}`).join('\n')}`).join('\n\n')
+const fullPrompt = [systemPrompt, skillText, messageInstructions(inputCheck.sanitizedMessage), contextText].filter(Boolean).join('\n\n')
 const declarations = buildFunctionDeclarations()
 
 console.log(`=== Levi Agent Inspector ===`)
@@ -42,6 +44,8 @@ console.log(`Message:        ${JSON.stringify(message)}`)
 console.log(`Guardrails:     ${inputCheck.warnings.length ? inputCheck.warnings.join(', ') : 'clean'}`)
 console.log(`Active skills:  ${skills.length ? skills.map((s) => s.id).join(', ') : '(none)'}`)
 console.log(`Tools (${TOOLS.length}):     ${TOOLS.map((t) => t.name).join(', ')}`)
+console.log(`System prompt:  ${systemPrompt.length} chars`)
+for (const s of AGENT_SKILLS) console.log(`Skill ${s.id.padEnd(9)} ${s.guidance.join('\n').length} chars${s.toolNames ? `, tools ${s.toolNames.join(', ')}` : ''}`)
 console.log(`Prompt size:    ${fullPrompt.length} chars (~${Math.ceil(fullPrompt.length / 4)} tokens)`)
 console.log(`Tool schema:    ${JSON.stringify(declarations).length} chars (~${Math.ceil(JSON.stringify(declarations).length / 4)} tokens)`)
 console.log('\n--- SYSTEM PROMPT + CONTEXT ---\n')

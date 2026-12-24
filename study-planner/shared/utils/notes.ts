@@ -1,14 +1,39 @@
 // Structured visual notebook blocks stored inside study_items.notes (JSON).
 // Backward-compatible with legacy plain-text notes.
+import type { ScheduleSnapshot, StudyItem, Topic } from '../types/planner'
+import { isStudyTopic } from './workload'
 
 export type NoteBlock =
   | { id: string; type: 'text'; html: string }
   | { id: string; type: 'formula'; latex: string; label?: string }
   | { id: string; type: 'diagram'; code: string; label?: string }
 
+/** New text for a note that Levi prepared. The notebook shows it; only the student saves it. */
+export interface NoteDraft {
+  taskId?: number
+  topicId?: number
+  blocks: NoteBlock[]
+}
+
+/** Longest note that can be saved, in characters of its stored form. */
+export const MAX_NOTE_CHARS = 20_000
+
+/** Room the AI summary of a revision note gets, on top of the student's own text. */
+export const MAX_SUMMARY_CHARS = 8_000
+/** Longest stored note of a task: the student's own text plus the AI summary. */
+export const MAX_STORED_NOTE_CHARS = MAX_NOTE_CHARS + MAX_SUMMARY_CHARS
+
+/** The part of a revision note the AI writes from the topic notes. Kept apart, so an update never touches the student's own text. */
+export interface NoteSummary {
+  /** Fingerprint of the topic notes it was made from; another one means it is out of date. */
+  from: string
+  blocks: NoteBlock[]
+}
+
 interface StoredNotes {
   v: 1
   blocks: NoteBlock[]
+  summary?: NoteSummary
 }
 
 const ALLOWED_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'mark', 'h2', 'h3', 'p', 'br', 'ul', 'ol', 'li', 'div', 'span'])
@@ -55,6 +80,27 @@ export function stripHtml(html: string): string {
     .trim()
 }
 
+function toBlock(b: NoteBlock): NoteBlock {
+  const id = typeof b.id === 'string' && b.id ? b.id : makeBlockId()
+  if (b.type === 'formula') return { id, type: 'formula', latex: String(b.latex ?? ''), label: b.label ? String(b.label) : '' }
+  if (b.type === 'diagram') return { id, type: 'diagram', code: String(b.code ?? ''), label: b.label ? String(b.label) : '' }
+  return { id, type: 'text', html: sanitizeNoteHtml(String((b as { html?: string }).html ?? '')) }
+}
+
+/** The AI summary in a revision note, or null. */
+export function noteSummary(raw: string | null | undefined): NoteSummary | null {
+  const text = (raw ?? '').trim()
+  if (!text.startsWith('{')) return null
+  try {
+    const parsed = JSON.parse(text) as Partial<StoredNotes>
+    if (parsed.v !== 1 || !Array.isArray(parsed.summary?.blocks) || !parsed.summary.blocks.length) return null
+    return { from: String(parsed.summary.from ?? ''), blocks: parsed.summary.blocks.map(toBlock) }
+  } catch {
+    return null
+  }
+}
+
+/** The student's own part of a note. The AI summary of a revision note is not in it: see noteSummary. */
 export function parseNoteBlocks(raw: string | null | undefined): NoteBlock[] {
   const text = (raw ?? '').trim()
   if (!text) return [{ id: makeBlockId(), type: 'text', html: '' }]
@@ -62,13 +108,8 @@ export function parseNoteBlocks(raw: string | null | undefined): NoteBlock[] {
   if (text.startsWith('{')) {
     try {
       const parsed = JSON.parse(text) as Partial<StoredNotes>
-      if (parsed.v === 1 && Array.isArray(parsed.blocks) && parsed.blocks.length > 0) {
-        return parsed.blocks.map((b) => {
-          const id = typeof b.id === 'string' && b.id ? b.id : makeBlockId()
-          if (b.type === 'formula') return { id, type: 'formula', latex: String(b.latex ?? ''), label: b.label ? String(b.label) : '' }
-          if (b.type === 'diagram') return { id, type: 'diagram', code: String(b.code ?? ''), label: b.label ? String(b.label) : '' }
-          return { id, type: 'text', html: sanitizeNoteHtml(String((b as { html?: string }).html ?? '')) }
-        })
+      if (parsed.v === 1 && Array.isArray(parsed.blocks) && (parsed.blocks.length > 0 || parsed.summary)) {
+        return parsed.blocks.length ? parsed.blocks.map(toBlock) : [emptyText()]
       }
     } catch {
       // Fall through to plain text.
@@ -145,7 +186,96 @@ export function noteBlocksFromAi(raw: unknown): NoteBlock[] {
   return out
 }
 
-export function serializeNoteBlocks(blocks: NoteBlock[]): string {
+/** The note of a task, as stored: the lasting note its topic shares with other tasks, or its own when there is none. */
+export function noteOf(task: Pick<StudyItem, 'notes' | 'topicId'>, topics: readonly Topic[] | undefined): string {
+  const shared = task.topicId != null ? topics?.find((t) => t.id === task.topicId)?.studyNote ?? '' : ''
+  return shared.trim() ? shared : task.notes ?? ''
+}
+
+/**
+ * A revision task has no topic, its note is its own: they all have the same name, so a shared note would mix up the exams
+ * of a subject. Rows from before that are still linked; here they get the note they showed (detachRevisionsQuery saves it).
+ */
+export function withOwnRevisionNotes(items: StudyItem[], topics: readonly Topic[]): StudyItem[] {
+  return items.map((i) => (i.kind === 'revision' && i.topicId != null ? { ...i, notes: noteOf(i, topics), topicId: null } : i))
+}
+
+/** Topics that no task uses any more but that still have a note. The note old revision tasks shared is not one: they have their own copy. */
+export function topicsWithOnlyANote(items: readonly StudyItem[], topics: readonly Topic[] | undefined): Topic[] {
+  const key = (subject: string, name: string) => `${subject}|${name}`.toLowerCase()
+  const used = new Set(items.map((i) => i.topicId))
+  const revisions = new Set(items.filter((i) => i.kind === 'revision').map((i) => key(i.subject, i.topicOrSection)))
+  return (topics ?? []).filter((t) => !used.has(t.id) && notePreviewText(t.studyNote) && !revisions.has(key(t.subject, t.name)))
+}
+
+/** The note with plain text added at the end. Everything already in it, formulas and diagrams too, stays as it is. */
+export function appendToNote(raw: string, text: string): string {
+  const added = parseNoteBlocks(serializeNoteBlocks([{ id: makeBlockId(), type: 'text', html: escapeHtml(text.trim()).replace(/\r?\n/g, '<br>') }]))
+  return serializeNoteBlocks(withTextAround([...parseNoteBlocks(raw), ...added]), noteSummary(raw))
+}
+
+/** The note with this AI summary in place of the old one. The student's own part stays as it is. */
+export function withSummary(raw: string, summary: NoteSummary): string {
+  return serializeNoteBlocks(parseNoteBlocks(raw), summary)
+}
+
+/** Whether the student's own part is over the limit. */
+export function noteTooLong(raw: string): boolean {
+  return serializeNoteBlocks(parseNoteBlocks(raw)).length > MAX_NOTE_CHARS
+}
+
+export interface RevisionSources {
+  /** The exam's topics that have a note, in study order. */
+  topics: { name: string; note: string }[]
+  /** Topics of the exam without a note. */
+  missing: string[]
+  /** Changes when one of these notes changes. */
+  from: string
+}
+
+function fingerprintOf(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return `${text.length.toString(36)}-${(h >>> 0).toString(36)}`
+}
+
+/** What the summary of a revision task is made from: the notes on the other topics of its exam. */
+export function revisionSources(task: Pick<StudyItem, 'examId'>, s: Pick<ScheduleSnapshot, 'items' | 'topics'>): RevisionSources {
+  const byName = new Map<string, { name: string; note: string }>()
+  const siblings = s.items
+    .filter((i) => task.examId != null && i.examId === task.examId && i.kind !== 'revision' && isStudyTopic(i))
+    .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.id - b.id)
+  for (const i of siblings) {
+    const key = i.topicOrSection.trim().toLowerCase()
+    const note = noteOf(i, s.topics)
+    if (!byName.get(key)?.note) byName.set(key, { name: i.topicOrSection, note: notePreviewText(note) ? note : '' })
+  }
+  const all = [...byName.values()]
+  const topics = all.filter((t) => t.note)
+  // Sorted, so moving a topic to another day does not count as a change.
+  const from = fingerprintOf(topics.map((t) => `${t.name}\n${t.note}`).sort().join('\n\n'))
+  return { topics, missing: all.filter((t) => !t.note).map((t) => t.name), from }
+}
+
+/** The whole note as readable text, for the AI: line breaks and lists kept, formulas as LaTeX, diagrams as Mermaid. */
+export function noteToText(raw: string | null | undefined): string {
+  const summary = noteSummary(raw)
+  return [blocksToText(parseNoteBlocks(raw)), summary ? `[summary the app made of the topic notes]\n${blocksToText(summary.blocks)}` : ''].filter(Boolean).join('\n')
+}
+
+function blocksToText(blocks: NoteBlock[]): string {
+  return blocks.map((b) => {
+    if (b.type === 'formula') return `[formula${b.label ? ` "${b.label}"` : ''}] ${b.latex}`
+    if (b.type === 'diagram') return `[diagram${b.label ? ` "${b.label}"` : ''}]\n${b.code}`
+    return b.html
+      .replace(/<li>/gi, '- ')
+      .replace(/<br\s*\/?>|<\/(p|div|li|h2|h3)>/gi, '\n')
+      .split('\n').map(stripHtml).filter(Boolean).join('\n')
+  }).filter((t) => t.trim()).join('\n')
+}
+
+/** `summary` is only for a revision note: pass the one it has, or it is gone. */
+export function serializeNoteBlocks(blocks: NoteBlock[], summary?: NoteSummary | null): string {
   const cleaned: NoteBlock[] = []
   for (const b of blocks) {
     if (b.type === 'text') {
@@ -157,8 +287,8 @@ export function serializeNoteBlocks(blocks: NoteBlock[]): string {
       cleaned.push({ id: b.id, type: 'diagram', code: b.code.trim(), ...(b.label?.trim() ? { label: b.label.trim() } : {}) })
     }
   }
-  if (cleaned.length === 0) return ''
-  const payload: StoredNotes = { v: 1, blocks: cleaned }
+  if (cleaned.length === 0 && !summary) return ''
+  const payload: StoredNotes = { v: 1, blocks: cleaned, ...(summary ? { summary } : {}) }
   return JSON.stringify(payload)
 }
 
@@ -166,9 +296,9 @@ export function serializeNoteBlocks(blocks: NoteBlock[]): string {
 export function notePreviewText(raw: string | null | undefined): string {
   const text = (raw ?? '').trim()
   if (!text) return ''
-  const blocks = parseNoteBlocks(text)
+  const own = parseNoteBlocks(text)
   const parts: string[] = []
-  for (const b of blocks) {
+  for (const b of serializeNoteBlocks(own) ? own : noteSummary(text)?.blocks ?? own) {
     if (b.type === 'text') {
       const s = stripHtml(b.html)
       if (s) parts.push(s)

@@ -34,7 +34,7 @@ A study plan is not stored. It is the set of tasks with a given `exam_id`. Repla
 | pin_hash, failed_attempts, locked_until | | auth only, never sent to the client or the agent |
 
 ### topic
-`id, profile_id, subject, name, study_note`. UNIQUE (profile_id, lower(subject), lower(name)). Created on the fly when a task names a new subject and topic. `study_note` is the lasting note (replaces `study_items.notes`).
+`id, profile_id, subject, name, study_note`. UNIQUE (profile_id, lower(subject), lower(name)). Created on the fly when a task names a new subject and topic. `study_note` is the lasting note (replaces `study_items.notes`). A revision task has no topic: its note stays in `study_items.notes`, so each exam has its own.
 
 ### exam
 `id, profile_id, subject, title, exam_date, color`. `exam_topics(exam_id, topic_id)` is the scope.
@@ -106,9 +106,9 @@ Escalation order for a new task: empty slot, then move tasks, then `extended` (s
 - **Streak**, **day complete**, **day load** (sum of pending task minutes), **day capacity** (the day's session length from 2.2, minus commitments), **free time**, **today**.
 
 ## 4. Operational tables (not part of the domain model)
-`agent_sessions`, `agent_turns`, `agent_debug_logs`, `app_config`, `app_errors`, `agent_issues`. They hold no student schedule data. `agent_issues` and `app_errors` store no names, notes or PINs.
+`agent_sessions`, `agent_turns`, `agent_debug_logs`, `app_config`, `app_errors`, `agent_issues`, `ai_usage` (tokens and cost per question or button press). They hold no student schedule data. `agent_issues` and `app_errors` store no names, notes or PINs.
 
-`app_config` keys: `agent_debug` (debug logging on/off), `levi_system_prompt` (the admin's version of Levi's prompt; no row = the default in `server/agent/prompts/system.ts`), `admin_login` (wrong admin PIN tries and lockout). The admin area (`/admin`, PIN in env `ADMIN_PIN`) reads these six tables and edits only the prompt.
+`app_config` keys: `agent_debug` (debug logging on/off), `levi_system_prompt` (the admin's version of Levi's prompt; no row = the default in `server/agent/prompts/system.ts`), `admin_login` (wrong admin PIN tries and lockout), `checkin:<profile id>` (day and subject of the last check-in), `ai_limits` (monthly budget and daily limit per student), `levi_review` (state and last 14 daily reports). The admin area (`/admin`, PIN in env `ADMIN_PIN`) reads these seven tables and edits only the prompt.
 
 ## 5. The snapshot
 The engine, the rules and the agent all read one pure object, `ScheduleSnapshot`: `{ today, days, exams, topics, tasks, commitments, rules, settings }`. Built by `loadSnapshot(profileId, today)`. Nothing in `shared/` reads the DB or the clock.

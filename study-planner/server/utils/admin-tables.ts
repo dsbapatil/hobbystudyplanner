@@ -5,6 +5,7 @@ export const ADMIN_TABLES = {
   agent_debug_logs: 'id DESC',
   agent_sessions: 'updated_at DESC, id',
   agent_turns: 'created_at DESC, session_id, turn_index DESC',
+  ai_usage: 'id DESC',
   app_config: 'key'
 } as const
 

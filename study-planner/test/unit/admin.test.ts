@@ -56,8 +56,14 @@ describe('editable Levi prompt', () => {
   it('accepts the default and needs each block exactly once', () => {
     expect(promptTextSchema.safeParse(DEFAULT_PROMPT_TEMPLATE).success).toBe(true)
     expect(promptTextSchema.safeParse(DEFAULT_PROMPT_TEMPLATE.replace('{{SKILLS}}', '')).success).toBe(false)
-    expect(promptTextSchema.safeParse(`${DEFAULT_PROMPT_TEMPLATE}{{ONTOLOGY}}`).success).toBe(false)
-    expect(promptTextSchema.safeParse('{{ONTOLOGY}}{{SKILLS}}').success).toBe(false)
+    expect(promptTextSchema.safeParse(`${DEFAULT_PROMPT_TEMPLATE}{{SKILLS}}`).success).toBe(false)
+    expect(promptTextSchema.safeParse('{{SKILLS}}').success).toBe(false)
+  })
+
+  it('a prompt saved before the facts moved to the agenda skill still works', () => {
+    const old = `${DEFAULT_PROMPT_TEMPLATE}\n{{ONTOLOGY}}`
+    expect(promptTextSchema.safeParse(old).success).toBe(true)
+    expect(buildSystemPrompt(old)).not.toContain('{{')
   })
 
   it('fills in the blocks', () => {

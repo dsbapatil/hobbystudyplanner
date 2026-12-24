@@ -152,7 +152,7 @@ ALTER TABLE agent_issues ADD COLUMN IF NOT EXISTS levi_reply TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_agent_issues_created_at ON agent_issues (created_at DESC);
 
--- Agent harness (server/harness): chat sessions and their turns. Deleted with the profile.
+-- Agent harness (packages/agent-harness): chat sessions and their turns. Deleted with the profile.
 CREATE TABLE IF NOT EXISTS agent_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   profile_id INT NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
@@ -172,6 +172,23 @@ CREATE TABLE IF NOT EXISTS agent_turns (
 );
 
 ALTER TABLE agent_turns ADD COLUMN IF NOT EXISTS tool_results JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- What the AI used and cost: one row per question or button press. No text. No FK, so the costs stay when a profile is deleted.
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id BIGSERIAL PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  feature VARCHAR(32) NOT NULL,
+  profile_id INT,
+  model VARCHAR(64) NOT NULL,
+  requests INT NOT NULL,
+  failed INT NOT NULL DEFAULT 0,
+  input_tokens INT NOT NULL DEFAULT 0,
+  cached_tokens INT NOT NULL DEFAULT 0,
+  output_tokens INT NOT NULL DEFAULT 0,
+  cost NUMERIC(12, 6) NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_created_at ON ai_usage (created_at DESC);
 
 -- App-wide switches, e.g. agent_debug (npm run agent:debug -- on|off).
 CREATE TABLE IF NOT EXISTS app_config (
@@ -239,10 +256,15 @@ CREATE INDEX IF NOT EXISTS idx_agenda_rules_profile ON agenda_rules (profile_id)
 ALTER TABLE study_items ADD COLUMN IF NOT EXISTS topic_id INT REFERENCES topics(id) ON DELETE SET NULL;
 
 -- Backfill (idempotent). Keep in step with syncTopicQueries in server/utils/mutations.ts.
+-- A revision task has no topic, its note is its own. Old ones take a copy of the note they shared.
+UPDATE study_items s SET topic_id = NULL, notes = CASE WHEN btrim(t.study_note) <> '' THEN t.study_note ELSE s.notes END
+FROM topics t
+WHERE s.kind = 'revision' AND t.id = s.topic_id;
+
 INSERT INTO topics (profile_id, subject, name)
 SELECT DISTINCT ON (s.profile_id, lower(s.subject), lower(s.topic_or_section)) s.profile_id, s.subject, s.topic_or_section
 FROM study_items s
-WHERE NOT EXISTS (
+WHERE s.kind <> 'revision' AND NOT EXISTS (
   SELECT 1 FROM topics t
   WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
 )
@@ -252,7 +274,7 @@ ON CONFLICT DO NOTHING;
 UPDATE study_items s SET topic_id = t.id
 FROM topics t
 WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
-  AND s.topic_id IS DISTINCT FROM t.id;
+  AND s.kind <> 'revision' AND s.topic_id IS DISTINCT FROM t.id;
 
 INSERT INTO exam_topics (exam_id, topic_id)
 SELECT DISTINCT s.exam_id, s.topic_id

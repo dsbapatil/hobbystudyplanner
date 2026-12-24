@@ -51,6 +51,7 @@ function daysLabel(examDate: string) {
 // --- Add new exam (subject, date, topics; title defaults to subject) ---
 const showAdd = ref(false)
 const addBusy = ref(false)
+onOpenTarget('add_exam', () => (showAdd.value = true))
 const addForm = reactive({ subject: '', examDate: '', topicsText: '' })
 const subjectSuggestions = computed(() => (profile.value?.subjects?.length ? profile.value.subjects : [...DEFAULT_SUBJECTS]))
 

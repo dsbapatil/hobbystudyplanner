@@ -8,11 +8,12 @@ import { saveMemory, forgetMemory } from './memory'
 import { reportIssue } from './report-issue'
 import { schedule } from './schedule'
 import { showScreen } from './screen'
+import { draftNote } from './draft-note'
 
-/** Exact 12 tools defined in docs/design/06-agent-tools.md. */
+/** The tools defined in docs/design/06-agent-tools.md. */
 export const TOOLS: AgentTool[] = [
   getAgenda, getExams, getProgress, getTopicNotes, getSetup, loadSkill,
-  proposeChanges, schedule, showScreen,
+  proposeChanges, schedule, showScreen, draftNote,
   saveMemory, forgetMemory, reportIssue
 ] as unknown as AgentTool[]
 

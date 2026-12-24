@@ -99,7 +99,7 @@ const opSchema = z.object({
   subject: z.string().min(1).max(60).optional().describe('add_item / update_item / add_exam / update_exam: subject'),
   kind: z.enum(['homework', 'vocab', 'exam_prep', 'revision']).optional().describe('add_item / update_item: task kind'),
   language: z.string().min(1).max(60).optional().describe('add_item / update_item (vocab): language name'),
-  notes: z.string().max(4000).optional().describe('add_item / update_item: the full new notes text (replaces the old notes)'),
+  notes: z.string().max(4000).optional().describe('add_item: a note for the task. update_item: plain text to ADD at the end of its note. What is already there always stays; you cannot rewrite or remove it'),
   status: z.enum(['pending', 'done']).optional().describe('update_item: new status'),
   title: z.string().min(1).max(120).optional().describe('add_exam / update_exam: exam title, e.g. "Chapter 4 test"'),
   exam_date: isoDateArg.optional().describe('add_exam (after today) / update_exam: exam date'),
@@ -205,6 +205,7 @@ const ERROR_TEXT: Record<string, string> = {
   nothing_to_change: 'Old and new name are the same.',
   subject_not_found: 'No subject with that name was found.',
   too_many_changes: `At most ${MAX_CHANGES} changes per proposal. Split the request in parts.`,
+  note_too_long: 'The note is full. Ask the student to make it shorter first.',
   validation: 'A value is empty or out of range.',
   missing_field: 'A required field is missing for this op.'
 }
@@ -253,7 +254,7 @@ function toChangeBody(o: Op, snapshot: ScheduleSnapshot): ChangeBody {
       const patch: Extract<ProposedChange, { op: 'update_item' }>['patch'] = {}
       if (o.topic !== undefined) patch.topicOrSection = text(o.topic)
       if (o.date !== undefined) patch.scheduledDate = o.date
-      if (o.notes !== undefined) patch.notes = o.notes
+      if (o.notes?.trim()) patch.addNote = o.notes.trim()
       if (o.subject !== undefined) patch.subject = text(o.subject)
       if (o.kind !== undefined) patch.kind = o.kind
       if (o.language !== undefined) patch.language = text(o.language)

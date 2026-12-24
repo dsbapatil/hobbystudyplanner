@@ -1,3 +1,4 @@
+import { withOwnRevisionNotes } from '#shared/utils/notes'
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
 import type {
   CalendarDayOverride,
@@ -125,7 +126,7 @@ export async function loadSnapshot(profileId: number, today: IsoDate): Promise<S
     overrides: days.map(mapDay),
     exams: exams.map(mapExam),
     topics: topics.map(mapTopic),
-    items: items.map(mapItem),
+    items: withOwnRevisionNotes(items.map(mapItem), topics.map(mapTopic)),
     vocabLanguages,
     commitments: commitments.map((r) => ({ id: Number(r.id), name: r.name, minutes: Number(r.minutes), weekday: r.weekday == null ? null : Number(r.weekday), date: (r.date as IsoDate | null) ?? null })),
     rules: rules.map((r) => ({ id: Number(r.id), action: r.action as 'never' | 'avoid' | 'prefer', condition: r.condition, remark: r.remark ?? '' })),

@@ -10,6 +10,7 @@ import type {
   StudentProfile
 } from '../../shared/types/planner'
 import type { ProposeParams } from '../../shared/utils/engine'
+import type { NoteDraft } from '../../shared/utils/notes'
 import type { OpenTarget } from '../../shared/utils/open-target'
 import type { UiContext } from '../../shared/utils/ui-context'
 
@@ -112,15 +113,12 @@ export interface ToolOutcome {
   applyOption?: ApplyOption
   /** Set by show_screen: the place in the app the client opens. */
   screen?: OpenTarget
+  /** Set by draft_note: the client puts it, unsaved, in the open note. */
+  noteDraft?: NoteDraft
 }
 
 /** Coarse progress signal for the UI. Never carries model text, tool args or user data. */
-export type AgentProgress =
-  | { kind: 'thinking' }
-  | { kind: 'tool'; tool: string }
-  | { kind: 'skill'; id: string }
-  | { kind: 'retry' }
-  | { kind: 'finalizing' }
+export type AgentProgress = import('../harness').AgentEvent
 
 export interface AgentRunInput {
   message: string
@@ -158,6 +156,8 @@ export interface AgentResult {
   applyOption?: ApplyOption
   /** Present when Levi opened a place in the app with show_screen. */
   screen?: OpenTarget
+  /** Present when Levi drafted text for a note with draft_note. Not saved. */
+  noteDraft?: NoteDraft
   /** Long-term memory updates emitted during this turn (persisted by the HTTP route). */
   memoryOps?: MemoryOp[]
   /** First report_issue of the turn (later ones are ignored). */

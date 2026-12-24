@@ -1,6 +1,9 @@
 import type { Content } from '@google/genai'
 import type { LlmClient, LlmRequest } from '../../../server/harness'
 
+/** The student is on the home page, so the app has switched the agenda skill (propose, schedule) on. */
+export const ON_HOME = { page: 'home' as const, widgets: [] }
+
 export type Turn = Content & { finishReason?: string }
 export const textTurn = (text: string): Turn => ({ role: 'model', parts: [{ text }] })
 export const toolTurn = (...calls: Array<{ name: string; args?: unknown }>): Turn => ({

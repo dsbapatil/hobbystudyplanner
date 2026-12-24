@@ -23,7 +23,7 @@ const problem = computed(() => {
 })
 /** What Levi really gets, with the blocks filled in. */
 const fullText = computed(() =>
-  data.value ? `${Object.entries(data.value.blocks).reduce((t, [name, block]) => t.replaceAll(name, () => block), text.value)}\n\n${data.value.memoryNote}` : ''
+  data.value ? `${Object.entries(data.value.blocks).reduce((t, [name, block]) => t.replaceAll(name, () => block), text.value.replaceAll('{{ONTOLOGY}}', ''))}\n\n${data.value.memoryNote}` : ''
 )
 
 async function run(work: () => Promise<void>, done = '') {
@@ -92,7 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
     <template v-else-if="view === 'edit'">
       <p class="text-sm text-slate-600">
-        Saving changes Levi for every student. The app fills in <code v-pre>{{ONTOLOGY}}</code> (planning rules) and <code v-pre>{{SKILLS}}</code> (skill list); see "Full text".
+        Saving changes Levi for every student. The app fills in <code v-pre>{{SKILLS}}</code> (skill list); see "Full text". Planning, notes and coaching instructions are in the skills, not here.
       </p>
       <textarea v-model="text" class="input !min-h-[60vh] font-mono !text-sm leading-relaxed" aria-label="Levi system prompt" spellcheck="false" :disabled="busy" />
       <p v-if="problem" class="text-sm font-medium text-rose-600" role="alert">{{ problem }}</p>

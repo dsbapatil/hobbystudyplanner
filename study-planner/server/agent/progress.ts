@@ -8,6 +8,7 @@ export const PROGRESS_KEYS = {
   plan: 'ui.assistant.progress.plan',
   memory: 'ui.assistant.progress.memory',
   skill: 'ui.assistant.progress.skill',
+  note: 'ui.assistant.progress.note',
   retry: 'ui.assistant.progress.retry',
   finalizing: 'ui.assistant.progress.finalizing',
   generic: 'ui.assistant.progress.generic'
@@ -22,6 +23,7 @@ const TOOL_KEYS: Record<string, string> = {
   propose: PROGRESS_KEYS.plan,
   schedule: PROGRESS_KEYS.plan,
   show_screen: PROGRESS_KEYS.thinking,
+  draft_note: PROGRESS_KEYS.note,
   save_memory: PROGRESS_KEYS.memory,
   forget_memory: PROGRESS_KEYS.memory,
   report_issue: PROGRESS_KEYS.thinking,
@@ -35,6 +37,7 @@ export function progressKeyForTool(tool: string): string {
 /** Small, safe SSE payload for a progress event. */
 export function progressPayload(e: AgentProgress): { kind: AgentProgress['kind']; key: string } {
   switch (e.kind) {
+    case 'compressing':
     case 'thinking': return { kind: e.kind, key: PROGRESS_KEYS.thinking }
     case 'tool': return { kind: e.kind, key: progressKeyForTool(e.tool) }
     case 'skill': return { kind: e.kind, key: PROGRESS_KEYS.skill }

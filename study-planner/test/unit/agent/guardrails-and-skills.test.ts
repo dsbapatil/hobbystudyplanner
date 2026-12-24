@@ -3,8 +3,8 @@ import type { StudentProfile } from '../../../shared/types/planner'
 import { buildContextText } from '../../../server/agent/context'
 import { applyOutputGuardrails, checkInputGuardrails, validateProposalGuardrails } from '../../../server/agent/guardrails'
 import { runLevi as runAgent } from '../../../server/agent/levi'
-import { APP_ONTOLOGY, buildOntologyText } from '../../../server/agent/ontology'
-import { AGENT_SKILLS } from '../../../server/agent/skills'
+import { APP_ONTOLOGY, ontologyLines } from '../../../server/agent/ontology'
+import { AGENT_SKILLS, getSkill, messageInstructions } from '../../../server/agent/skills'
 import { buildSystemPrompt } from '../../../server/agent/prompts/system'
 import { executeTool } from '../../../server/agent/tools'
 import type { LlmClient, LlmRequest } from '../../../server/harness'
@@ -106,14 +106,13 @@ describe('ontology and skills', () => {
   it('ontology exposes core entities, categories, and prompt text', () => {
     expect(Object.keys(APP_ONTOLOGY.entities)).toContain('Exam')
     expect(Object.keys(APP_ONTOLOGY.kinds)).toEqual(['homework', 'vocab', 'exam_prep', 'revision'])
-    const text = buildOntologyText()
-    expect(text).toContain('Application ontology')
+    const text = ontologyLines().join('\n')
     expect(text).toContain('CalendarDayOverride')
     expect(text).toContain('rest days and empty days protect the streak')
   })
 
-  it('puts every ontology fact in the prompt', () => {
-    const prompt = buildSystemPrompt()
+  it('puts every ontology fact in the agenda skill', () => {
+    const prompt = getSkill('agenda')!.guidance.join('\n')
     const { entities, relations, days, kinds, statuses, hardRules, softRules, notes } = APP_ONTOLOGY
     for (const group of [entities, kinds, statuses]) {
       for (const [name, text] of Object.entries(group)) {
@@ -127,7 +126,7 @@ describe('ontology and skills', () => {
 
   it('calls rest days a soft rule, as the engine does', () => {
     expect(APP_ONTOLOGY.softRules).toContain('nothing on rest days')
-    const hardLine = buildSystemPrompt().split('\n').find((l) => l.startsWith('- Hard rules cannot be broken'))!
+    const hardLine = getSkill('agenda')!.guidance.find((l) => l.startsWith('Hard rules cannot be broken'))!
     expect(hardLine.split('.')[0]).not.toContain('rest day')
     expect(hardLine).toContain('For soft rules, such as nothing on a rest day')
   })
@@ -136,21 +135,23 @@ describe('ontology and skills', () => {
     const prompt = buildSystemPrompt()
     expect(prompt).toContain('# Skills')
     for (const sk of AGENT_SKILLS) expect(prompt).toContain(`- ${sk.id}:`)
-    expect(prompt).toContain('call load_skill(id) first')
+    expect(prompt).toContain('load it before anything else')
   })
 
   it('load_skill returns guidance or lists available ids', () => {
     const ctx = { snapshot: snap(), profile } as any
-    const okRes = executeTool('load_skill', { id: 'multi-exam-planning' }, ctx)
+    const okRes = executeTool('load_skill', { id: 'agenda' }, ctx)
     expect(okRes.ok).toBe(true)
     expect((okRes.result as any).guidance.length).toBeGreaterThan(2)
     const bad = executeTool('load_skill', { id: 'nope' }, ctx)
     expect(bad.ok).toBe(false)
   })
 
-  it('pre-injects proactive-checkin only for [CHECKIN]', () => {
-    expect(buildContextText(snap(), profile, '[CHECKIN]')).toContain('proactive-checkin')
-    const plain = buildContextText(snap(), profile, 'I am tired and behind')
+  it('gives the check-in instructions only for [CHECKIN], and never lists them as a skill', () => {
+    expect(messageInstructions('[CHECKIN]')).toContain('you open the chat')
+    expect(messageInstructions('I am tired and behind')).toBeUndefined()
+    expect(buildSystemPrompt()).not.toContain('check-in')
+    const plain = buildContextText(snap(), profile)
     expect(plain).not.toContain('Active skills for this request')
     expect(plain).toContain('## Exam readiness')
   })

@@ -10,6 +10,7 @@ export function usePlannerReset() {
   const home = useState<unknown>('planner.home', () => null)
   const screen = useState<unknown>('planner.screen', () => null)
   const openTarget = useState<unknown>('planner.openTarget', () => null)
+  const pendingDraft = useState<unknown>('planner.pendingDraft', () => null)
   const streak = useState<number>('planner.streak', () => 0)
   const profile = useState<unknown>('planner.profile', () => null)
   const today = useState<string>('planner.today', () => '')
@@ -22,6 +23,7 @@ export function usePlannerReset() {
   const chatSessionId = useState<string | null>('planner.chatSessionId', () => null)
   const checkinReply = useState<unknown>('planner.checkinReply', () => null)
   const checkinInFlight = useState<boolean>('planner.checkinInFlight', () => false)
+  const checkinDay = useState<string>('planner.checkinDay', () => '')
   const chatEpoch = useState<number>('planner.chatEpoch', () => 0)
   const madeProgressIds = useState<number[]>('planner.madeProgressIds', () => [])
   const activeProposal = useState<unknown>('planner.activeProposal', () => null)
@@ -35,6 +37,7 @@ export function usePlannerReset() {
     home.value = null
     screen.value = null
     openTarget.value = null
+    pendingDraft.value = null
     streak.value = 0
     profile.value = null
     today.value = ''
@@ -47,6 +50,7 @@ export function usePlannerReset() {
     chatSessionId.value = null
     checkinReply.value = null
     checkinInFlight.value = false
+    checkinDay.value = ''
     madeProgressIds.value = []
     activeProposal.value = null
     chatProposal.value = null

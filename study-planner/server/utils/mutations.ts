@@ -1,7 +1,7 @@
 import type { DayType, IsoDate, StudyItem, StudySession, TaskKind } from '#shared/types/planner'
 import { defaultDayType } from '#shared/utils/rules'
 import { clampItemMinutes, DEFAULT_ITEM_MINUTES, VOCAB_TITLES } from '#shared/utils/workload'
-import type { ChangeStep } from '#shared/utils/changes'
+import type { ChangeStep, TopicNote } from '#shared/utils/changes'
 import type { NeonQueryFunctionInTransaction } from '@neondatabase/serverless'
 
 /** The query function handed to `sql.transaction((txn) => ...)`. */
@@ -102,23 +102,58 @@ export function setDayQueries(
 }
 
 /**
+ * A revision task has no topic: its note is its own (see withOwnRevisionNotes in shared/utils/notes.ts). Older rows were linked
+ * to one topic shared by every revision of the subject; they take a copy of its note, the one the student saw. Run it BEFORE
+ * the writes, so it cannot overwrite them; the sync runs it again for a task that just became a revision.
+ */
+export const detachRevisionsQuery = (txn: Txn, profileId: number) =>
+  txn`UPDATE study_items s SET topic_id = NULL, notes = CASE WHEN btrim(t.study_note) <> '' THEN t.study_note ELSE s.notes END
+      FROM topics t
+      WHERE s.profile_id = ${profileId} AND s.kind = 'revision' AND t.id = s.topic_id`
+
+const topicNoteQueries = (txn: Txn, profileId: number, tn?: TopicNote) =>
+  tn ? [txn`UPDATE topics SET study_note = ${tn.note} WHERE id = ${tn.topicId} AND profile_id = ${profileId}`] : []
+
+/**
  * Keeps topics, study_items.topic_id and exam_topics in step with the items' (subject, topic_or_section, exam_id).
  * Append AFTER the writes, in the same transaction. Idempotent; the order of the queries matters.
  */
 export function syncTopicQueries(txn: Txn, profileId: number) {
   return [
+    detachRevisionsQuery(txn, profileId),
+    // A renamed task takes its note along. The only task of a topic that gets a name nobody else uses: rename the topic itself.
+    txn`UPDATE topics t SET subject = s.subject, name = s.topic_or_section
+        FROM study_items s
+        WHERE t.profile_id = ${profileId} AND s.topic_id = t.id AND s.kind <> 'revision'
+          AND (lower(t.subject) <> lower(s.subject) OR lower(t.name) <> lower(s.topic_or_section))
+          AND NOT EXISTS (SELECT 1 FROM study_items o WHERE o.topic_id = t.id AND o.id <> s.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM study_items o
+            WHERE o.profile_id = ${profileId} AND o.id <> s.id AND o.kind <> 'revision'
+              AND lower(o.subject) = lower(s.subject) AND lower(o.topic_or_section) = lower(s.topic_or_section)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM topics x
+            WHERE x.profile_id = ${profileId} AND lower(x.subject) = lower(s.subject) AND lower(x.name) = lower(s.topic_or_section)
+          )`,
     txn`INSERT INTO topics (profile_id, subject, name)
         SELECT DISTINCT ON (s.profile_id, lower(s.subject), lower(s.topic_or_section)) s.profile_id, s.subject, s.topic_or_section
         FROM study_items s
-        WHERE s.profile_id = ${profileId} AND NOT EXISTS (
+        WHERE s.profile_id = ${profileId} AND s.kind <> 'revision' AND NOT EXISTS (
           SELECT 1 FROM topics t
           WHERE t.profile_id = s.profile_id AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
         )
         ORDER BY s.profile_id, lower(s.subject), lower(s.topic_or_section), s.id
         ON CONFLICT DO NOTHING`,
+    // Other tasks still use the old topic, or the new one exists: copy the note, but never over another one.
+    txn`UPDATE topics n SET study_note = o.study_note
+        FROM study_items s, topics o
+        WHERE s.profile_id = ${profileId} AND n.profile_id = s.profile_id AND o.id = s.topic_id AND n.id <> o.id AND s.kind <> 'revision'
+          AND lower(n.subject) = lower(s.subject) AND lower(n.name) = lower(s.topic_or_section)
+          AND btrim(n.study_note) = '' AND btrim(o.study_note) <> ''`,
     txn`UPDATE study_items s SET topic_id = t.id
         FROM topics t
-        WHERE s.profile_id = ${profileId} AND t.profile_id = s.profile_id
+        WHERE s.profile_id = ${profileId} AND t.profile_id = s.profile_id AND s.kind <> 'revision'
           AND lower(t.subject) = lower(s.subject) AND lower(t.name) = lower(s.topic_or_section)
           AND s.topic_id IS DISTINCT FROM t.id`,
     txn`INSERT INTO exam_topics (exam_id, topic_id)
@@ -149,6 +184,7 @@ export function renameSubjectQueries(txn: Txn, profileId: number, from: string, 
 /** Writes planned steps and keeps topics in step, all in one transaction. */
 export async function applySteps(profileId: number, steps: ChangeStep[]): Promise<void> {
   await useDb().transaction((txn) => [
+    detachRevisionsQuery(txn, profileId),
     ...steps.flatMap((step) => queriesForStep(txn, profileId, step)),
     ...syncTopicQueries(txn, profileId)
   ])
@@ -158,9 +194,9 @@ export async function applySteps(profileId: number, steps: ChangeStep[]): Promis
 export function queriesForStep(txn: Txn, profileId: number, step: ChangeStep) {
   switch (step.kind) {
     case 'insert_item':
-      return [insertItemQuery(txn, profileId, step.item)]
+      return [insertItemQuery(txn, profileId, step.item), ...topicNoteQueries(txn, profileId, step.topicNote)]
     case 'update_item':
-      return [updateItemQuery(txn, profileId, step.item)]
+      return [updateItemQuery(txn, profileId, step.item), ...topicNoteQueries(txn, profileId, step.topicNote)]
     case 'delete_item':
       return [deleteItemQuery(txn, profileId, step.id)]
     case 'insert_exam':

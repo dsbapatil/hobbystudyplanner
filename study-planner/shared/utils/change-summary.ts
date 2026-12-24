@@ -9,6 +9,7 @@ const T = {
     move: (date: string) => `move to ${date}`,
     retitle: (t: string) => `rename to "${t}"`,
     notes: 'update notes',
+    addNote: 'add to the note',
     subject: (s: string) => `subject ${s}`,
     kind: (c: string) => `type ${({ homework: 'homework', vocab: 'vocab', exam_prep: 'test prep', revision: 'revision' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `exam ${e}`,
@@ -56,6 +57,7 @@ const T = {
     move: (date: string) => `verplaats naar ${date}`,
     retitle: (t: string) => `hernoem naar "${t}"`,
     notes: 'notities bijwerken',
+    addNote: 'aan de notitie toevoegen',
     subject: (s: string) => `vak ${s}`,
     kind: (c: string) => `soort ${({ homework: 'huiswerk', vocab: 'woordjes', exam_prep: 'leren voor een toets', revision: 'herhalen' } as Record<string, string>)[c] ?? c}`,
     exam: (e: string) => `toets ${e}`,
@@ -121,6 +123,7 @@ export function summarizeChange(change: Body, snapshot: ScheduleSnapshot, locale
       if (p.scheduledDate) parts.push(t.move(p.scheduledDate))
       if (p.topicOrSection) parts.push(t.retitle(p.topicOrSection))
       if (p.notes !== undefined) parts.push(t.notes)
+      if (p.addNote !== undefined) parts.push(t.addNote)
       if (p.subject) parts.push(t.subject(p.subject))
       if (p.kind) parts.push(t.kind(p.kind))
       if (p.examId !== undefined) parts.push(p.examId == null ? t.noExam : t.exam(snapshot.exams.find((e) => e.id === p.examId)?.title ?? `#${p.examId}`))

@@ -63,7 +63,8 @@ The ratings are a judgement from the screens and code, not a test with kids.
 |---|---|---|
 | Write a note on a task | Click the task → its book opens → write on the page → **💾 Save** | ✅ |
 | Add a formula or drawing | While editing: **∑ Formula** or **◇ Diagram** → describe it → **Write/Draw with AI** | ✅ |
-| Get a summary | While editing: **✨ AI Study Notes** | ✅ |
+| Let the AI write or tidy up | Above the note: **✨ AI notes** → **Write** or **Tidy up what I wrote** (**↶** undoes it) | ✅ |
+| Get a summary for a test | Open the revision task: the summary of all your notes appears by itself | ✅ |
 | Find a note | **Notes** → pick the subject's pill → click the topic (📝 = has a note) | ✅ |
 
 ## Levi (the round face, bottom right)

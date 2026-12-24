@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { MAX_STEPS } from '../../../server/agent/config'
 import { runLevi as runAgent } from '../../../server/agent/levi'
 import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { withRetry } from '../../../server/harness'
@@ -32,7 +33,7 @@ describe('progress events', () => {
       message: 'hi',
       snapshot: snap(),
       profile,
-      client: mock([...Array.from({ length: 4 }, () => toolTurn1('get_progress')), textTurn('Done!')]),
+      client: mock([...Array.from({ length: MAX_STEPS - 1 }, () => toolTurn1('get_progress')), textTurn('Done!')]),
       onProgress: (e) => events.push(e)
     })
     expect(events.at(-1)).toEqual({ kind: 'finalizing' })

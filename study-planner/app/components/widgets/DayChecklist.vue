@@ -14,7 +14,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { snapshot, home, profile, today, toggleDone, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish, notify } = usePlanner()
+const { snapshot, home, profile, today, toggleDone, updateItem, removeItem, addItem, openTaskBook, hasMadeProgress, resetScreen, didntFinish, notify, onOpenTarget } = usePlanner()
 const { relativeDate, formatDate } = useUiText()
 
 const focusDate = computed(() => props.date ?? home.value?.focusDate ?? '')
@@ -142,6 +142,8 @@ watch(
     if (id != null) form.kind = 'exam_prep'
   }
 )
+
+onOpenTarget('add_task', () => (showAdd.value = true))
 
 async function openAddFor(kind: TaskKind) {
   showAdd.value = true

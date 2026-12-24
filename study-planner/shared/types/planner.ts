@@ -206,7 +206,7 @@ export interface SyllabusDraft {
 /** One edit the student can apply after reviewing it. `summary` is a short plain-text sentence in the student's locale. */
 export type ProposedChange =
   | { op: 'add_item'; summary: string; item: { date: IsoDate; subject: string; kind: TaskKind; topicOrSection: string; examId: number | null; language?: string | null; description?: string; notes?: string; estMinutes?: number } }
-  | { op: 'update_item'; summary: string; itemId: number; patch: { topicOrSection?: string; scheduledDate?: IsoDate; description?: string; notes?: string; subject?: string; kind?: TaskKind; language?: string | null; examId?: number | null; status?: ItemStatus } }
+  | { op: 'update_item'; summary: string; itemId: number; patch: { topicOrSection?: string; scheduledDate?: IsoDate; description?: string; notes?: string; addNote?: string; subject?: string; kind?: TaskKind; language?: string | null; examId?: number | null; status?: ItemStatus } }
   | { op: 'delete_item'; summary: string; itemId: number }
   | { op: 'add_exam'; summary: string; exam: { subject: string; title: string; examDate: IsoDate; color?: string; topics: string[] } }
   | { op: 'update_exam'; summary: string; examId: number; patch: { title?: string; subject?: string; examDate?: IsoDate; color?: string } }

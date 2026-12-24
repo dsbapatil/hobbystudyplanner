@@ -2,9 +2,9 @@ import type { ScheduleSnapshot, StudentMemory, StudentProfile } from '../../shar
 import { addDays, daysBetween, weekday } from '../../shared/utils/dates'
 import { dayInfo, isNoStudyDay, isOverdue, itemsOn, overdueItems } from '../../shared/utils/rules'
 import { dayBudgetMinutes, dayLoadMinutes, resolveSettings, revisionDates } from '../../shared/utils/workload'
+import { noteOf } from '../../shared/utils/notes'
 import { computeStreak } from '../../shared/utils/streak'
 import { examInsights } from '../../shared/utils/insights'
-import { formatSkillsForPrompt, preloadedSkills } from './skills'
 import type { OpenProposal } from './types'
 import type { UiContext, UiRefs } from '../../shared/utils/ui-context'
 
@@ -56,7 +56,7 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
     lines.push('- none')
   } else {
     for (const it of todayItems) {
-      const notesFlag = it.notes?.trim() ? ' [has notes]' : ''
+      const notesFlag = noteOf(it, snapshot.topics).trim() ? ' [has notes]' : ''
       const examFlag = it.examId != null ? ` (exam #${it.examId})` : ''
       lines.push(`- #${it.id} [${it.status}] ${it.subject} (${it.kind}): "${it.topicOrSection}"${examFlag}${notesFlag}`)
     }
@@ -111,7 +111,7 @@ export function scheduleSummaryText(snapshot: ScheduleSnapshot): string {
   if (movable > 0) signals.push(`${movable} overdue exam_prep item(s) could be rescheduled`)
   const tmr = addDays(today, 1)
   const stranded = snapshot.items.filter((i) => i.kind === 'exam_prep' && i.status === 'pending' && i.scheduledDate >= today && isNoStudyDay(i.scheduledDate, snapshot)).length
-  if (stranded > 0) signals.push(`${stranded} exam_prep item(s) are planned on a rest day (propose can move them)`)
+  if (stranded > 0) signals.push(`${stranded} exam_prep item(s) are planned on a rest day and can move`)
   if (isNoStudyDay(tmr, snapshot)) signals.push('tomorrow is a rest day')
   else if (dayLoadMinutes(tmr, snapshot) > dayBudgetMinutes(tmr, snapshot)) signals.push('tomorrow is OVER its budget')
   lines.push('', '## Open questions / signals')
@@ -184,7 +184,6 @@ export function uiContextText(ui: UiContext | undefined, snapshot: ScheduleSnaps
 export function buildContextText(
   snapshot: ScheduleSnapshot,
   profile: StudentProfile,
-  message?: string,
   openProposal?: OpenProposal,
   memories: StudentMemory[] = [],
   uiContext?: UiContext
@@ -194,10 +193,5 @@ export function buildContextText(
   const ui = uiContextText(uiContext, snapshot)
   if (ui) parts.push('', ui)
   if (card) parts.push('', card)
-  if (message) {
-    const skills = preloadedSkills(message)
-    const skillsBlock = formatSkillsForPrompt(skills)
-    if (skillsBlock) parts.push('', skillsBlock)
-  }
   return parts.join('\n')
 }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { MAX_NOTE_CHARS } from '#shared/utils/notes'
 import { TopicService } from '../../services'
 
 const bodySchema = z
   .object({
     name: z.string().trim().min(1).max(200).optional(),
-    studyNote: z.string().max(4000).optional()
+    studyNote: z.string().max(MAX_NOTE_CHARS).optional()
   })
   .strict()
   .refine((b) => b.name !== undefined || b.studyNote !== undefined, { message: 'nothing_to_update' })

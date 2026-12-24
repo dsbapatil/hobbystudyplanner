@@ -19,9 +19,30 @@ export function claimsDone(text: string): boolean {
   return PATTERNS.some((re) => re.test(text))
 }
 
+/** The model's own reasoning or our instructions, instead of an answer to the student. */
+export function showsInternals(text: string): boolean {
+  return /\[(?:REVIEW|FINAL STEP|ACTIVE SKILLS|FOR THIS MESSAGE)\]|<\s*\/?\s*runtime\b|\(continue\)/i.test(text)
+    || /\bthe (?:student|user)(?:['’]s (?:latest |last )?message| (?:(?:just|has|clearly|only|simply) )*(?:said|says|asked|asks|wants|typed|wrote|is asking))\b/i.test(text)
+    || /\bde (?:leerling|student|gebruiker) (?:zegt|zei|vraagt|vroeg|wil|heeft gezegd)\b/i.test(text)
+    || /\b(?:the|my) (?:system )?(?:prompt|instructions?) (?:says?|tells?)\b|\byour (?:last answer|message) (?:was not accepted|says something was)/i.test(text)
+}
+
+export const REWRITE_FOR_STUDENT =
+  'Your message talks about the student or about your instructions. Write only what you want to say to the student, in their language, in one or two short sentences.'
+
 /** "Saving that now" is only true when the schedule tool succeeded this turn. */
 export function claimsSaving(text: string): boolean {
   return /\b(?:i['’]?m\s+)?saving\s+(?:that|it|this)\b|\bik sla\s+(?:het|dit|dat|hem|'m)\s+(?:nu\s+)?op\b/i.test(text)
+}
+
+/** With a draft in the open note: "I put a draft in your note, press Save" is true; "I've added it, press Save" is not. */
+export function claimsNoteSaved(text: string): boolean {
+  return claimsDone(text) && !/\b(?:draft|concept)\b/i.test(text)
+}
+
+export const DRAFT_READY: Record<Locale, string> = {
+  en: "Here's a draft in your note. Happy with it? Press Save. If not, press Undo.",
+  nl: 'Er staat een concept in je aantekening. Tevreden? Druk op Opslaan. Zo niet, maak het ongedaan.'
 }
 
 /** Points at a card or its Apply button. Only true when there is a card: one made this turn, or one still open. */

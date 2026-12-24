@@ -7,6 +7,8 @@ definePageMeta({ layout: false })
 const TABS = [
   { to: '/admin', label: 'Levi prompt' },
   { to: '/admin/sessions', label: 'Sessions' },
+  { to: '/admin/review', label: 'Levi report' },
+  { to: '/admin/usage', label: 'AI usage' },
   { to: '/admin/tables', label: 'Logs & tables' }
 ] as const
 

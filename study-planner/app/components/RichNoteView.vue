@@ -2,7 +2,7 @@
 import 'katex/dist/katex.min.css'
 import katex from 'katex'
 import { Marked } from 'marked'
-import { parseNoteBlocks, sanitizeNoteHtml } from '#shared/utils/notes'
+import { noteOf, noteSummary, parseNoteBlocks, sanitizeNoteHtml } from '#shared/utils/notes'
 
 const props = defineProps<{ topicId?: number; taskId?: number; content?: string }>()
 const { snapshot } = usePlanner()
@@ -19,12 +19,7 @@ const resolvedContent = computed(() => {
   }
   if (props.taskId != null) {
     const it = s.items.find((i) => i.id === props.taskId)
-    if (!it) return ''
-    if (it.topicId != null) {
-      const tp = s.topics?.find((x) => x.id === it.topicId)
-      if (tp?.studyNote) return tp.studyNote
-    }
-    return it.notes ?? ''
+    return it ? noteOf(it, s.topics) : ''
   }
   return ''
 })
@@ -57,7 +52,7 @@ function buildHtml(source: string): { html: string; diagrams: string[] } {
       if (parsed.v === 1 && Array.isArray(parsed.blocks)) {
         const diagrams: string[] = []
         const parts: string[] = []
-        for (const b of parseNoteBlocks(trimmed)) {
+        for (const b of [...parseNoteBlocks(trimmed), ...(noteSummary(trimmed)?.blocks ?? [])]) {
           if (b.type === 'text') {
             const safe = sanitizeNoteHtml(b.html)
             if (safe.trim()) parts.push(`<div class="my-2">${safe}</div>`)

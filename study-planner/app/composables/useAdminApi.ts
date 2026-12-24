@@ -1,4 +1,6 @@
 import type { ApiResponse } from '#shared/types/planner'
+import type { ReviewReport } from '~~/server/agent/review'
+import type { AiLimits, UsageReport } from '~~/server/agent/usage'
 import { ApiError } from '~/composables/useApi'
 
 export interface AdminPage<T> {
@@ -30,6 +32,19 @@ export interface AdminSessionDetail {
   logs: { id: string; turn_index: number; step: number; kind: string; data: unknown; created_at: string }[]
 }
 
+export interface AdminReview {
+  reports: ReviewReport[]
+  reviewedTo: string | null
+  lastError: string | null
+  busy: boolean
+}
+
+export interface AdminUsage {
+  /** Null while the database has no ai_usage table. */
+  report: UsageReport | null
+  limits: AiLimits
+}
+
 const ERRORS: Record<string, string> = {
   bad_pin: 'That PIN is not right.',
   pin_locked: 'Too many wrong tries. Try again in 5 minutes.',
@@ -37,6 +52,9 @@ const ERRORS: Record<string, string> = {
   admin_required: 'Please log in again.',
   validation: 'The server did not accept this input.',
   not_found: 'Not found. It may have been deleted.',
+  review_busy: 'A review is already running. Look again in a minute.',
+  ai_unavailable: 'The AI did not answer. It may be over its spending limit. Try again later.',
+  over_budget: 'This month is over the AI budget. Raise it on the AI usage page first.',
   network: 'No connection to the server.'
 }
 
@@ -70,6 +88,10 @@ export function useAdminApi() {
     resetPrompt: () => call<Pick<AdminPrompt, 'custom'>>('DELETE', 'prompt'),
     listSessions: (offset: number) => call<AdminPage<AdminSessionRow>>('GET', 'sessions', undefined, { offset }),
     getSession: (id: string) => call<AdminSessionDetail>('GET', `sessions/${encodeURIComponent(id)}`),
+    getReview: () => call<AdminReview>('GET', 'review'),
+    runReview: () => call<{ outcome: 'done' | 'nothing_new' }>('POST', 'review', {}),
+    getUsage: () => call<AdminUsage>('GET', 'usage'),
+    saveLimits: (limits: AiLimits) => call<{ limits: AiLimits }>('PUT', 'usage', { ...limits }),
     readTable: (name: string, offset: number) => call<AdminPage<Record<string, unknown>>>('GET', `tables/${name}`, undefined, { offset })
   }
 }

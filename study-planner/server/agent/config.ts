@@ -7,7 +7,10 @@
 export const AGENT_MODEL = 'gemini-3.5-flash-lite'
 
 /** Max model calls per user message. The last step has tools disabled and forces the final JSON answer. */
-export const MAX_STEPS = 5
+export const MAX_STEPS = 7
+
+/** Skills active at the same time in one chat: all of them. Fewer would drop the agenda skill, and its tools, halfway. */
+export const MAX_ACTIVE_SKILLS = 5
 
 /** Max chat messages taken from the caller (older ones are dropped). */
 export const MAX_HISTORY_MESSAGES = 6

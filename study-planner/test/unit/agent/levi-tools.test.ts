@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { runLevi } from '../../../server/agent/levi'
+import { ON_HOME } from './mock-llm'
+import { MAX_ACTIVE_SKILLS } from '../../../server/agent/config'
+import { AGENT_SKILLS, skillsForScreen } from '../../../server/agent/skills'
 import { TOOLS } from '../../../server/agent/tools'
 import type { OpenProposal } from '../../../server/agent/types'
 import { exam, item, resetIds, snap } from '../helpers'
@@ -13,17 +16,47 @@ const card: OpenProposal = { options: [{ id: 'a', recommended: true, lines: ['Mo
 
 const run = (turns: Turn[], extra: Partial<Parameters<typeof runLevi>[0]> = {}) => {
   const m = mockLlm(turns)
-  return runLevi({ message: 'x', snapshot: snapshot(), profile, client: m.client, ...extra }).then((r) => ({ r, ...m }))
+  return runLevi({ message: 'x', snapshot: snapshot(), profile, client: m.client, uiContext: ON_HOME, ...extra }).then((r) => ({ r, ...m }))
 }
 
 beforeEach(() => resetIds())
 
 describe('Levi on the harness: tool wiring', () => {
-  it('offers exactly the 12 domain tools plus the harness built-ins, once each, and no file or script tools', async () => {
+  it('offers exactly the domain tools plus the harness built-ins, once each', async () => {
     const { requests } = await run([textTurn('hi')])
     const names = requests[0]!.tools.map((t) => t.name).sort()
-    expect(names).toEqual([...TOOLS.map((t) => t.name), 'read_tool_result', 'update_state'].sort())
+    // draft_note comes with the notes skill, which is not on here.
+    expect(names).toEqual([...TOOLS.map((t) => t.name).filter((n) => n !== 'draft_note'), 'read_skill_file', 'read_tool_result', 'update_state'].sort())
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('has propose and schedule only while the agenda skill is on', async () => {
+    const names = (q: { tools: Array<{ name?: string }> }) => q.tools.map((t) => t.name)
+    const off = { uiContext: undefined }
+    const { r, requests } = await run([toolTurn({ name: 'propose', args: {} }), toolTurn({ name: 'load_skill', args: { id: 'agenda' } }), textTurn('hi')], off)
+    expect(names(requests[0]!)).not.toContain('propose')
+    expect(names(requests[0]!)).not.toContain('schedule')
+    expect(requests[0]!.system).not.toContain('Hard rules')
+    expect(JSON.stringify(requests[1]!.contents.at(-1))).toContain('comes with the skill')
+    expect(names(requests[2]!)).toEqual(expect.arrayContaining(['propose', 'schedule']))
+    expect(requests[2]!.system).toContain('Hard rules')
+    expect(r.skillsUsed).toEqual(['agenda'])
+  })
+
+  it('the app switches skills on from the screen, the open card and the check-in', () => {
+    const page = (p: 'home' | 'notes' | 'profile') => ({ page: p, widgets: [] })
+    const on = (x: Partial<Parameters<typeof skillsForScreen>[0]>) => skillsForScreen({ checkin: false, openCard: false, ...x })
+    expect(on({})).toEqual([])
+    expect(on({ ui: page('home') })).toEqual(['agenda'])
+    expect(on({ ui: page('profile') })).toEqual(['app-help'])
+    expect(on({ ui: page('notes') })).toEqual(['notes'])
+    expect(on({ ui: { ...page('home'), focus: { widget: 'TaskBookCard', refs: {} } } })).toEqual(['notes'])
+    expect(on({ ui: page('notes'), openCard: true })).toEqual(['notes', 'agenda'])
+    expect(on({ checkin: true })).toEqual(['agenda'])
+  })
+
+  it('all skills fit next to each other, so none pushes the agenda tools out', () => {
+    expect(AGENT_SKILLS.length).toBeLessThanOrEqual(MAX_ACTIVE_SKILLS)
   })
 
   // [tool, arguments, extra run options, what must hold afterwards]
@@ -33,10 +66,11 @@ describe('Levi on the harness: tool wiring', () => {
     ['get_progress', {}, {}, () => {}],
     ['get_topic_notes', { query: 'fractions' }, {}, () => {}],
     ['get_setup', {}, {}, () => {}],
-    ['load_skill', { id: 'exam-planning' }, {}, (r) => expect(r.skillsUsed).toEqual(['exam-planning'])],
+    ['load_skill', { id: 'coaching' }, {}, (r) => expect(r.skillsUsed).toEqual(['agenda', 'coaching'])],
     ['propose', { changes: [{ op: 'update_item', item_id: 1, date: '2026-12-16' }] }, {}, (r) => expect(r.proposedChanges?.[0]?.op).toBe('update_item')],
     ['schedule', { option_id: 'a' }, { openProposal: card }, (r) => expect(r.applyOption).toEqual({ id: 'a' })],
     ['show_screen', { open: 'day', date: '2026-12-18' }, {}, (r) => expect(r.screen).toEqual({ open: 'day', date: '2026-12-18' })],
+    ['draft_note', { task_id: 1, blocks: [{ type: 'text', html: '<p>x</p>' }] }, { uiContext: { page: 'notes', widgets: [] } }, (r) => expect(r.noteDraft?.taskId).toBe(1)],
     ['save_memory', { category: 'like', content: 'Likes flashcards' }, {}, (r) => expect(r.memoryOps).toEqual([{ kind: 'save', category: 'like', content: 'Likes flashcards' }])],
     ['forget_memory', { id: 7 }, { memories: [{ id: 7, category: 'like', content: 'Likes flashcards' }] }, (r) => expect(r.memoryOps?.[0]?.kind).toBe('forget')],
     ['report_issue', { category: 'other', severity: 1, summary: 'test issue' }, {}, (r) => expect(r.reportedIssue).toMatchObject({ category: 'other', severity: 1 })]
