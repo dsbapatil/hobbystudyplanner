@@ -1,12 +1,7 @@
-/** The system tables the admin can read, with the newest-first order of each. Nothing outside this list is readable. */
+/** The tables the admin can read row by row (chats, usage and settings have their own pages), with the newest-first order of each. Nothing outside this list is readable. */
 export const ADMIN_TABLES = {
   app_errors: 'id DESC',
-  agent_issues: 'id DESC',
-  agent_debug_logs: 'id DESC',
-  agent_sessions: 'updated_at DESC, id',
-  agent_turns: 'created_at DESC, session_id, turn_index DESC',
-  ai_usage: 'id DESC',
-  app_config: 'key'
+  agent_issues: 'id DESC'
 } as const
 
 export type AdminTable = keyof typeof ADMIN_TABLES

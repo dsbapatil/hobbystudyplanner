@@ -9,7 +9,7 @@ const TABS = [
   { to: '/admin/sessions', label: 'Sessions' },
   { to: '/admin/review', label: 'Levi report' },
   { to: '/admin/usage', label: 'AI usage' },
-  { to: '/admin/tables', label: 'Logs & tables' }
+  { to: '/admin/errors', label: 'Errors' }
 ] as const
 
 const { loggedIn, errorText, me, login, logout } = useAdminApi()

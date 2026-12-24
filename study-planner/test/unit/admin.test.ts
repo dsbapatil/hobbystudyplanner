@@ -46,9 +46,9 @@ describe('admin login', () => {
 })
 
 describe('admin tables', () => {
-  it('reads system tables only', () => {
+  it('reads only the two logs', () => {
     expect(isAdminTable('app_errors')).toBe(true)
-    for (const bad of ['student_profile', 'app_errors; DROP TABLE exams', 'constructor', '']) expect(isAdminTable(bad)).toBe(false)
+    for (const bad of ['student_profile', 'app_config', 'agent_turns', 'app_errors; DROP TABLE exams', 'constructor', '']) expect(isAdminTable(bad)).toBe(false)
   })
 })
 
