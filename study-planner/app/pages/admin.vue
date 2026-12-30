@@ -28,6 +28,7 @@ async function submit() {
     await login(pin.value.trim())
     loggedIn.value = true
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   } finally {
     pin.value = ''
@@ -41,6 +42,7 @@ async function leave() {
     error.value = ''
     loggedIn.value = false
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   }
 }
@@ -50,6 +52,7 @@ onMounted(async () => {
     await me()
     loggedIn.value = true
   } catch (e) {
+    reportClientError('caught', e)
     // Not logged in yet is the normal case, not an error.
     if (!(e instanceof ApiError && e.code === 'admin_required')) error.value = errorText(e)
     loggedIn.value = false

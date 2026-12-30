@@ -19,6 +19,7 @@ async function load(to = 0) {
     page.value = await readTable(props.table, to)
     offset.value = to
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   } finally {
     busy.value = false

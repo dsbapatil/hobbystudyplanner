@@ -112,8 +112,19 @@ export interface SendInput {
   signal?: AbortSignal
   /** Called after every tool call (built-in tools included) with the output the model gets. */
   onToolResult?: (call: ToolCallRecord) => void
+  /** Called for failures that do not stop the message, so the app can log them. Errors thrown by it are ignored. */
+  onProblem?: (p: Problem) => void
   /** Store every model request, response (with thinking), tool call and tool result for this message. */
   debug?: boolean
+}
+
+/**
+ * compression_failed: tried again with the next message. judge_unusable: all tool results were kept; the error can quote
+ * the conversation. debug_log_failed: a debug row was not stored.
+ */
+export interface Problem {
+  kind: 'compression_failed' | 'judge_unusable' | 'debug_log_failed'
+  error: unknown
 }
 
 export type AgentEvent =
@@ -213,7 +224,7 @@ export function createAgent({
         } catch (err) {
           if (input.signal?.aborted) throw new Cancelled()
           failure = classifyLlmError(err)
-          throw new ModelFailure()
+          throw new ModelFailure(`${failure.code}: ${failure.message}`)
         }
       }
     }
@@ -261,10 +272,18 @@ export function createAgent({
     const state = session.state
     for (const id of input.activateSkills ?? []) activateSkill(state, id, maxActiveSkills)
 
+    const report = (p: Problem) => {
+      try {
+        input.onProblem?.(p)
+      } catch {
+        /* logging is best-effort */
+      }
+    }
     const turnIndex = session.nextTurn
     const options = { ...defaultCompression, ...compression }
     const manager = createContextManager({
       turns: session.turns, state, llm, options, pageChars,
+      onProblem: report,
       onCompress: (op) => {
         contextInfo.compressed.push(op)
         emit({ kind: 'compressing' })
@@ -282,6 +301,7 @@ export function createAgent({
         await db.log(session.id, { turn: turnIndex, step, kind, data })
       } catch (err) {
         console.warn('[harness] debug log failed:', err instanceof Error ? err.message : err)
+        report({ kind: 'debug_log_failed', error: err })
       }
     }
 

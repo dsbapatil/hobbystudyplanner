@@ -39,4 +39,11 @@ describe('logError', () => {
     await logError({ source: 'api' }, { event, db: () => (async () => []) as any, random: () => 1 })
     expect(event.context.errorLogged).toBe(true)
   })
+  it('leaves the request open for its own errors when the failure was in the background', async () => {
+    const waitUntil = vi.fn()
+    const event = { context: {} as Record<string, any>, waitUntil }
+    await logError({ source: 'api' }, { event, background: true, db: () => (async () => []) as any, random: () => 1 })
+    expect(event.context.errorLogged).toBeUndefined()
+    expect(waitUntil).toHaveBeenCalledOnce()
+  })
 })

@@ -1,6 +1,6 @@
 // Developer-only log of non-technical agent problems (table agent_issues).
 // Privacy: no profile id. Student/Levi messages are stored with profile names redacted and secrets scrubbed.
-import { scrubMessage } from './error-log'
+import { errorText, logError, scrubMessage } from './error-log'
 
 export const ISSUE_CATEGORIES = [
   'could_not_help', 'misunderstood', 'student_frustrated', 'student_confused', 'wrong_or_bad_plan',
@@ -115,7 +115,7 @@ export function logAgentIssue(issue: AgentIssue, opts: LogIssueOptions = {}): Pr
       insert(issue, opts),
       new Promise<void>((_, rej) => setTimeout(() => rej(new Error('agent issue log timeout')), INSERT_TIMEOUT_MS).unref?.())
     ]).catch((err) => {
-      console.warn('[agent-issues] could not store issue:', scrubMessage(err))
+      return logError({ source: 'agent_issues', code: 'issue_not_saved', message: errorText(err) }, { db: opts.db })
     })
     try {
       opts.event?.waitUntil?.(work)
@@ -124,8 +124,7 @@ export function logAgentIssue(issue: AgentIssue, opts: LogIssueOptions = {}): Pr
     }
     return work
   } catch (err) {
-    console.warn('[agent-issues] failed:', scrubMessage(err))
-    return Promise.resolve()
+    return logError({ source: 'agent_issues', code: 'issue_not_saved', message: errorText(err) }, { db: opts.db })
   }
 }
 
@@ -135,8 +134,9 @@ export async function loadProfileNames(current?: string): Promise<string[]> {
   try {
     const sql = (await import('./db')).useDb() as unknown as (s: TemplateStringsArray) => Promise<Array<{ name: string }>>
     for (const r of await sql`SELECT name FROM student_profile`) if (r.name) names.add(r.name)
-  } catch {
+  } catch (err) {
     // redaction still uses the current name
+    await logError({ source: 'agent_issues', code: 'names_not_loaded', message: errorText(err) })
   }
   return [...names]
 }

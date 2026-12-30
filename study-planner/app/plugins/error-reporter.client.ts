@@ -1,30 +1,19 @@
-// Reports uncaught browser errors to the developer log. Max 5 per page load, deduped.
-// Sends only the error message and the route path (never page content or user input).
+import { reportClientError } from '~/utils/report-error'
+
+// Reports uncaught browser errors to the developer log.
+// Uses Nuxt's hooks and leaves vueApp.config.errorHandler alone: Nuxt removes its own startup handler once the page is up,
+// and wrapping it would keep it, so that any later small error replaced the whole app with the error page.
 export default defineNuxtPlugin((nuxtApp) => {
-  const seen = new Set<string>()
-  let sent = 0
-
-  function report(kind: 'vue' | 'unhandledrejection' | 'error', err: unknown) {
-    try {
-      const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
-      const message = (raw || 'unknown error').slice(0, 300)
-      if (sent >= 5 || seen.has(message)) return
-      seen.add(message)
-      sent++
-      void $fetch('/api/errors/client', {
-        method: 'POST',
-        body: { message, kind, route: window.location.pathname.slice(0, 128) }
-      }).catch(() => {})
-    } catch {
-      // reporting must never throw
-    }
-  }
-
-  const previous = nuxtApp.vueApp.config.errorHandler
-  nuxtApp.vueApp.config.errorHandler = (err, instance, info) => {
-    report('vue', err)
-    if (previous) previous(err, instance, info)
-    else console.error(err)
-  }
-  window.addEventListener('unhandledrejection', (e) => report('unhandledrejection', e.reason))
+  nuxtApp.hook('vue:error', (err) => reportClientError('vue', err))
+  nuxtApp.hook('app:error', (err) => {
+    // "Page not found" and the like are not crashes.
+    const status = (err as { statusCode?: number } | null)?.statusCode ?? 500
+    if (status >= 500) reportClientError('vue', err)
+  })
+  window.addEventListener('unhandledrejection', (e) => reportClientError('unhandledrejection', e.reason))
+  window.addEventListener('error', (e) => {
+    // A harmless browser notice, not an error.
+    if (e.message?.startsWith('ResizeObserver loop')) return
+    reportClientError('error', e.error ?? e.message)
+  })
 })

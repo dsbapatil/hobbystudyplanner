@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Content } from '@google/genai'
 import { z } from 'zod'
-import { createAgent, defaultCompression, defineTool, memoryStore, normalizeState, type AgentEvent, type AgentOptions, type LlmClient, type LlmRequest } from '../src/index.ts'
+import { createAgent, defaultCompression, defineTool, memoryStore, normalizeState, type AgentEvent, type AgentOptions, type LlmClient, type LlmRequest, type Problem } from '../src/index.ts'
 import { decideOperation } from '../src/compression.ts'
 
 const say = (text: string): Content => ({ role: 'model', parts: [{ text }] })
@@ -27,8 +27,8 @@ function setup(replies: Content[], options: Partial<AgentOptions> = {}, housekee
   }
   const agent = createAgent({ llm, store, instructions: 'test', workspace: false, ...options })
   let sessionId: string | undefined
-  const send = async (message: string, onEvent?: (e: AgentEvent) => void) => {
-    const r = await agent.send({ message, profileId: 1, sessionId, onEvent })
+  const send = async (message: string, onEvent?: (e: AgentEvent) => void, onProblem?: (p: Problem) => void) => {
+    const r = await agent.send({ message, profileId: 1, sessionId, onEvent, onProblem })
     sessionId = r.sessionId
     return r
   }
@@ -102,7 +102,12 @@ describe('T1: judged records', () => {
       judge: () => { if (fail) throw new Error('429 quota'); return say('{"turns":[]}') }
     })
     for (const m of ['first', 'second', 'third']) await s.send(m)
-    expect(await s.send('fourth')).toMatchObject({ status: 'ok', text: 'answer 4' })
+    const problems: Problem[] = []
+    // A logger that breaks must not break the answer either.
+    const onProblem = (p: Problem) => { problems.push(p); throw new Error('logger down') }
+    expect(await s.send('fourth', undefined, onProblem)).toMatchObject({ status: 'ok', text: 'answer 4' })
+    expect(problems.map((p) => p.kind)).toEqual(['compression_failed'])
+    expect(String(problems[0]!.error)).toContain('429 quota')
     expect(json(s.requests[3]!.contents)).toContain('"text":"first"')
     expect((await s.state()).compression.compressedThrough).toBe(0)
     fail = false

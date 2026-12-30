@@ -10,6 +10,7 @@ const rendered = computed(() => {
   try {
     return katex.renderToString(props.latex.trim(), { displayMode: true, throwOnError: false })
   } catch {
+    reportClientError('render', 'formula could not be drawn')
     return `<code>${props.latex}</code>`
   }
 })

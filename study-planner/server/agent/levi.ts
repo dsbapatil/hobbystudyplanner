@@ -24,6 +24,7 @@ import {
   type MemoryOp,
   type Proposal,
   type ReportedIssue,
+  type SilentFailure,
   type ToolContext
 } from './types'
 import { plainText } from './plain-text'
@@ -55,9 +56,13 @@ export interface LeviInput extends AgentRunInput {
   debug?: boolean
   /** Check-in only: the one thing to talk about. */
   checkinAbout?: string
+  /** Called for failures the chat survives: a crashed tool, compression, the debug log. */
+  onFailure?: (failure: SilentFailure) => void
   /** The admin's version of the system prompt. Without it, the default from code is used. */
   customPrompt?: string
 }
+
+const describe = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.message}` : String((err as { message?: unknown } | null)?.message ?? err))
 
 export type LeviResult = AgentResult & { sessionId?: string }
 
@@ -144,6 +149,7 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     cacheable: CACHEABLE.has(t.name),
     run: (args) => {
       const outcome = executeTool(t.name, args, ctx)
+      if (outcome.crash !== undefined) input.onFailure?.({ code: 'tool_crashed', message: describe(outcome.crash), detail: { tool: t.name } })
       if (outcome.memoryOp) {
         memoryOps.push(outcome.memoryOp)
       }
@@ -291,6 +297,8 @@ export async function runLevi(input: LeviInput): Promise<LeviResult> {
     ...(input.session ? {} : { history: input.history }),
     debug: input.debug,
     onEvent: input.onProgress,
+    // Of an unreadable judge answer only the name: its message quotes the chat.
+    onProblem: ({ kind, error }) => input.onFailure?.({ code: kind, message: kind === 'judge_unusable' && error instanceof Error ? error.name : describe(error) }),
     context: buildContextText(ctx.snapshot, ctx.profile, ctx.openProposal, ctx.memories, checkin ? undefined : input.uiContext),
     activateSkills,
     // The check-in: our instructions, so never in the context, and for this message only.

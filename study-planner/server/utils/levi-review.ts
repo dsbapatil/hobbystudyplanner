@@ -7,7 +7,7 @@ import { loadProfileNames, redactText } from './agent-issues'
 import { serverConfig } from './config'
 import { dutchDay } from './daily'
 import { useDb } from './db'
-import { logError } from './error-log'
+import { errorText, logError } from './error-log'
 
 // Once a day somebody's first action starts the review in the background (server/middleware/review.ts); the admin can
 // also start it by hand. State and reports are one row in app_config.
@@ -93,7 +93,7 @@ export async function runReview(event: H3Event, { byHand = false } = {}): Promis
     return 'done'
   } catch (err) {
     const e = classifyLlmError(err)
-    void logError({ source: 'ai_review', route: event.path.split('?')[0], method: event.method, status: e.status ?? null, code: e.code, message: e.message }, { event })
+    void logError({ source: 'ai_review', route: event.path.split('?')[0], method: event.method, status: e.status ?? null, code: e.code, message: e.message }, { event, background: !byHand })
     await save({ retryAt: Date.now() + RETRY_MS, lastError: e.code })
     return 'failed'
   }
@@ -110,7 +110,7 @@ export function reviewIfNewDay(event: H3Event): void {
   lookedOn = day
   nextLook = Date.now() + 30 * 60_000
   const work = runReview(event).catch((err) => {
-    console.warn('[levi-review] could not run:', err instanceof Error ? err.message : 'unknown')
+    return logError({ source: 'ai_review', code: 'could_not_run', message: errorText(err) }, { event, background: true })
   })
   try {
     event.waitUntil(work)

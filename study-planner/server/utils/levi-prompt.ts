@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { PROMPT_BLOCKS, PROMPT_VERSION } from '../agent/prompts/system'
-import { scrubMessage } from './error-log'
+import { errorText, logError } from './error-log'
 
 // The admin's version of Levi's system prompt, in app_config. No row = the default from code.
 
@@ -30,7 +30,7 @@ export async function customPromptText(): Promise<string | undefined> {
   try {
     return (await loadCustomPrompt())?.text || undefined
   } catch (err) {
-    console.warn('[levi-prompt] using the default prompt:', scrubMessage(err))
+    await logError({ source: 'levi_prompt', code: 'prompt_not_loaded', message: errorText(err) })
     return undefined
   }
 }

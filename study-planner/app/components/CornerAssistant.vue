@@ -283,6 +283,7 @@ async function send(message: string) {
       unread.value = true
     }
   } catch (e) {
+    reportClientError('caught', e)
     if (stale()) return
     if (e instanceof ApiError && (e.status === 404 || e.code === 'not_found')) comingSoon.value = true
     else if (!(e instanceof ApiError && e.code === 'pin_required')) notify(t('ui.assistant.failed'))
@@ -308,7 +309,8 @@ async function toggleChats() {
   loadingChats.value = true
   try {
     chats.value = (await api.listChats()).sessions
-  } catch {
+  } catch (e) {
+    reportClientError('caught', e)
     notify(t('ui.assistant.chatsFailed'))
   } finally {
     loadingChats.value = false
@@ -319,7 +321,8 @@ async function pickChat(id: string) {
     await openChat(id)
     showingChats.value = false
     scrollLog()
-  } catch {
+  } catch (e) {
+    reportClientError('caught', e)
     notify(t('ui.assistant.chatsFailed'))
   }
 }
@@ -334,7 +337,8 @@ async function removeChat(id: string) {
     await api.deleteChat(id)
     chats.value = chats.value.filter((c) => c.id !== id)
     if (chatSessionId.value === id) resetChat()
-  } catch {
+  } catch (e) {
+    reportClientError('caught', e)
     notify(t('ui.assistant.chatsFailed'))
   }
 }
@@ -410,6 +414,7 @@ async function propose(request: AgendaCard['request']) {
     agendaCard.value = { request, options: res.options, fingerprint: res.fingerprint }
     if (res.assessment.status === 'invalid') changesError.value = errorText(res.assessment.error ?? 'generic', { subject: '' })
   } catch (e) {
+    reportClientError('caught', e)
     if (seq !== proposeSeq || epoch !== chatEpoch.value) return
     const code = e instanceof ApiError ? e.code : 'network'
     if (code === 'pin_required') return

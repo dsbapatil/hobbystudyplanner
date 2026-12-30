@@ -15,6 +15,7 @@ async function load() {
     review.value = await getReview()
     picked.value = 0
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   }
 }
@@ -28,6 +29,7 @@ async function runNow() {
     if (outcome === 'nothing_new') message.value = 'No new chats since the last report.'
     await load()
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   } finally {
     busy.value = false

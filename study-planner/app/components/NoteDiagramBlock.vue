@@ -16,6 +16,8 @@ async function draw() {
     const { svg } = await mermaid.render(id, props.code.trim())
     svgHtml.value = svg
   } catch {
+    // Fixed text: the library's own message quotes the student's note.
+    reportClientError('render', 'diagram could not be drawn')
     renderErr.value = true
     svgHtml.value = ''
   }

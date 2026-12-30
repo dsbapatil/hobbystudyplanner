@@ -3,7 +3,7 @@ import { createLlm } from '../agent/llm'
 import { aiBlock, costOf, DEFAULT_LIMITS, meter, noUsage, type AiBlock, type AiLimits, type Usage, type UsageRow } from '../agent/usage'
 import type { LlmClient } from '../harness'
 import { useDb } from './db'
-import { scrubMessage } from './error-log'
+import { errorText, logError } from './error-log'
 
 // One row in ai_usage per question or button press. The limits are ours; Google's own spending cap is the hard stop,
 // so when the table can't be read or written, the AI keeps working.
@@ -29,7 +29,7 @@ async function saveUsage(feature: AiFeature, profileId: number | null, u: Usage)
     await useDb()`INSERT INTO ai_usage (feature, profile_id, model, requests, failed, input_tokens, cached_tokens, output_tokens, cost)
       VALUES (${feature}, ${profileId}, ${AGENT_MODEL}, ${u.requests}, ${u.failed}, ${u.inputTokens}, ${u.cachedTokens}, ${u.outputTokens}, ${costOf(AGENT_MODEL, u)})`
   } catch (err) {
-    console.warn('[ai-usage] could not save:', scrubMessage(err))
+    await logError({ source: 'ai_usage', code: 'usage_not_saved', message: errorText(err), detail: { feature }, profileId })
   }
 }
 
@@ -59,7 +59,7 @@ export async function checkAiLimits(profileId: number | null): Promise<{ block: 
     const used = rows[0] as { monthCost: number; today: number; lastMinute: number }
     return { block: aiBlock(limits, used), overBudget: used.monthCost >= limits.monthlyBudget }
   } catch (err) {
-    console.warn('[ai-usage] could not check the limits:', scrubMessage(err))
+    await logError({ source: 'ai_usage', code: 'limits_not_checked', message: errorText(err), profileId })
     return { block: null, overBudget: false }
   }
 }

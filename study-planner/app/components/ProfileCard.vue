@@ -148,6 +148,7 @@ async function load() {
       form.vocabLanguages = []
     }
   } catch (e) {
+    reportClientError('caught', e)
     loadFailed.value = errorText(e instanceof ApiError ? e.code : 'network')
   } finally {
     loading.value = false
@@ -181,6 +182,7 @@ async function save() {
     notify(t('ui.profile.saved'))
     if (firstRun.value) await navigateTo('/')
   } catch (e) {
+    reportClientError('caught', e)
     notify(errorText(e instanceof ApiError ? e.code : 'network'))
   } finally {
     saving.value = false
@@ -206,6 +208,7 @@ async function submitPin() {
     pinForm.current = pinForm.next = pinForm.confirm = ''
     notify(t('ui.pin.changed'))
   } catch (e) {
+    reportClientError('caught', e)
     pinError.value = errorText(e instanceof ApiError ? e.code : 'network')
   } finally {
     pinSaving.value = false
@@ -214,7 +217,7 @@ async function submitPin() {
 
 onMounted(() => {
   void load()
-  if (!snapshot.value) reload().catch(() => {})
+  if (!snapshot.value) reload().catch((e) => reportClientError('caught', e))
 })
 </script>
 

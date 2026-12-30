@@ -208,7 +208,8 @@ export function usePlanner() {
       if (epoch !== chatEpoch.value || chatLog.value.length) return
       chatLog.value = messages
       chatSessionId.value = saved.id
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // deleted or unreachable: start with an empty chat
     }
   }
@@ -245,7 +246,8 @@ export function usePlanner() {
       // Only sets the assistant text; never navigate the student unprompted.
       dispatch({ type: 'agent_reply', replyText: reply.replyText })
       return true
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       return false
     } finally {
       checkinInFlight.value = false
@@ -376,6 +378,7 @@ export function usePlanner() {
       if (profile.value) await switchLocale(profile.value.locale)
       else await router.replace('/profile')
     } catch (e) {
+      reportClientError('caught', e)
       if (e instanceof ApiError && e.code === 'pin_required') return
       loadError.value = e instanceof ApiError ? e.code : 'network'
       status.value = 'error'
@@ -386,7 +389,8 @@ export function usePlanner() {
   async function logout() {
     try {
       await api.logout()
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // cookie may already be gone; still leave
     }
     resetAll()
@@ -404,6 +408,7 @@ export function usePlanner() {
     try {
       return await fn()
     } catch (e) {
+      reportClientError('caught', e)
       const code = e instanceof ApiError ? e.code : 'network'
       if (code === 'pin_required') return null
       notify(errorText(code, { subject: '' }))
@@ -452,7 +457,8 @@ export function usePlanner() {
   async function refresh() {
     try {
       await reload()
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // saved already; refreshing is best effort
     }
   }
@@ -507,6 +513,7 @@ export function usePlanner() {
           })
           break
         } catch (e) {
+          reportClientError('caught', e)
           const code = e instanceof ApiError ? e.code : 'network'
           if (code === 'agenda_changed') {
             await refresh()
@@ -811,7 +818,8 @@ export function usePlanner() {
     await switchLocale(res.profile.locale)
     try {
       await reload()
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // profile saved already; refreshing snapshot and default tasks is best effort
     }
     return res.profile
@@ -825,7 +833,8 @@ export function usePlanner() {
     try {
       const p = await api.getProfile()
       if (p.profile) profile.value = p.profile
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // profile refresh is best effort
     }
     return { examCount: res.examCount, itemCount: res.itemCount }
@@ -837,13 +846,15 @@ export function usePlanner() {
     try {
       res = await api.agendaSchedule(b)
     } catch (e) {
+      reportClientError('caught', e)
       return { code: e instanceof ApiError ? e.code : 'network' }
     }
     try {
       await reload()
       const p = await api.getProfile()
       if (p.profile) profile.value = p.profile
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // saved already; refreshing is best effort
     }
     dispatch({ type: 'plan_saved', what: 'plan' })

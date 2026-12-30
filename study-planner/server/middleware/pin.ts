@@ -1,6 +1,6 @@
-// Every /api/** route needs a valid session cookie, except the public auth routes.
+// Every /api/** route needs a valid session cookie, except the public auth routes and the browser error reports.
 // /api/admin/** has its own login: defineAdminHandler (server/utils/admin-auth.ts) checks it in every route.
-const PUBLIC = new Set(['/api/auth/profiles', '/api/auth/pin', '/api/auth/logout'])
+const PUBLIC = new Set(['/api/auth/profiles', '/api/auth/pin', '/api/auth/logout', '/api/errors/client'])
 
 export default defineEventHandler(async (event) => {
   const path = (event.path.split('?')[0] ?? '').replace(/\/+$/, '')

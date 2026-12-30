@@ -85,7 +85,7 @@ Gemini's `system_input` step would allow instructions in the middle of a chat, b
 - **Attachments**: `attachments: [{ mimeType, data /* base64 */, name }]`, about 10 MB per message. The history keeps only the name.
 - **Structured output**: `schema` (zod or JSON Schema) adds one call after the answer; you get `r.data` or `r.dataError`.
 - **Files and scripts** (`workspace`): `list_files`, `read_file`, `write_file` in one folder and `run_script` by name from another. No shell.
-- **Progress and logs**: `onEvent` (`thinking`, `tool`, `skill`, `retry`, `compressing`, `finalizing`), `onToolResult`, and `debug: true` for full logs.
+- **Progress and logs**: `onEvent` (`thinking`, `tool`, `skill`, `retry`, `compressing`, `finalizing`), `onToolResult`, `onProblem` (failures that do not stop the message), and `debug: true` for full logs.
 
 **Security note:** a script runs with the server's permissions, so only put scripts there that you would run yourself. On a host without a writable disk or the needed interpreters (for example Vercel functions) the tools report an error to the model instead of working.
 

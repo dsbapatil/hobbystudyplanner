@@ -16,7 +16,8 @@ async function load() {
   try {
     const res = await api.listMemories()
     memories.value = res.memories
-  } catch {
+  } catch (e) {
+    reportClientError('caught', e)
     memories.value = []
   } finally {
     loading.value = false
@@ -31,6 +32,7 @@ async function deleteSavedMemory(id: number) {
     memories.value = memories.value.filter((m) => m.id !== id)
     notify(t('ui.profile.memoryRemoved'))
   } catch (e) {
+    reportClientError('caught', e)
     notify(errorText(e instanceof ApiError ? e.code : 'network'))
   } finally {
     removingId.value = null

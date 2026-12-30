@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { runLevi } from '../../../server/agent/levi'
 import { ON_HOME } from './mock-llm'
 import { mockLlm, textTurn, toolTurn, type Turn } from './mock-llm'
 import { MAX_STEPS, PLANNING_THINKING_LEVEL } from '../../../server/agent/config'
+import { TOOLS } from '../../../server/agent/tools'
 import { memoryStore } from '../../../server/harness'
 import { exam, item, resetIds, snap, TODAY } from '../helpers'
 
@@ -37,6 +38,17 @@ describe('runLevi', () => {
   it('logs invalid arguments as a failed call', async () => {
     const { r } = await run([toolTurn(call('propose', { changes: [{ op: 'add_item', date: 'soon' }] })), textTurn('Which day?')])
     expect(r.toolCalls).toEqual([{ name: 'propose', args: { changes: [{ op: 'add_item', date: 'soon' }] }, ok: false }])
+  })
+
+  it('reports a crashed tool and still answers; a refusal is no crash', async () => {
+    const onFailure = vi.fn()
+    await run([toolTurn(call('propose', { changes: [{ op: 'add_item', date: 'soon' }] })), textTurn('Which day?')], { onFailure })
+    expect(onFailure).not.toHaveBeenCalled()
+    const crash = vi.spyOn(TOOLS.find((t) => t.name === 'get_progress')!, 'run').mockImplementation(() => { throw new TypeError('x is undefined') })
+    const { r } = await run([toolTurn(call('get_progress')), textTurn('Sorry, try again.')], { onFailure })
+    crash.mockRestore()
+    expect(r.reply.replyText).toBe('Sorry, try again.')
+    expect(onFailure.mock.calls).toEqual([[{ code: 'tool_crashed', message: 'TypeError: x is undefined', detail: { tool: 'get_progress' } }]])
   })
 
   it('collects skills and memory operations', async () => {

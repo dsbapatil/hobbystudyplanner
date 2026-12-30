@@ -363,6 +363,7 @@ async function runHelper(mode: 'formula' | 'diagram' | 'write' | 'rewrite') {
     helperMode.value = null
     helperPrompt.value = ''
   } catch (e) {
+    reportClientError('caught', e)
     helperError.value = errorText(e instanceof ApiError ? e.code : 'network')
   } finally {
     helperBusy.value = false
@@ -385,7 +386,8 @@ async function updateSummary() {
   summaryFailed.value = false
   try {
     if ((await api.revisionSummary(task.id)).updated) await reload()
-  } catch {
+  } catch (e) {
+    reportClientError('caught', e)
     summaryFailed.value = true
   } finally {
     summaryBusy.value = false

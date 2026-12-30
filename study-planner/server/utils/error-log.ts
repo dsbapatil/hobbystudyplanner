@@ -17,6 +17,8 @@ type SqlTag = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<u
 export interface LogErrorOptions {
   /** Marks the request as logged and lets the platform keep the insert alive after the response. */
   event?: { context: Record<string, any>; waitUntil?: (p: Promise<unknown>) => void } | null
+  /** The request itself goes on: keep it open for its own errors. The insert is still kept alive. */
+  background?: boolean
   /** Injectable for tests. */
   db?: () => SqlTag
   random?: () => number
@@ -41,6 +43,9 @@ export function scrubMessage(input: unknown, max = MESSAGE_MAX): string {
   return s.length > max ? s.slice(0, max) : s
 }
 
+/** An error as text for `message`. */
+export const errorText = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err))
+
 function cut(v: string | null | undefined, max: number): string | null {
   return v ? v.slice(0, max) : null
 }
@@ -64,7 +69,7 @@ async function insert(entry: ErrorEntry, opts: LogErrorOptions): Promise<void> {
 /** Fire-and-forget. Never throws, never rejects, gives up after a short timeout. */
 export function logError(entry: ErrorEntry, opts: LogErrorOptions = {}): Promise<void> {
   try {
-    if (opts.event) opts.event.context.errorLogged = true
+    if (opts.event && !opts.background) opts.event.context.errorLogged = true
     const work = Promise.race([
       insert(entry, opts),
       new Promise<void>((_, rej) => setTimeout(() => rej(new Error('error log timeout')), INSERT_TIMEOUT_MS).unref?.())

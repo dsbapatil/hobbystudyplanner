@@ -1,4 +1,4 @@
-export { createAgent, type Agent, type AgentEvent, type AgentOptions, type Attachment, type OutputSchema, type SendInput, type SendResult, type SendStatus, type StepInfo, type ToolCallRecord } from './agent.ts'
+export { createAgent, type Agent, type AgentEvent, type AgentOptions, type Attachment, type OutputSchema, type Problem, type SendInput, type SendResult, type SendStatus, type StepInfo, type ToolCallRecord } from './agent.ts'
 export { agentTool, type AgentToolOptions } from './agent-tool.ts'
 export { defaultCompression, type CompressionOptions, type Operation } from './compression.ts'
 export {

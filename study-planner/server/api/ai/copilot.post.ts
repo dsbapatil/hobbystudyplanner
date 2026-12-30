@@ -8,7 +8,8 @@ import { runLevi, type LeviResult } from '../../agent/levi'
 import { loadMemories, persistMemoryOps } from '../../agent/memory'
 import { neonStore, type LlmClient } from '../../harness'
 import { progressPayload } from '../../agent/progress'
-import type { AgentProgress } from '../../agent/types'
+import { errorText } from '../../utils/error-log'
+import type { AgentProgress, SilentFailure } from '../../agent/types'
 import type { H3Event } from 'h3'
 import type { ApiResponse } from '#shared/types/planner'
 import type { AgentResult as AgentRunResult } from '../../agent/types'
@@ -62,7 +63,8 @@ async function agentDebugEnabled(): Promise<boolean> {
   try {
     const rows = await useDb()`SELECT value FROM app_config WHERE key = 'agent_debug'`
     return rows[0]?.value === true
-  } catch {
+  } catch (err) {
+    await logError({ source: 'ai_copilot', code: 'debug_setting_not_read', message: errorText(err) })
     return false
   }
 }
@@ -108,8 +110,9 @@ async function runCopilot(
     onProgress
   }
   const debug = await agentDebugEnabled()
+  const onFailure = (f: SilentFailure) => void logError({ source: 'ai_copilot', route: '/api/ai/copilot', method: 'POST', ...f, profileId }, { event, background: true })
   const ask = (client?: LlmClient): Promise<LeviResult> =>
-    runLevi({ ...agentInput, client, debug, customPrompt, checkinAbout: reason?.about, session: { store: neonStore(useDb()), profileId, id: b.sessionId } })
+    runLevi({ ...agentInput, client, debug, customPrompt, checkinAbout: reason?.about, onFailure, session: { store: neonStore(useDb()), profileId, id: b.sessionId } })
   const result = geminiApiKey ? await withUsage({ apiKey: geminiApiKey, feature: isCheckin ? 'checkin' : 'chat', profileId }, ask) : await ask()
 
   // A greeting that failed is no message: the student did not ask anything.
@@ -200,7 +203,7 @@ async function logTurnIssues(event: H3Event, b: CopilotBody, result: AgentRunRes
       )
     }
   } catch (err) {
-    console.warn('[copilot] issue logging failed:', err instanceof Error ? err.message : 'unknown')
+    void logError({ source: 'agent_issues', code: 'issue_not_saved', message: errorText(err) }, { event, background: true })
   }
 }
 

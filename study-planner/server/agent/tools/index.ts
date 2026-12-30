@@ -40,6 +40,6 @@ export function executeTool(name: string, rawArgs: unknown, ctx: ToolContext): T
     const outcome = tool.run(parsed.data, ctx)
     return { ...outcome, ok: outcome.result.ok !== false }
   } catch (err) {
-    return { ok: false, result: { ok: false, error: 'tool_failed', message: err instanceof Error ? err.message : 'Tool failed' } }
+    return { ok: false, crash: err, result: { ok: false, error: 'tool_failed', message: err instanceof Error ? err.message : 'Tool failed' } }
   }
 }

@@ -52,6 +52,7 @@ async function loadProfiles() {
     profiles.value = (await api.listProfiles()).profiles
     if (profiles.value.length === 0) startCreate()
   } catch (e) {
+    reportClientError('caught', e)
     loadFailed.value = errorText(e instanceof ApiError ? e.code : 'network')
   } finally {
     loading.value = false
@@ -107,6 +108,7 @@ async function submitLogin(code: string) {
     await api.login(selected.value.id, code)
     await enterApp()
   } catch (e) {
+    reportClientError('caught', e)
     const c = e instanceof ApiError ? e.code : 'network'
     if (c === 'pin_locked') {
       error.value = errorText(c)
@@ -147,6 +149,7 @@ async function onCreatePin(code: string) {
     await api.createLoginProfile(newName.value.trim(), code)
     await enterApp()
   } catch (e) {
+    reportClientError('caught', e)
     createStep.value = 'choose'
     firstPin.value = ''
     badPinFeedback(errorText(e instanceof ApiError ? e.code : 'network'))

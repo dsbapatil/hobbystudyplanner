@@ -35,6 +35,7 @@ async function run(work: () => Promise<void>, done = '') {
     await work()
     notice.value = done
   } catch (e) {
+    reportClientError('caught', e)
     error.value = errorText(e)
   } finally {
     busy.value = false

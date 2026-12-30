@@ -35,6 +35,7 @@ function renderLatex(expr: string, displayMode: boolean): string {
   try {
     return katex.renderToString(expr.trim(), { displayMode, throwOnError: false })
   } catch {
+    reportClientError('render', 'formula could not be drawn')
     return `<code>${escapeHtml(expr)}</code>`
   }
 }
@@ -121,6 +122,8 @@ async function renderDiagrams(diagrams: string[]) {
       const { svg } = await mermaid.render(id, code)
       el.innerHTML = svg
     } catch {
+      // Fixed text: the library's own message quotes the student's note.
+      reportClientError('render', 'diagram could not be drawn')
       el.innerHTML = `<pre class="text-xs text-rose-600 dark:text-rose-300">Diagram syntax error:\n${escapeHtml(code)}</pre>`
     }
   }

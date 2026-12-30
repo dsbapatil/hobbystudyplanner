@@ -133,6 +133,7 @@ export function createContextManager(input: {
   options: CompressionOptions
   pageChars: number
   onCompress?: (op: Operation) => void
+  onProblem?: (p: { kind: 'compression_failed' | 'judge_unusable'; error: unknown }) => void
 }) {
   const { turns, state, llm, options, pageChars } = input
   const budget = Math.max(1, options.contextTokens * CHARS_PER_TOKEN)
@@ -194,6 +195,7 @@ export function createContextManager(input: {
       parsed = judgeSchema.parse(JSON.parse(replyText(reply)))
     } catch (err) {
       console.warn('[harness] judge reply not usable, keeping all tool results:', err instanceof Error ? err.message.slice(0, 200) : err)
+      input.onProblem?.({ kind: 'judge_unusable', error: err })
     }
     const judged = new Map(parsed.turns.map((t) => [t.turn, t]))
     for (const turn of fold) {
@@ -296,6 +298,7 @@ export function createContextManager(input: {
           failed = true
           fill = measure()
           console.warn('[harness] compression failed:', err instanceof Error ? err.message : err)
+          input.onProblem?.({ kind: 'compression_failed', error: err })
         }
       }
       // A crossing with nothing to fold yet (in the middle of the first message) is not used up: the next call sees it again.

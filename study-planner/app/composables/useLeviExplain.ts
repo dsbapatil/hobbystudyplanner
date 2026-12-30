@@ -43,7 +43,8 @@ export function useLeviExplain() {
       chatLog.value.push({ role: 'user', text: message }, { role: 'assistant', text: reply.replyText })
       text.value = reply.replyText
       perOption.value = splitByOption(reply.replyText, options.length)
-    } catch {
+    } catch (e) {
+      reportClientError('caught', e)
       // The card works without the explanation.
     } finally {
       if (mine === seq) loading.value = false

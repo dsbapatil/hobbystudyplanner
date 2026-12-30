@@ -98,12 +98,15 @@ export function useApi() {
         if (res.ok) return res.data
         throw new ApiError(res.error, 200)
       }
+      reportClientError('bad_reply', `${method} ${url}: not an API answer`)
       throw new ApiError('server_error', 200)
     } catch (e) {
       if (e instanceof ApiError) throw e
       const err = e as { status?: number; statusCode?: number; data?: { error?: unknown } }
       const status = err.status ?? err.statusCode ?? 0
       const code = typeof err.data?.error === 'string' ? err.data.error : status ? `http_${status}` : 'network'
+      // No connection, or an answer that did not come from our own code (a server timeout): the server could not log it.
+      if (typeof err.data?.error !== 'string') reportClientError(status ? 'bad_reply' : 'network', `${method} ${url}: ${code}`)
       throw new ApiError(code, status)
     }
   }
@@ -180,6 +183,7 @@ export function useApi() {
     const plain = () => call<CopilotReply>('POST', '/api/ai/copilot', body)
     let envelope: ApiResponse<CopilotReply> | null = null
     let status = 0
+    let broken = ''
     try {
       const res = await fetch('/api/ai/copilot', {
         method: 'POST',
@@ -195,10 +199,14 @@ export function useApi() {
         const json = await res.json().catch(() => null)
         if (json && typeof json === 'object' && 'ok' in json) envelope = json as ApiResponse<CopilotReply>
       }
-    } catch {
+    } catch (e) {
       envelope = null
+      broken = e instanceof Error ? e.message : 'failed'
     }
-    if (!envelope) return plain()
+    if (!envelope) {
+      reportClientError('stream', `chat stream (${status || 'no answer'}): ${broken || 'ended without a result'}`)
+      return plain()
+    }
     if (envelope.ok) return envelope.data
     const e = new ApiError(envelope.error, status || 200)
     await onPinRequired(e)

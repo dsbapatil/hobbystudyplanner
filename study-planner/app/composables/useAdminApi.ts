@@ -72,6 +72,7 @@ export function useAdminApi() {
       if (e instanceof ApiError) throw e
       const err = e as { statusCode?: number; data?: { error?: unknown } }
       const code = typeof err.data?.error === 'string' ? err.data.error : err.statusCode ? 'server_error' : 'network'
+      if (typeof err.data?.error !== 'string') reportClientError(err.statusCode ? 'bad_reply' : 'network', `${method} /api/admin/${path}: ${err.statusCode ?? code}`)
       throw new ApiError(code, err.statusCode)
     }
   }

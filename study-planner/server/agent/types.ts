@@ -115,6 +115,15 @@ export interface ToolOutcome {
   screen?: OpenTarget
   /** Set by draft_note: the client puts it, unsaved, in the open note. */
   noteDraft?: NoteDraft
+  /** The tool crashed (a bug, not a refusal). For the developer log. */
+  crash?: unknown
+}
+
+/** A failure the chat survives, for the developer log. `code` says what failed. */
+export interface SilentFailure {
+  code: string
+  message: string
+  detail?: Record<string, unknown>
 }
 
 /** Coarse progress signal for the UI. Never carries model text, tool args or user data. */
