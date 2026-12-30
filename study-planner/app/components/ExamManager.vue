@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { daysBetween } from '#shared/utils/dates'
+import { addDays, daysBetween } from '#shared/utils/dates'
 import { topicLines } from '#shared/utils/exam-plan'
 import { colorForSubject, DEFAULT_SUBJECTS } from '#shared/utils/palette'
 
@@ -53,6 +53,8 @@ const showAdd = ref(false)
 const addBusy = ref(false)
 onOpenTarget('add_exam', () => (showAdd.value = true))
 const addForm = reactive({ subject: '', examDate: '', topicsText: '' })
+// A new exam needs at least one day to study: the planner refuses today.
+const firstExamDate = computed(() => (today.value ? addDays(today.value, 1) : undefined))
 const subjectSuggestions = computed(() => (profile.value?.subjects?.length ? profile.value.subjects : [...DEFAULT_SUBJECTS]))
 
 async function submitNewExam() {
@@ -98,7 +100,7 @@ async function submitNewExam() {
         </label>
         <label class="block text-xs font-semibold">
           {{ t('ui.draft.examDate') }}
-          <input v-model="addForm.examDate" type="date" class="input mt-1" :min="today" required />
+          <input v-model="addForm.examDate" type="date" class="input mt-1" :min="firstExamDate" required />
         </label>
       </div>
       <label class="block text-xs font-semibold">
